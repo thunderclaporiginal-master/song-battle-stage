@@ -1,0 +1,853 @@
+import { db, nowIso, addDaysIso, addHoursIso, addMinutesIso } from './db.ts';
+import { broadcast, battleRoom, userRoom } from './bus.ts';
+import { CATEGORIES, GENRES, LISTEN_SECONDS_REQUIRED } from './config.ts';
+import { HttpError } from './errors.ts';
+import { runBattleFinalizedHook } from './hooks.ts';
+import { runNoticeDeliverHook } from './noticebus.ts';
+import { awardBadges, effectiveVoteStreak, getRewards, touchVoteStreak } from './rewards.ts';
+
+export const MODE_LABELS: Record<string, string> = {
+  quick: 'Same Genre Battle',
+  daily: 'Daily Champion',
+  open_war: 'Open War',
+  open_genre: 'Open Genre',
+  genre_war: 'Genre War',
+  category_war: 'Category War',
+  challenge: 'Challenge',
+  rematch: 'Rematch',
+  room: 'Room Battle',
+  bracket: '8 Song Bracket',
+  weekend: 'Weekend Tournament',
+  finals: 'Finals Night',
+  featured: 'Featured Battle',
+};
+
+const BATTLE_MINUTES: Record<string, number> = {
+  quick: 5,
+  daily: 1440,
+  open_war: 8,
+  open_genre: 8,
+  genre_war: 10,
+  category_war: 10,
+  challenge: 15,
+  rematch: 10,
+  room: 15,
+  bracket: 20,
+  weekend: 30,
+  finals: 45,
+  featured: 15,
+};
+
+export function modeLabel(mode: string): string {
+  return MODE_LABELS[mode] || 'Battle';
+}
+
+export function isPro(user: any): boolean {
+  if (!user) return false;
+  if (user.role === 'admin') return true;
+  return user.plan === 'pro' && (!user.plan_renews_at || user.plan_renews_at > nowIso());
+}
+
+export function isStoreActive(user: any): boolean {
+  if (!user) return false;
+  if (user.role === 'admin') return true;
+  return !!user.store_until && user.store_until > nowIso();
+}
+
+export function isFanPass(user: any): boolean {
+  if (!user) return false;
+  return !!user.fan_pass_until && user.fan_pass_until > nowIso();
+}
+
+export function getUserById(id: number): any {
+  return db.prepare('SELECT * FROM users WHERE id = ?').get(id);
+}
+
+export function getUserByEmail(email: string): any {
+  return db.prepare('SELECT * FROM users WHERE lower(email) = lower(?)').get(email);
+}
+
+export function safeUser(user: any, self = false): any {
+  if (!user) return null;
+  const followers = (db.prepare('SELECT COUNT(*) AS c FROM follows WHERE creator_id = ?').get(user.id) as any).c;
+  const songsCount = (db.prepare("SELECT COUNT(*) AS c FROM songs WHERE creator_id = ? AND status = 'active'").get(user.id) as any).c;
+  const pro = isPro(user);
+  const pass = isFanPass(user);
+  const base: any = {
+    id: user.id,
+    name: user.name,
+    handle: user.handle,
+    role: user.role,
+    bio: user.bio || '',
+    tagline: user.tagline || '',
+    accentColor: user.accent_color || '#f5b942',
+    plan: pro ? 'pro' : 'free',
+    isPro: pro,
+    storeActive: isStoreActive(user),
+    verified: pro,
+    hasFanPass: pass,
+    fanPassUntil: pass ? user.fan_pass_until : null,
+    points: user.points || 0,
+    voterPoints: user.voter_points || 0,
+    bestEarPoints: user.best_ear_points || 0,
+    bestEarCorrect: user.best_ear_correct || 0,
+    bestEarTotal: user.best_ear_total || 0,
+    voteStreak: effectiveVoteStreak(user),
+    voteStreakBest: user.vote_streak_best || 0,
+    beltUntil: user.belt_until && user.belt_until > nowIso() ? user.belt_until : null,
+    followers,
+    songsCount,
+    totalEarningsCents: user.total_earnings_cents || 0,
+    createdAt: user.created_at,
+  };
+  if (self) {
+    base.email = user.email;
+    base.walletCents = user.wallet_cents || 0;
+    base.planRenewsAt = user.plan_renews_at || null;
+    base.storeUntil = user.store_until || null;
+    base.payoutsEnabled = !!user.payouts_enabled;
+    base.processorConnected = !!user.processor_account_id;
+    base.muteUntil = user.mute_until && user.mute_until > nowIso() ? user.mute_until : null;
+    base.suspended = !!user.suspended;
+    base.suspendedReason = user.suspended_reason || null;
+  }
+  return base;
+}
+
+export function notify(userId: number, kind: string, title: string, body: string, link = ''): void {
+  const info = db
+    .prepare('INSERT INTO notifications (user_id, kind, title, body, link, created_at) VALUES (?, ?, ?, ?, ?, ?)')
+    .run(userId, kind, title, body, link, nowIso());
+  broadcast('notification:new', { id: info.lastInsertRowid, kind, title, body, link, createdAt: nowIso() }, userRoom(userId));
+  runNoticeDeliverHook(userId, { kind, title, body, link });
+}
+
+export function serializeSong(song: any, creator?: any, includeCreator = true): any {
+  const out: any = {
+    id: song.id,
+    title: song.title,
+    genre: song.genre,
+    category: song.category,
+    coverUrl: song.cover_url || null,
+    audioUrl: song.audio_url,
+    lyrics: song.lyrics || '',
+    explicit: !!song.explicit,
+    durationSec: song.duration_sec,
+    plays: song.plays || 0,
+    votesTotal: song.votes_total || 0,
+    wins: song.wins || 0,
+    losses: song.losses || 0,
+    status: song.status,
+    openGenre: !!song.open_genre,
+    storeActive: song.status === 'active' && !!song.store_active,
+    storePriceCents: song.store_price_cents || null,
+    isPromoted: !!song.is_promoted && (!song.promoted_until || song.promoted_until > nowIso()),
+    promotedUntil: song.promoted_until || null,
+    primeTime: !!song.prime_time,
+    createdAt: song.created_at,
+  };
+  if (includeCreator) {
+    out.creatorId = song.creator_id;
+    if (creator) out.creator = safeUser(creator);
+  }
+  return out;
+}
+
+// Blind battles hide creator names and category labels. Keep the match note blind too.
+function blindMatchReason(reason: string | null): string | null {
+  if (!reason) return reason;
+  const parts = reason.split(' · ').filter((part) => !/^(Same|Open) category\b/i.test(part));
+  return parts.length ? parts.join(' · ') : null;
+}
+
+function blindSong(song: any): any {
+  return {
+    id: song.id,
+    title: song.title,
+    genre: song.genre,
+    coverUrl: song.cover_url || null,
+    audioUrl: song.audio_url,
+    lyrics: song.lyrics || '',
+    explicit: !!song.explicit,
+    durationSec: song.duration_sec,
+    plays: song.plays || 0,
+    category: null,
+    creator: null,
+    creatorId: null,
+    wins: null,
+    losses: null,
+    votesTotal: null,
+  };
+}
+
+function getBattleRow(id: number): any {
+  return db.prepare('SELECT * FROM battles WHERE id = ?').get(id);
+}
+
+function activeBattleForSong(songId: number): any {
+  return db
+    .prepare("SELECT id FROM battles WHERE status = 'live' AND (song_a_id = ? OR song_b_id = ?) LIMIT 1")
+    .get(songId, songId);
+}
+
+function categoryGroup(category: string): 'ai' | 'human' {
+  return category === 'AI' || category === 'Hybrid' ? 'ai' : 'human';
+}
+
+export interface CreateBattleInput {
+  songAId: number;
+  songBId: number;
+  mode: string;
+  endsAt?: string;
+  title?: string | null;
+  rematchOf?: number | null;
+  tournamentId?: number | null;
+  bracketMatchId?: number | null;
+  roomId?: number | null;
+  featuredHours?: number;
+  poolCents?: number;
+  notifyCreators?: boolean;
+  startsAt?: string;
+  battleGenre?: string | null;
+  matchReason?: string | null;
+  openGenreUsed?: boolean;
+  notifyKind?: string;
+}
+
+export function createBattle(input: CreateBattleInput): number {
+  if (input.songAId === input.songBId) throw new HttpError(400, 'A battle needs two different songs.');
+  const songA = db.prepare('SELECT * FROM songs WHERE id = ?').get(input.songAId) as any;
+  const songB = db.prepare('SELECT * FROM songs WHERE id = ?').get(input.songBId) as any;
+  if (!songA || !songB) throw new HttpError(404, 'Song not found.');
+  if (songA.status !== 'active' || songB.status !== 'active') {
+    throw new HttpError(409, 'Both songs must be active to enter a battle.');
+  }
+  const liveA = activeBattleForSong(songA.id);
+  const liveB = activeBattleForSong(songB.id);
+  if (liveA || liveB) throw new HttpError(409, 'One of these songs is already in a live battle.');
+
+  const swap = Math.random() < 0.5;
+  const left = swap ? songB : songA;
+  const right = swap ? songA : songB;
+  const startsAt = input.startsAt || nowIso();
+  const endsAt = input.endsAt || addMinutesIso(BATTLE_MINUTES[input.mode] ?? 10);
+  const featuredUntil = input.featuredHours ? addHoursIso(input.featuredHours) : null;
+  const battleGenre = input.battleGenre !== undefined ? input.battleGenre : left.genre === right.genre ? left.genre : null;
+  const openGenreUsed = input.openGenreUsed !== undefined ? input.openGenreUsed : left.genre !== right.genre;
+
+  const info = db
+    .prepare(
+      `INSERT INTO battles
+        (song_a_id, song_b_id, mode, room_id, tournament_id, bracket_match_id, rematch_of, title, status, starts_at, ends_at, is_featured, featured_until, pool_cents, battle_genre, match_reason, open_genre_used, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'live', ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    )
+    .run(
+      left.id,
+      right.id,
+      input.mode,
+      input.roomId ?? null,
+      input.tournamentId ?? null,
+      input.bracketMatchId ?? null,
+      input.rematchOf ?? null,
+      input.title || modeLabel(input.mode),
+      startsAt,
+      endsAt,
+      featuredUntil ? 1 : 0,
+      featuredUntil,
+      input.poolCents ?? 0,
+      battleGenre,
+      input.matchReason ?? null,
+      openGenreUsed ? 1 : 0,
+      nowIso(),
+    );
+  const battleId = Number(info.lastInsertRowid);
+
+  if (input.notifyCreators !== false) {
+    const idA = notify(
+      songA.creator_id,
+      input.notifyKind || 'match_found',
+      input.mode === 'daily' ? `Daily Champion: ${battleGenre || 'your genre'}` : 'Match found!',
+      `"${songA.title}" vs "${songB.title}" is live in ${input.title || modeLabel(input.mode)}.`,
+      `/battle/${battleId}`,
+    );
+    const idB = notify(
+      songB.creator_id,
+      input.notifyKind || 'match_found',
+      input.mode === 'daily' ? `Daily Champion: ${battleGenre || 'your genre'}` : 'Match found!',
+      `"${songB.title}" vs "${songA.title}" is live in ${input.title || modeLabel(input.mode)}.`,
+      `/battle/${battleId}`,
+    );
+    void idA;
+    void idB;
+  }
+  broadcast('lobby:update', { battleId });
+  return battleId;
+}
+
+export function getBattleDetail(battleId: number, viewerId: number | null, opts: { skipFinalize?: boolean } = {}): any {
+  if (!opts.skipFinalize) finalizeExpiredBattles();
+
+  const b = db.prepare('SELECT * FROM battles WHERE id = ?').get(battleId) as any;
+  if (!b) throw new HttpError(404, 'Battle not found.');
+
+  const songA = db.prepare('SELECT * FROM songs WHERE id = ?').get(b.song_a_id) as any;
+  const songB = db.prepare('SELECT * FROM songs WHERE id = ?').get(b.song_b_id) as any;
+  const creatorA = getUserById(songA.creator_id);
+  const creatorB = getUserById(songB.creator_id);
+  const viewer = viewerId ? getUserById(viewerId) : null;
+
+  const viewerVote = viewer
+    ? (db.prepare('SELECT * FROM votes WHERE battle_id = ? AND user_id = ?').get(b.id, viewer.id) as any)
+    : null;
+  const viewerPrediction = viewer
+    ? (db.prepare('SELECT * FROM predictions WHERE battle_id = ? AND user_id = ?').get(b.id, viewer.id) as any)
+    : null;
+
+  const aVotes = (db.prepare('SELECT COUNT(*) AS c FROM votes WHERE battle_id = ? AND song_id = ?').get(b.id, b.song_a_id) as any).c;
+  const bVotes = (db.prepare('SELECT COUNT(*) AS c FROM votes WHERE battle_id = ? AND song_id = ?').get(b.id, b.song_b_id) as any).c;
+  const predictionsCount = (db.prepare('SELECT COUNT(*) AS c FROM predictions WHERE battle_id = ?').get(b.id) as any).c;
+
+  const isLive = b.status === 'live';
+  const labelsRevealed = !isLive || !!viewerVote;
+  const requiresFanPass = b.mode === 'finals';
+
+  const viewerIsArtist = !!viewer && (viewer.id === songA.creator_id || viewer.id === songB.creator_id);
+  let voteBlockReason: string | null = null;
+  if (isLive) {
+    if (!viewer) voteBlockReason = 'Log in to vote.';
+    else if (viewerIsArtist) voteBlockReason = 'Artists cannot vote in their own battle.';
+    else if (viewer.suspended) voteBlockReason = 'This account is suspended.';
+    else if (viewerVote) voteBlockReason = 'You already voted in this battle.';
+    else if (requiresFanPass && !isFanPass(viewer)) voteBlockReason = 'Fan Pass is required for Finals Night voting.';
+  }
+
+  const canVote = isLive && !!viewer && !viewerVote && !voteBlockReason;
+
+  const pendingRematch = db
+    .prepare("SELECT * FROM challenges WHERE kind = 'rematch' AND battle_id = ? AND status = 'pending' ORDER BY id DESC LIMIT 1")
+    .get(b.id) as any;
+  const acceptedRematch = db
+    .prepare("SELECT * FROM challenges WHERE kind = 'rematch' AND battle_id = ? AND status = 'accepted' AND accepted_battle_id IS NOT NULL ORDER BY id DESC LIMIT 1")
+    .get(b.id) as any;
+  const rematchRow = acceptedRematch
+    ? { id: acceptedRematch.accepted_battle_id }
+    : (db
+        .prepare("SELECT id FROM battles WHERE rematch_of = ? AND status != 'cancelled' ORDER BY id DESC LIMIT 1")
+        .get(b.id) as any);
+  const loserSong = b.winner_song_id === b.song_a_id ? songB : songA;
+  const canRematch =
+    b.status === 'finished' && !!viewer && !viewer.suspended && viewer.id === loserSong.creator_id && !rematchRow && !pendingRematch;
+  let rematchRequest: any = null;
+  if (pendingRematch) {
+    const challenger = getUserById(pendingRematch.challenger_id);
+    const challenged = getUserById(pendingRematch.challenged_id);
+    rematchRequest = {
+      id: pendingRematch.id,
+      kind: 'rematch',
+      challengerId: pendingRematch.challenger_id,
+      challengedId: pendingRematch.challenged_id,
+      challengerName: challenger?.name || 'Challenger',
+      challengedName: challenged?.name || 'Winner',
+      createdAt: pendingRematch.created_at,
+      expiresAt: pendingRematch.expires_at,
+      canRespond: !!viewer && viewer.id === pendingRematch.challenged_id,
+    };
+  }
+  const battleGenre = b.battle_genre || (songA.genre === songB.genre ? songA.genre : null);
+
+  const songAOut = labelsRevealed ? serializeSong(songA, creatorA) : blindSong(songA);
+  const songBOut = labelsRevealed ? serializeSong(songB, creatorB) : blindSong(songB);
+
+  let tournament = null;
+  if (b.tournament_id) {
+    tournament = db.prepare('SELECT id, name, mode, status FROM tournaments WHERE id = ?').get(b.tournament_id) || null;
+  }
+  let room = null;
+  if (b.room_id) {
+    const r = db.prepare('SELECT id, slug, name, accent_color, logo_text FROM rooms WHERE id = ?').get(b.room_id) as any;
+    if (r) room = { id: r.id, slug: r.slug, name: r.name, accentColor: r.accent_color, logoText: r.logo_text };
+  }
+
+  const isFeatured = !!b.is_featured && (!b.featured_until || b.featured_until > nowIso());
+
+  return {
+    id: b.id,
+    mode: b.mode,
+    modeLabel: modeLabel(b.mode),
+    title: b.title || modeLabel(b.mode),
+    battleGenre,
+    matchReason: labelsRevealed || viewerIsArtist ? b.match_reason || null : blindMatchReason(b.match_reason || null),
+    openGenreUsed: !!b.open_genre_used,
+    status: b.status,
+    startsAt: b.starts_at,
+    endsAt: b.ends_at,
+    createdAt: b.created_at,
+    finishedAt: b.finished_at,
+    serverNow: nowIso(),
+    songA: songAOut,
+    songB: songBOut,
+    score: labelsRevealed ? { a: aVotes, b: bVotes, total: aVotes + bVotes } : null,
+    totalVotes: aVotes + bVotes,
+    labelsRevealed,
+    requiresFanPass,
+    viewerVote: viewerVote
+      ? { songId: viewerVote.song_id, listenedA: viewerVote.listened_a, listenedB: viewerVote.listened_b, createdAt: viewerVote.created_at }
+      : null,
+    viewerPrediction: viewerPrediction
+      ? { songId: viewerPrediction.song_id, correct: viewerPrediction.correct === null ? null : !!viewerPrediction.correct }
+      : null,
+    predictionsCount,
+    canVote,
+    voteBlockReason,
+    viewerStreak: viewer ? effectiveVoteStreak(viewer) : 0,
+    winnerSongId: b.status === 'finished' ? b.winner_song_id : null,
+    tieBreak: b.status === 'finished' && aVotes === bVotes ? 'plays' : null,
+    canRematch,
+    viewerIsArtist,
+    rematchOf: b.rematch_of || null,
+    existingRematchId: rematchRow ? rematchRow.id : null,
+    rematchRequest,
+    isFeatured,
+    primeTime: isFeatured && !!b.prime_time,
+    featuredUntil: isFeatured ? b.featured_until : null,
+    tournament,
+    room,
+    poolCents: b.pool_cents || 0,
+  };
+}
+
+export function listBattles(opts: {
+  status?: string;
+  limit?: number;
+  featured?: boolean;
+  mode?: string;
+  notMode?: string;
+  genre?: string;
+  battleGenre?: string;
+}): any[] {
+  finalizeExpiredBattles();
+  const where: string[] = [];
+  const params: any[] = [];
+  if (opts.status) {
+    where.push('b.status = ?');
+    params.push(opts.status);
+  }
+  if (opts.mode) {
+    where.push('b.mode = ?');
+    params.push(opts.mode);
+  }
+  if (opts.notMode) {
+    where.push('b.mode != ?');
+    params.push(opts.notMode);
+  }
+  if (opts.genre) {
+    where.push('EXISTS (SELECT 1 FROM songs s WHERE s.id IN (b.song_a_id, b.song_b_id) AND s.genre = ?)');
+    params.push(opts.genre);
+  }
+  if (opts.battleGenre) {
+    where.push('b.battle_genre = ?');
+    params.push(opts.battleGenre);
+  }
+  if (opts.featured) {
+    where.push("b.is_featured = 1 AND (b.featured_until IS NULL OR b.featured_until > ?)");
+    params.push(nowIso());
+  }
+  const limit = Math.min(Math.max(Number(opts.limit) || 20, 1), 60);
+  const order = opts.status === 'finished' ? 'b.finished_at DESC, b.id DESC' : 'b.is_featured DESC, b.ends_at ASC, b.id DESC';
+  const rows = db
+    .prepare(`SELECT b.id FROM battles b ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY ${order} LIMIT ?`)
+    .all(...params, limit) as any[];
+  return rows.map((r) => getBattleDetail(r.id, null, { skipFinalize: true }));
+}
+
+export function finalizeBattle(battleId: number): any | null {
+  const notifications: Array<{ userId: number; kind: string; title: string; body: string; link: string }> = [];
+  const votersForBadges = new Set<number>();
+
+  const tx = db.transaction(() => {
+    const b = getBattleRow(battleId);
+    if (!b || b.status !== 'live') return null;
+    const songA = db.prepare('SELECT * FROM songs WHERE id = ?').get(b.song_a_id) as any;
+    const songB = db.prepare('SELECT * FROM songs WHERE id = ?').get(b.song_b_id) as any;
+
+    const aVotes = (db.prepare('SELECT COUNT(*) AS c FROM votes WHERE battle_id = ? AND song_id = ?').get(b.id, b.song_a_id) as any).c;
+    const bVotes = (db.prepare('SELECT COUNT(*) AS c FROM votes WHERE battle_id = ? AND song_id = ?').get(b.id, b.song_b_id) as any).c;
+
+    let winnerId: number;
+    let loserId: number;
+    let tieBreak: string | null = null;
+    if (aVotes > bVotes) {
+      winnerId = b.song_a_id;
+      loserId = b.song_b_id;
+    } else if (bVotes > aVotes) {
+      winnerId = b.song_b_id;
+      loserId = b.song_a_id;
+    } else {
+      tieBreak = 'plays';
+      if (b.plays_a > b.plays_b) {
+        winnerId = b.song_a_id;
+        loserId = b.song_b_id;
+      } else if (b.plays_b > b.plays_a) {
+        winnerId = b.song_b_id;
+        loserId = b.song_a_id;
+      } else {
+        tieBreak = 'stage draw';
+        const pickA = (b.id * 2654435761 + aVotes * 31 + bVotes * 17) % 2 === 0;
+        winnerId = pickA ? b.song_a_id : b.song_b_id;
+        loserId = pickA ? b.song_b_id : b.song_a_id;
+      }
+    }
+    const winnerSong = winnerId === songA.id ? songA : songB;
+    const loserSong = winnerId === songA.id ? songB : songA;
+    const finishedAt = nowIso();
+
+    db.prepare("UPDATE battles SET status = 'finished', winner_song_id = ?, finished_at = ? WHERE id = ?").run(winnerId, finishedAt, b.id);
+    db.prepare('UPDATE songs SET wins = wins + 1 WHERE id = ?').run(winnerId);
+    db.prepare('UPDATE songs SET losses = losses + 1 WHERE id = ?').run(loserId);
+    db.prepare('UPDATE users SET points = points + 50 WHERE id = ?').run(winnerSong.creator_id);
+    db.prepare('UPDATE users SET points = points + 10 WHERE id = ?').run(loserSong.creator_id);
+
+    // Voters who picked the winning side earn a small bonus.
+    const votes = db.prepare('SELECT * FROM votes WHERE battle_id = ?').all(b.id) as any[];
+    for (const vote of votes) {
+      votersForBadges.add(vote.user_id);
+      if (vote.song_id === winnerId) {
+        db.prepare('UPDATE users SET points = points + 10, voter_points = voter_points + 10 WHERE id = ?').run(vote.user_id);
+      }
+    }
+
+    // Prediction scoring, including the Best Ear "AI vs Organic" call.
+    const crossGroup = categoryGroup(songA.category) !== categoryGroup(songB.category);
+    const predictions = db.prepare('SELECT * FROM predictions WHERE battle_id = ?').all(b.id) as any[];
+    for (const pred of predictions) {
+      votersForBadges.add(pred.user_id);
+      const correct = pred.song_id === winnerId ? 1 : 0;
+      db.prepare('UPDATE predictions SET correct = ? WHERE id = ?').run(correct, pred.id);
+      if (crossGroup) {
+        db.prepare('UPDATE users SET best_ear_total = best_ear_total + 1 WHERE id = ?').run(pred.user_id);
+      }
+      if (correct) {
+        db.prepare('UPDATE users SET points = points + 25, voter_points = voter_points + 25 WHERE id = ?').run(pred.user_id);
+        if (crossGroup) {
+          db.prepare(
+            'UPDATE users SET best_ear_points = best_ear_points + 15, best_ear_correct = best_ear_correct + 1 WHERE id = ?',
+          ).run(pred.user_id);
+        }
+      }
+    }
+
+    notifications.push({
+      userId: winnerSong.creator_id,
+      kind: 'win',
+      title: 'Winner declared!',
+      body: `"${winnerSong.title}" won the ${modeLabel(b.mode)}${tieBreak ? ' on tie-break (' + tieBreak + ')' : ''}. +50 battle points.`,
+      link: `/battle/${b.id}`,
+    });
+    notifications.push({
+      userId: loserSong.creator_id,
+      kind: 'loss',
+      title: 'So close!',
+      body: `"${loserSong.title}" lost the ${modeLabel(b.mode)}. You can request a rematch from the battle room.`,
+      link: `/battle/${b.id}`,
+    });
+
+    if (b.mode === 'daily') {
+      const battleGenre = b.battle_genre || winnerSong.genre;
+      const beltUntil = addHoursIso(24);
+      db.prepare(
+        'INSERT INTO champions (user_id, song_id, battle_id, category, genre, belt_until, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      ).run(winnerSong.creator_id, winnerId, b.id, winnerSong.category, battleGenre, beltUntil, finishedAt);
+      db.prepare('UPDATE users SET points = points + 100, belt_until = ? WHERE id = ?').run(beltUntil, winnerSong.creator_id);
+      notifications.push({
+        userId: winnerSong.creator_id,
+        kind: 'daily_champion',
+        title: `Daily Champion: ${battleGenre}`,
+        body: `"${winnerSong.title}" is the Daily Champion for ${battleGenre}. +100 bonus points. Your belt lasts 24 hours.`,
+        link: `/genres/${encodeURIComponent(battleGenre)}`,
+      });
+    }
+
+    return { winnerId, loserId };
+  });
+
+  const result = tx();
+  if (!result) return null;
+
+  for (const n of notifications) notify(n.userId, n.kind, n.title, n.body, n.link);
+  // Fan rewards: check badges for voters and predictors now that calls are scored.
+  for (const uid of votersForBadges) {
+    try {
+      awardBadges(uid);
+    } catch (err) {
+      console.error('Badge award failed:', err);
+    }
+  }
+  broadcast(
+    'battle:update',
+    { battleId, status: 'finished', winnerSongId: result.winnerId, finishedAt: nowIso() },
+    battleRoom(battleId),
+  );
+  broadcast('lobby:update', { battleId, status: 'finished' });
+  // Stage 3 hook: a finished tournament bracket battle advances the bracket automatically.
+  try {
+    runBattleFinalizedHook(battleId);
+  } catch (err) {
+    console.error('Battle finalize hook failed:', err);
+  }
+  return getBattleDetail(battleId, null, { skipFinalize: true });
+}
+
+export function finalizeExpiredBattles(): number {
+  const due = db.prepare("SELECT id FROM battles WHERE status = 'live' AND ends_at <= ? ORDER BY ends_at ASC LIMIT 20").all(nowIso()) as any[];
+  let count = 0;
+  for (const row of due) {
+    try {
+      if (finalizeBattle(row.id)) count += 1;
+    } catch (err) {
+      console.error('Failed to finalize battle', row.id, err);
+    }
+  }
+  return count;
+}
+
+export function incrementBattlePlay(battleId: number, songId: number): void {
+  const b = getBattleRow(battleId);
+  if (!b || b.status !== 'live') return;
+  if (songId === b.song_a_id) db.prepare('UPDATE battles SET plays_a = plays_a + 1 WHERE id = ?').run(battleId);
+  else if (songId === b.song_b_id) db.prepare('UPDATE battles SET plays_b = plays_b + 1 WHERE id = ?').run(battleId);
+  else return;
+  db.prepare('UPDATE songs SET plays = plays + 1 WHERE id = ?').run(songId);
+}
+
+export function castVote(
+  battleId: number,
+  userId: number,
+  songId: number,
+  listenedA: number,
+  listenedB: number,
+  opts: { ipHash?: string | null } = {},
+): any {
+  finalizeExpiredBattles();
+  const battle = getBattleRow(battleId);
+  if (!battle) throw new HttpError(404, 'Battle not found.');
+  const user = getUserById(userId);
+  if (!user) throw new HttpError(401, 'Log in to vote.');
+  if (user.suspended) throw new HttpError(403, 'This account is suspended.');
+  if (battle.status !== 'live') throw new HttpError(409, 'Voting has closed for this battle.');
+  if (songId !== battle.song_a_id && songId !== battle.song_b_id) throw new HttpError(400, 'Pick Artist A or Artist B.');
+  if (battle.mode === 'finals' && !isFanPass(user)) {
+    throw new HttpError(403, 'Fan Pass is required for Finals Night voting.');
+  }
+
+  const songA = db.prepare('SELECT * FROM songs WHERE id = ?').get(battle.song_a_id) as any;
+  const songB = db.prepare('SELECT * FROM songs WHERE id = ?').get(battle.song_b_id) as any;
+  if (user.id === songA.creator_id || user.id === songB.creator_id) {
+    throw new HttpError(403, 'Artists cannot vote in their own battle.');
+  }
+  const a = Number(listenedA);
+  const b = Number(listenedB);
+  if (!Number.isFinite(a) || !Number.isFinite(b) || a < 0 || b < 0) throw new HttpError(400, 'Invalid listening time.');
+  if (a > songA.duration_sec + 2 || b > songB.duration_sec + 2) throw new HttpError(400, 'Invalid listening time.');
+  if (a + b < LISTEN_SECONDS_REQUIRED) {
+    throw new HttpError(422, `Listen for at least ${LISTEN_SECONDS_REQUIRED} seconds before voting.`, {
+      listened: Math.round((a + b) * 10) / 10,
+      required: LISTEN_SECONDS_REQUIRED,
+    });
+  }
+
+  const existing = db.prepare('SELECT id FROM votes WHERE battle_id = ? AND user_id = ?').get(battleId, userId);
+  if (existing) throw new HttpError(409, 'One vote per account per battle.');
+
+  const ipHash = opts.ipHash || null;
+  const tx = db.transaction(() => {
+    const info = db
+      .prepare(
+        'INSERT INTO votes (battle_id, user_id, song_id, listened_a, listened_b, ip_hash, suspicious, created_at) VALUES (?, ?, ?, ?, ?, ?, 0, ?)',
+      )
+      .run(battleId, userId, songId, a, b, ipHash, nowIso());
+    const voteId = Number(info.lastInsertRowid);
+    db.prepare('UPDATE users SET points = points + 10, voter_points = voter_points + 10, last_active_at = ? WHERE id = ?').run(nowIso(), userId);
+    db.prepare('UPDATE songs SET votes_total = votes_total + 1 WHERE id = ?').run(songId);
+
+    // Bot / vote-farm heuristic: many votes from one network in a short window are marked for review.
+    if (ipHash) {
+      const since = new Date(Date.now() - 60_000).toISOString();
+      const sameNetwork = (db.prepare('SELECT COUNT(*) AS c FROM votes WHERE ip_hash = ? AND created_at >= ?').get(ipHash, since) as any).c;
+      if (sameNetwork >= 6) db.prepare('UPDATE votes SET suspicious = 1 WHERE id = ?').run(voteId);
+    }
+
+    // Vote spike detection: flag unusual bursts for the admin queue.
+    const sinceSpike = new Date(Date.now() - 120_000).toISOString();
+    const recentVotes = (db.prepare('SELECT COUNT(*) AS c FROM votes WHERE battle_id = ? AND created_at >= ?').get(battleId, sinceSpike) as any).c;
+    if (recentVotes >= 10) {
+      const already = db
+        .prepare("SELECT id FROM reports WHERE target_type = 'battle' AND target_id = ? AND reason = 'Vote spike detected' AND status = 'open'")
+        .get(battleId);
+      if (!already) {
+        db.prepare(
+          "INSERT INTO reports (reporter_id, target_type, target_id, reason, details, source, created_at) VALUES (NULL, 'battle', ?, 'Vote spike detected', ?, 'auto', ?)",
+        ).run(battleId, `${recentVotes} votes arrived in the last 2 minutes.`, nowIso());
+      }
+    }
+    return voteId;
+  });
+  tx();
+
+  // Fan rewards: daily vote streak, points, and badges.
+  const streakInfo = touchVoteStreak(userId);
+  const newBadges = awardBadges(userId);
+  const votesCast = (db.prepare('SELECT COUNT(*) AS c FROM votes WHERE user_id = ?').get(userId) as any).c;
+  broadcast('battle:score', { battleId, totalVotes: null, event: 'vote' }, battleRoom(battleId));
+  broadcast('lobby:update', { battleId, event: 'vote' });
+  const detail = getBattleDetail(battleId, userId, { skipFinalize: true });
+  detail.viewerRewards = {
+    pointsEarned: 10,
+    streak: streakInfo.streak,
+    streakBest: streakInfo.best,
+    streakContinued: streakInfo.continued,
+    votesCast,
+    newBadges,
+  };
+  return detail;
+}
+
+export function castPrediction(battleId: number, userId: number, songId: number): any {
+  finalizeExpiredBattles();
+  const battle = getBattleRow(battleId);
+  if (!battle) throw new HttpError(404, 'Battle not found.');
+  const user = getUserById(userId);
+  if (!user || user.suspended) throw new HttpError(403, 'This account cannot predict right now.');
+  if (battle.status !== 'live') throw new HttpError(409, 'Predictions are closed.');
+  if (songId !== battle.song_a_id && songId !== battle.song_b_id) throw new HttpError(400, 'Pick Artist A or Artist B.');
+  const vote = db.prepare('SELECT id FROM votes WHERE battle_id = ? AND user_id = ?').get(battleId, userId);
+  if (vote) throw new HttpError(409, 'Predictions close after you vote and the labels are revealed.');
+  if (battle.mode === 'finals' && !isFanPass(user)) throw new HttpError(403, 'Fan Pass is required for Finals Night predictions.');
+  const predictionSongs = db.prepare('SELECT creator_id FROM songs WHERE id IN (?, ?)').all(battle.song_a_id, battle.song_b_id) as any[];
+  if (predictionSongs.some((s) => s.creator_id === user.id)) throw new HttpError(403, 'Artists cannot predict their own battle.');
+
+  db.prepare(
+    `INSERT INTO predictions (battle_id, user_id, song_id, created_at) VALUES (?, ?, ?, ?)
+     ON CONFLICT(battle_id, user_id) DO UPDATE SET song_id = excluded.song_id, correct = NULL`,
+  ).run(battleId, userId, songId, nowIso());
+  broadcast('battle:score', { battleId, event: 'prediction' }, battleRoom(battleId));
+  return getBattleDetail(battleId, userId, { skipFinalize: true });
+}
+
+export function requestRematch(battleId: number, userId: number): any {
+  finalizeExpiredBattles();
+  const battle = getBattleRow(battleId);
+  if (!battle) throw new HttpError(404, 'Battle not found.');
+  if (battle.status !== 'finished') throw new HttpError(409, 'A rematch can be requested after the battle ends.');
+  const user = getUserById(userId);
+  if (!user) throw new HttpError(401, 'Log in to request a rematch.');
+  const loserSongId = battle.winner_song_id === battle.song_a_id ? battle.song_b_id : battle.song_a_id;
+  const loserSong = db.prepare('SELECT * FROM songs WHERE id = ?').get(loserSongId) as any;
+  if (!loserSong) throw new HttpError(404, 'Song not found.');
+  if (user.id !== loserSong.creator_id && user.role !== 'admin') {
+    throw new HttpError(403, 'Only the creator of the losing song can request a rematch.');
+  }
+  const existingBattle = db
+    .prepare("SELECT id FROM battles WHERE rematch_of = ? AND status != 'cancelled' ORDER BY id DESC LIMIT 1")
+    .get(battleId) as any;
+  if (existingBattle) return getBattleDetail(existingBattle.id, userId);
+
+  const pending = db
+    .prepare("SELECT id FROM challenges WHERE kind = 'rematch' AND battle_id = ? AND status = 'pending' ORDER BY id DESC LIMIT 1")
+    .get(battleId) as any;
+  if (pending) return getBattleDetail(battleId, userId);
+
+  const winnerSongId = battle.winner_song_id;
+  const winnerSong = db.prepare('SELECT * FROM songs WHERE id = ?').get(winnerSongId) as any;
+  if (loserSong.status !== 'active' || winnerSong.status !== 'active') {
+    throw new HttpError(409, 'Both songs must be active for a rematch.');
+  }
+  const now = nowIso();
+  db.prepare(
+    `INSERT INTO challenges
+      (kind, challenger_id, challenged_id, challenger_song_id, challenged_song_id, battle_id, status, message, created_at, expires_at)
+     VALUES ('rematch', ?, ?, ?, ?, ?, 'pending', ?, ?, ?)`,
+  ).run(loserSong.creator_id, winnerSong.creator_id, loserSong.id, winnerSong.id, battleId, 'Run it back.', now, addHoursIso(24));
+  notify(
+    winnerSong.creator_id,
+    'rematch_requested',
+    'Rematch requested!',
+    `"${loserSong.title}" wants another shot at "${winnerSong.title}". Accept or decline in the battle room.`,
+    `/battle/${battleId}`,
+  );
+  broadcast('battle:update', { battleId, event: 'rematch_requested' }, battleRoom(battleId));
+  return getBattleDetail(battleId, userId);
+}
+
+export function getCreatorProfile(userId: number, viewerId: number | null): any {
+  const user = getUserById(userId);
+  if (!user) throw new HttpError(404, 'Creator not found.');
+  const songs = db.prepare("SELECT * FROM songs WHERE creator_id = ? AND status = 'active' ORDER BY created_at DESC").all(userId) as any[];
+  const wins = songs.reduce((sum, s) => sum + (s.wins || 0), 0);
+  const losses = songs.reduce((sum, s) => sum + (s.losses || 0), 0);
+  const results = db
+    .prepare(
+      `SELECT b.winner_song_id, s.id AS song_id, b.finished_at
+       FROM battles b JOIN songs s ON s.id IN (b.song_a_id, b.song_b_id)
+       WHERE b.status = 'finished' AND s.creator_id = ?
+       ORDER BY b.finished_at DESC LIMIT 30`,
+    )
+    .all(userId) as any[];
+  let streak = 0;
+  let streakType: 'win' | 'loss' | null = null;
+  for (const r of results) {
+    const won = r.winner_song_id === r.song_id;
+    const type = won ? 'win' : 'loss';
+    if (streakType === null) streakType = type;
+    if (type !== streakType) break;
+    streak += 1;
+  }
+  const isFollowing = viewerId
+    ? !!db.prepare('SELECT 1 FROM follows WHERE follower_id = ? AND creator_id = ?').get(viewerId, userId)
+    : false;
+  const titles = db.prepare('SELECT COUNT(*) AS c FROM champions WHERE user_id = ?').get(userId) as any;
+  const storeActive = isStoreActive(user);
+  const storeItems = storeActive
+    ? songs
+        .filter((s) => !!s.store_active && (s.store_price_cents || 0) > 0)
+        .map((s) => ({
+          songId: s.id,
+          title: s.title,
+          genre: s.genre,
+          category: s.category,
+          coverUrl: s.cover_url || null,
+          priceCents: s.store_price_cents,
+          owned: viewerId ? !!db.prepare('SELECT 1 FROM store_purchases WHERE song_id = ? AND buyer_id = ?').get(s.id, viewerId) : false,
+        }))
+    : [];
+  return {
+    ...safeUser(user, viewerId === userId),
+    stats: {
+      wins,
+      losses,
+      streak,
+      streakType,
+      followers: (db.prepare('SELECT COUNT(*) AS c FROM follows WHERE creator_id = ?').get(userId) as any).c,
+      songs: songs.length,
+      earningsCents: user.total_earnings_cents || 0,
+      championTitles: titles.c,
+    },
+    isFollowing,
+    rewards: getRewards(userId),
+    songs: songs.map((s) => serializeSong(s, user)),
+    store: {
+      active: storeActive,
+      until: storeActive ? user.store_until || null : null,
+      items: storeItems,
+    },
+  };
+}
+
+export function battleMinutesForMode(mode: string): number {
+  return BATTLE_MINUTES[mode] ?? 10;
+}
+
+export function validCategory(category: string): boolean {
+  return (CATEGORIES as readonly string[]).includes(category);
+}
+
+export { addDaysIso, addHoursIso, addMinutesIso };

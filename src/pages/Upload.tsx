@@ -1,0 +1,501 @@
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import {
+  AlertCircle,
+  ArrowRight,
+  Check,
+  FileAudio,
+  Image as ImageIcon,
+  Info,
+  Lock,
+  Mic2,
+  ShieldCheck,
+  Sparkles,
+  UploadCloud,
+  UserPlus,
+  X,
+} from 'lucide-react';
+import { api, errorMessage } from '../api';
+import { useAuth } from '../auth';
+import { CATEGORY_META, GENRES, type Song } from '../types';
+
+const CATEGORIES = ['AI', 'Hybrid', 'AI-Assisted', 'Organic'] as const;
+
+function formatBytes(bytes: number): string {
+  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+}
+
+export default function Upload() {
+  const { user, loading, refresh, setUser } = useAuth();
+  const navigate = useNavigate();
+  const audioRef = useRef<HTMLInputElement>(null);
+  const coverRef = useRef<HTMLInputElement>(null);
+
+  const [audioFile, setAudioFile] = useState<File | null>(null);
+  const [coverFile, setCoverFile] = useState<File | null>(null);
+  const [coverPreview, setCoverPreview] = useState<string>('');
+  const [title, setTitle] = useState('');
+  const [genre, setGenre] = useState('');
+  const [category, setCategory] = useState('');
+  const [lyrics, setLyrics] = useState('');
+  const [explicit, setExplicit] = useState(false);
+  const [declaration, setDeclaration] = useState(false);
+  const [openGenre, setOpenGenre] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [switchBusy, setSwitchBusy] = useState(false);
+
+  useEffect(() => {
+    if (!coverFile) {
+      setCoverPreview('');
+      return;
+    }
+    const url = URL.createObjectURL(coverFile);
+    setCoverPreview(url);
+    return () => URL.revokeObjectURL(url);
+  }, [coverFile]);
+
+  const songLimit = useMemo(() => (user?.isPro ? 50 : 5), [user]);
+  const audioAccept = '.mp3,.wav,.m4a,audio/mpeg,audio/wav,audio/mp4';
+  const coverAccept = '.jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp';
+
+  const pickAudio = (e: ChangeEvent<HTMLInputElement>) => {
+    const f = e.target.files?.[0] || null;
+    setError('');
+    if (f) {
+      const ext = f.name.slice(f.name.lastIndexOf('.')).toLowerCase();
+      if (!['.mp3', '.wav', '.m4a'].includes(ext)) {
+        setError('Audio must be an MP3, WAV, or M4A file.');
+        setAudioFile(null);
+        return;
+      }
+      if (f.size > 20 * 1024 * 1024) {
+        setError('Audio file is too large. Maximum size is 20 MB.');
+        setAudioFile(null);
+        return;
+      }
+    }
+    setAudioFile(f);
+  };
+
+  const pickCover = (e: ChangeEvent<HTMLInputElement>) => {
+    const f = e.target.files?.[0] || null;
+    setError('');
+    if (f) {
+      if (!['.jpg', '.jpeg', '.png', '.webp'].includes(f.name.slice(f.name.lastIndexOf('.')).toLowerCase())) {
+        setError('Cover image must be JPG, PNG, or WebP.');
+        setCoverFile(null);
+        return;
+      }
+      if (f.size > 3 * 1024 * 1024) {
+        setError('Cover image is too large. Maximum size is 3 MB.');
+        setCoverFile(null);
+        return;
+      }
+    }
+    setCoverFile(f);
+  };
+
+  const becomeCreator = async () => {
+    setSwitchBusy(true);
+    setError('');
+    try {
+      const res = await api<{ user: any }>('/api/me/become-creator', { body: {} });
+      setUser(res.user);
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setSwitchBusy(false);
+    }
+  };
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    setError('');
+    const missing: string[] = [];
+    if (!audioFile) missing.push('an audio file');
+    if (title.trim().length < 2) missing.push('a title (at least 2 characters)');
+    if (!genre) missing.push('a genre');
+    if (!category) missing.push('a category');
+    if (!declaration) missing.push('the category declaration');
+    if (missing.length) {
+      setError(`Please add ${missing.join(', ')}.`);
+      return;
+    }
+    const fd = new FormData();
+    fd.append('audio', audioFile as File);
+    if (coverFile) fd.append('cover', coverFile);
+    fd.append('title', title.trim());
+    fd.append('genre', genre);
+    fd.append('category', category);
+    fd.append('lyrics', lyrics.trim());
+    fd.append('explicit', explicit ? 'true' : 'false');
+    fd.append('openGenre', openGenre ? 'true' : 'false');
+    fd.append('declaration', 'true');
+
+    setBusy(true);
+    const startedAt = Date.now();
+    const cleanTitle = title.trim();
+    try {
+      const res = await api<{ song: Song; normalization: boolean }>('/api/songs', { body: fd });
+      refresh();
+      navigate(`/song/${res.song.id}?uploaded=1`);
+    } catch (err) {
+      // A slow upload can reach the server but lose the reply on a weak connection.
+      // Check the creator's songs before we report a failure.
+      setError('The connection dropped while sending the file. Checking whether your song arrived…');
+      let found: Song | null = null;
+      for (let i = 0; i < 12 && !found; i += 1) {
+        await new Promise((r) => setTimeout(r, 2500));
+        try {
+          const res = await api<{ songs: Song[] }>('/api/songs?creatorId=me');
+          found =
+            (res.songs || []).find((s) => {
+              if (s.title !== cleanTitle) return false;
+              const made = s.createdAt ? new Date(s.createdAt).getTime() : 0;
+              return made >= startedAt - 5000;
+            }) || null;
+        } catch {
+          // The connection is still weak. Try again.
+        }
+      }
+      if (found) {
+        setError('');
+        refresh();
+        navigate(`/song/${found.id}?uploaded=1`);
+        return;
+      }
+      setError(`${errorMessage(err) || 'Could not upload the song.'} Your song did not finish uploading. Tap Send my song to the stage again.`);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="container page-narrow upload-gate">
+        <div className="card gate-card">
+          <Sparkles className="spin-slow" size={28} />
+          <h1 className="display">LOADING THE STUDIO…</h1>
+        </div>
+      </div>
+    );
+  }
+
+  if (!user) {
+    return (
+      <div className="container page-narrow upload-gate">
+        <div className="card gate-card">
+          <span className="gate-icon">
+            <Lock size={26} />
+          </span>
+          <span className="section-kicker">Creator studio</span>
+          <h1 className="display">LOG IN TO UPLOAD A SONG</h1>
+          <p>Only creators can put songs on stage. Create a free account as a creator, or log in to your studio.</p>
+          <div className="gate-actions">
+            <Link to="/login?next=%2Fupload" className="btn btn-gold btn-lg">
+              Log in
+            </Link>
+            <Link to="/register?next=%2Fupload" className="btn btn-outline btn-lg">
+              Create creator account
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (user.role === 'fan') {
+    return (
+      <div className="container page-narrow upload-gate">
+        <div className="card gate-card">
+          <span className="gate-icon">
+            <Mic2 size={26} />
+          </span>
+          <span className="section-kicker">One click to the studio</span>
+          <h1 className="display">YOU’RE IN THE CROWD. WANT TO GET ON STAGE?</h1>
+          <p>
+            Hi {user.name}. Your account is a fan account. Switch it to a creator account to upload songs and enter blind battles. You can still vote,
+            chat, and follow creators exactly the same.
+          </p>
+          {error && (
+            <div className="form-error" role="alert">
+              {error}
+            </div>
+          )}
+          <div className="gate-actions">
+            <button type="button" className="btn btn-gold btn-lg" onClick={becomeCreator} disabled={switchBusy}>
+              <UserPlus size={18} /> {switchBusy ? 'Switching…' : 'Switch to a creator account'}
+            </button>
+            <Link to="/" className="btn btn-ghost btn-lg">
+              Back to the stage
+            </Link>
+          </div>
+          <p className="gate-fine">Free accounts can hold {songLimit} active songs. Creator Pro raises that to 50 plus analytics and a verified badge.</p>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="upload-page">
+      <div className="container upload-head">
+        <span className="section-kicker">
+          <UploadCloud size={14} /> Creator studio
+        </span>
+        <h1 className="display upload-title">PUT YOUR SONG ON STAGE</h1>
+        <p>
+          Released as <strong>{user.name}</strong> · {user.isPro ? 'Creator Pro' : 'Free plan'} · {user.songsCount}/{songLimit} active songs used
+        </p>
+      </div>
+
+      <div className="container upload-layout">
+        <form className="card upload-form" onSubmit={submit} noValidate>
+          {error && (
+            <div className="form-error form-error-big" role="alert">
+              <AlertCircle size={18} />
+              <span>{error}</span>
+            </div>
+          )}
+
+          <section className="form-section">
+            <div className="form-section-head">
+              <span className="step-dot">1</span>
+              <div>
+                <h2>Audio file</h2>
+                <p>MP3, WAV, or M4A · 15 seconds to 8 minutes · max 20 MB</p>
+              </div>
+            </div>
+            {audioFile ? (
+              <div className="file-card chosen">
+                <span className="file-icon">
+                  <FileAudio size={24} />
+                </span>
+                <div className="file-meta">
+                  <strong>{audioFile.name}</strong>
+                  <span>{formatBytes(audioFile.size)} · ready to upload</span>
+                </div>
+                <button
+                  type="button"
+                  className="file-remove"
+                  onClick={() => {
+                    setAudioFile(null);
+                    if (audioRef.current) audioRef.current.value = '';
+                  }}
+                  aria-label="Remove audio file"
+                >
+                  <X size={18} />
+                </button>
+              </div>
+            ) : (
+              <button type="button" className="dropzone" onClick={() => audioRef.current?.click()}>
+                <UploadCloud size={30} />
+                <strong>Choose your audio file</strong>
+                <span>Tap here to pick an MP3, WAV, or M4A from your device</span>
+              </button>
+            )}
+            <input ref={audioRef} type="file" accept={audioAccept} onChange={pickAudio} className="sr-only" aria-label="Audio file" />
+
+            <div className="auto-checks">
+              <span>
+                <Check size={13} /> File type &amp; size checked
+              </span>
+              <span>
+                <Check size={13} /> Loudness normalized to −14 LUFS
+              </span>
+              <span>
+                <Check size={13} /> Exact-duplicate scan
+              </span>
+              <span>
+                <Check size={13} /> Length 15s–8min
+              </span>
+            </div>
+          </section>
+
+          <section className="form-section">
+            <div className="form-section-head">
+              <span className="step-dot">2</span>
+              <div>
+                <h2>Song details</h2>
+                <p>What the crowd sees while the battle is blind.</p>
+              </div>
+            </div>
+            <div className="field-grid">
+              <label className="field span-2">
+                <span>Title</span>
+                <input type="text" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Neon Heartbeat" maxLength={100} required />
+                <small className="field-hint">{title.trim().length}/100 · 2 characters minimum</small>
+              </label>
+              <label className="field">
+                <span>Genre</span>
+                <select value={genre} onChange={(e) => setGenre(e.target.value)} required>
+                  <option value="">Pick a genre</option>
+                  {GENRES.map((g) => (
+                    <option key={g} value={g}>
+                      {g}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <div className="field">
+                <span>Cover image <em>optional</em></span>
+                <div className="cover-picker">
+                  {coverPreview ? (
+                    <div className="cover-preview">
+                      <img src={coverPreview} alt="Cover preview" />
+                      <button
+                        type="button"
+                        className="file-remove"
+                        onClick={() => {
+                          setCoverFile(null);
+                          if (coverRef.current) coverRef.current.value = '';
+                        }}
+                        aria-label="Remove cover image"
+                      >
+                        <X size={16} />
+                      </button>
+                    </div>
+                  ) : (
+                    <span className="cover-placeholder">
+                      <ImageIcon size={20} />
+                    </span>
+                  )}
+                  <button type="button" className="btn btn-ghost btn-sm" onClick={() => coverRef.current?.click()}>
+                    {coverFile ? 'Change cover' : 'Add cover'}
+                  </button>
+                  <input ref={coverRef} type="file" accept={coverAccept} onChange={pickCover} className="sr-only" aria-label="Cover image" />
+                </div>
+                <small className="field-hint">JPG, PNG, or WebP · max 3 MB. No cover? We add a stage card automatically.</small>
+              </div>
+              <div className="field span-2 open-genre-field">
+                <label className="check-row">
+                  <input type="checkbox" checked={openGenre} onChange={(e) => setOpenGenre(e.target.checked)} />
+                  <span>
+                    <strong>Open Genre (optional)</strong>
+                    <small>
+                      Leave this off and your song battles in {genre || 'its own genre'} only. Turn it on if you want to fight any genre on purpose. A
+                      cross-genre battle still needs both songs to choose Open Genre. What-cha-Wanna-call-it battles What-cha-Wanna-call-it by default and can also choose
+                      Open Genre.
+                    </small>
+                  </span>
+                </label>
+              </div>
+              <label className="field span-2">
+                <span>Lyrics <em>optional</em></span>
+                <textarea
+                  rows={4}
+                  value={lyrics}
+                  onChange={(e) => setLyrics(e.target.value)}
+                  placeholder="Paste your lyrics here. They show on the song page after upload."
+                  maxLength={8000}
+                />
+                <small className="field-hint">{lyrics.length}/8,000 characters</small>
+              </label>
+            </div>
+            <label className="check-row">
+              <input type="checkbox" checked={explicit} onChange={(e) => setExplicit(e.target.checked)} />
+              <span>
+                <strong>Explicit lyrics</strong>
+                <small>Adds a small “E” tag to your song. It does not block the song from battles.</small>
+              </span>
+            </label>
+          </section>
+
+          <section className="form-section">
+            <div className="form-section-head">
+              <span className="step-dot">3</span>
+              <div>
+                <h2>Category declaration</h2>
+                <p>You must declare how this song was made. The label stays hidden from voters until they vote or the battle ends.</p>
+              </div>
+            </div>
+            <div className="category-grid" role="radiogroup" aria-label="Song category">
+              {CATEGORIES.map((c) => {
+                const meta = CATEGORY_META[c];
+                const active = category === c;
+                return (
+                  <button
+                    key={c}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    className={`category-option ${active ? 'active' : ''}`}
+                    style={{ ['--cat' as any]: meta.color }}
+                    onClick={() => setCategory(c)}
+                  >
+                    <span className="category-radio">{active && <Check size={13} />}</span>
+                    <strong>{c}</strong>
+                    <small>{meta.blurb}</small>
+                  </button>
+                );
+              })}
+            </div>
+            <div className="declaration-box">
+              <label className="check-row">
+                <input type="checkbox" checked={declaration} onChange={(e) => setDeclaration(e.target.checked)} required />
+                <span>
+                  <strong>I declare this category is accurate.</strong>
+                  <small>
+                    I understand that lying about my category can pull the song from the stage and suspend my creator account. Admin can review category
+                    reports.
+                  </small>
+                </span>
+              </label>
+            </div>
+          </section>
+
+          <div className="upload-submit">
+            <button type="submit" className="btn btn-gold btn-lg btn-block" disabled={busy}>
+              {busy ? (
+                <>
+                  <Sparkles size={18} className="spin-slow" /> Normalizing loudness &amp; scanning…
+                </>
+              ) : (
+                <>
+                  <UploadCloud size={19} /> Send my song to the stage
+                </>
+              )}
+            </button>
+            <p>
+              <Info size={14} /> After upload you can enter a blind battle right away. Left/right side is decided by a random coin flip.
+            </p>
+          </div>
+        </form>
+
+        <aside className="upload-aside">
+          <div className="card aside-card">
+            <span className="section-kicker">
+              <ShieldCheck size={14} /> Stage rules
+            </span>
+            <h3>Keep it honest.</h3>
+            <ul className="aside-list">
+              <li>Songs battle their own genre by default. Open Genre is a choice, never a force.</li>
+              <li>Declare the genre and category you truly believe fit the song. A wrong genre can be flagged for human review.</li>
+              <li>Use only audio you own or have permission to use.</li>
+              <li>No duplicate uploads. Exact files are blocked automatically.</li>
+              <li>Artists cannot chat in their own blind battle until the reveal.</li>
+              <li>Money never buys votes or wins on this stage.</li>
+            </ul>
+          </div>
+          <div className="card aside-card aside-pro">
+            <span className="section-kicker">
+              <Sparkles size={14} /> {user.isPro ? 'Creator Pro' : 'Free plan'}
+            </span>
+            <h3>{songLimit} active songs</h3>
+            <p>
+              You are using {user.songsCount} of {songLimit} slots.{' '}
+              {user.isPro
+                ? 'Creator Pro gives you 50 active songs, analytics, a custom profile, a verified badge, and early tournament access.'
+                : 'Creator Pro adds 50 active songs, analytics, a custom profile, a verified badge, and early tournament access. Test mode only.'}
+            </p>
+            <Link to={user.isPro ? '/pro' : '/pro'} className="text-link">
+              {user.isPro ? 'Open Creator Pro and analytics' : 'See Creator Pro'} <ArrowRight size={14} />
+            </Link>
+          </div>
+        </aside>
+      </div>
+    </div>
+  );
+}

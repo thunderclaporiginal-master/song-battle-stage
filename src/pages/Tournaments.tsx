@@ -1,0 +1,174 @@
+import { useCallback, useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { ArrowRight, CalendarClock, Crown, RefreshCw, Ticket, Trophy, Users } from 'lucide-react';
+import { api, errorMessage, formatCents } from '../api';
+import type { Tournament } from '../types';
+
+function startLabel(t: Tournament): string {
+  if (t.status === 'live') return 'Bracket is live';
+  if (t.status === 'finished') return 'Finished';
+  if (t.status === 'cancelled') return 'Cancelled';
+  return `Starts ${new Date(t.startsAt).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}`;
+}
+
+function TournamentCard({ t }: { t: Tournament }) {
+  return (
+    <Link to={`/tournaments/${t.id}`} className="card card-hover m3-tournament-card">
+      <div className="m3-card-top">
+        <span className={`status-pill ${t.status === 'live' ? 'open' : t.status === 'upcoming' ? 'pending' : t.status === 'finished' ? 'resolved' : 'dismissed'}`}>
+          {t.status === 'live' ? 'LIVE' : t.status.toUpperCase()}
+        </span>
+        <span className="meta-chip">
+          <Users size={13} /> {t.entriesCount}/{t.maxEntries} songs
+        </span>
+        {t.status === 'upcoming' && t.earlyAccessActive && (
+          <span className="meta-chip gold-chip">
+            <Crown size={13} /> Pro early access
+          </span>
+        )}
+      </div>
+      <h3 className="display m3-card-title">{t.name}</h3>
+      <p className="muted small m3-card-desc">{t.description || t.genreRule}</p>
+      {t.status === 'finished' && t.winner && (
+        <p className="m3-card-winner">
+          <Trophy size={14} /> Champion: <strong>{t.winner.title}</strong> by {t.winner.creator?.name || 'Creator'}
+          {t.prizeFirstCents > 0 ? ` · ${formatCents(t.prizeFirstCents)} prize` : ''}
+        </p>
+      )}
+      <div className="m3-card-meta">
+        <span>
+          <Ticket size={14} /> Entry {t.entryFeeCents > 0 ? formatCents(t.entryFeeCents) : 'Free'}
+        </span>
+        <span>
+          <Crown size={14} /> Prize pool {formatCents(t.prizePoolCents)}
+        </span>
+        <span>
+          <CalendarClock size={14} /> {startLabel(t)}
+        </span>
+      </div>
+      <div className="m3-card-foot">
+        <small>{t.genre ? `${t.genre} only` : 'Open Genre weekend · by choice'}</small>
+        <span className="card-go">
+          {t.status === 'upcoming' ? 'Enter or view' : 'View bracket'} <ArrowRight size={15} />
+        </span>
+      </div>
+    </Link>
+  );
+}
+
+export default function Tournaments() {
+  const [tournaments, setTournaments] = useState<Tournament[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  const load = useCallback(async (quiet = false) => {
+    if (!quiet) setLoading(true);
+    try {
+      const res = await api<{ tournaments: Tournament[] }>('/api/tournaments');
+      setTournaments(res.tournaments || []);
+      setError('');
+    } catch (err) {
+      if (!quiet) setError(errorMessage(err));
+    } finally {
+      if (!quiet) setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const upcoming = tournaments.filter((t) => t.status === 'upcoming');
+  const live = tournaments.filter((t) => t.status === 'live');
+  const finished = tournaments.filter((t) => t.status === 'finished');
+
+  return (
+    <div className="container section stage2-page m3-page">
+      <div className="section-head">
+        <div>
+          <span className="section-kicker">
+            <Trophy size={14} /> Weekend tournament
+          </span>
+          <h2 className="display section-title">8 SONGS. ONE BRACKET.</h2>
+        </div>
+        <p className="section-sub">
+          Pay the entry fee in test mode. The bracket starts when 8 songs enter or the start time arrives. Battles end and winners advance
+          automatically. The champion and runner-up get a prize payout record.
+        </p>
+      </div>
+
+      <div className="notice notice-info">
+        <Ticket size={15} />
+        <span>
+          <strong>Test mode only.</strong> Every payment uses a test card. No real money moves. Money buys stage, status, and access. It never buys
+          votes or wins. Join free to chat and vote. New creators get 1 free first battle. After that, creators pay $5.00 per battle.
+        </span>
+      </div>
+
+      <div className="chip-row">
+        <button type="button" className="btn btn-ghost btn-sm" onClick={() => load()}>
+          <RefreshCw size={14} /> Refresh
+        </button>
+      </div>
+
+      {error && (
+        <div className="form-error" role="alert">
+          {error}
+        </div>
+      )}
+
+      {loading ? (
+        <div className="m3-card-grid">
+          {[0, 1].map((i) => (
+            <div className="card skeleton-card" key={i}>
+              <div className="skeleton skeleton-line wide" />
+              <div className="skeleton skeleton-line" />
+            </div>
+          ))}
+        </div>
+      ) : (
+        <>
+          {live.length > 0 && (
+            <section className="m3-block">
+              <h3 className="display m3-block-title">LIVE BRACKETS</h3>
+              <div className="m3-card-grid">
+                {live.map((t) => (
+                  <TournamentCard key={t.id} t={t} />
+                ))}
+              </div>
+            </section>
+          )}
+          <section className="m3-block">
+            <h3 className="display m3-block-title">OPEN FOR ENTRIES</h3>
+            {upcoming.length ? (
+              <div className="m3-card-grid">
+                {upcoming.map((t) => (
+                  <TournamentCard key={t.id} t={t} />
+                ))}
+              </div>
+            ) : (
+              <div className="empty-state card">
+                <Trophy size={26} />
+                <h3>No tournament is open right now</h3>
+                <p>A new weekend tournament opens soon. Check back, or watch a live battle.</p>
+                <Link to="/" className="btn btn-gold">
+                  Back to the stage
+                </Link>
+              </div>
+            )}
+          </section>
+          {finished.length > 0 && (
+            <section className="m3-block">
+              <h3 className="display m3-block-title">PAST WINNERS</h3>
+              <div className="m3-card-grid">
+                {finished.map((t) => (
+                  <TournamentCard key={t.id} t={t} />
+                ))}
+              </div>
+            </section>
+          )}
+        </>
+      )}
+    </div>
+  );
+}

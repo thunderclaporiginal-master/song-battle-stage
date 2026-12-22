@@ -1,0 +1,454 @@
+import { APP_URL } from './config.ts';
+import { db, nowIso } from './db.ts';
+import { HttpError } from './errors.ts';
+import { notify } from './engine.ts';
+import { setNoticeDeliverHook } from './noticebus.ts';
+import { countPushDevices, removePushSubscription, savePushSubscription, sendPushToUser, vapidKeys } from './push.ts';
+
+// Stage 5: Share & Return — notices that bring fans back (phone push, e-mail digests)
+// and the "Tonight on stage" calendar. Money stays in test mode.
+
+const EMAIL_FROM = process.env.SBS_EMAIL_FROM || 'Song Battle Stage <onboarding@resend.dev>';
+const RESEND_API_KEY = () => process.env.RESEND_API_KEY || '';
+
+function siteBase(): string {
+  return APP_URL.replace(/\/$/, '');
+}
+
+function fmtTime(iso: string | null | undefined): string {
+  if (!iso) return 'soon';
+  try {
+    return new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'UTC' }) + ' UTC';
+  } catch {
+    return iso;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Preferences and devices
+// ---------------------------------------------------------------------------
+export function getNoticePrefs(userId: number): { push: boolean; email: boolean; emailAddress: string; devices: number } {
+  const user = db.prepare('SELECT email, notify_push, notify_email FROM users WHERE id = ?').get(userId) as any;
+  if (!user) throw new HttpError(404, 'Account not found.');
+  return {
+    push: !!user.notify_push,
+    email: !!user.notify_email,
+    emailAddress: user.email,
+    devices: countPushDevices(userId),
+  };
+}
+
+export function getNoticeStatus(userId: number): any {
+  const prefs = getNoticePrefs(userId);
+  return {
+    ...prefs,
+    vapidPublicKey: vapidKeys().publicKey,
+    emailConfigured: !!RESEND_API_KEY(),
+    emailFrom: EMAIL_FROM,
+    note: 'Phone notices work right away on this device. E-mail notices need an e-mail sender key on the server (RESEND_API_KEY).',
+  };
+}
+
+export function setNoticePrefs(userId: number, input: any): any {
+  const user = db.prepare('SELECT * FROM users WHERE id = ?').get(userId) as any;
+  if (!user) throw new HttpError(404, 'Account not found.');
+  const push = input?.push === undefined ? !!user.notify_push : !!input.push;
+  const email = input?.email === undefined ? !!user.notify_email : !!input.email;
+  const wasEmail = !!user.notify_email;
+  db.prepare('UPDATE users SET notify_push = ?, notify_email = ? WHERE id = ?').run(push ? 1 : 0, email ? 1 : 0, userId);
+  let message = 'Notice settings saved.';
+  if (email && !wasEmail) {
+    queueEmail(user, 'welcome', 'Your Song Battle Stage notices are on', `Hi ${user.name},\n\nYou turned on e-mail notices. We will tell you when a battle or room night you care about goes live, and send a short "Tonight on stage" list when something is on.\n\nYou can turn this off any time on the Tonight page.`, '/tonight');
+    message = 'Notice settings saved. A welcome e-mail is queued.';
+  }
+  if (!push) message = 'Phone notices are off. Your devices stay linked until you turn them off on the device.';
+  return { ...getNoticeStatus(userId), message };
+}
+
+export function subscribeThisDevice(userId: number, input: any, userAgent: string): any {
+  try {
+    const res = savePushSubscription(userId, input, userAgent);
+    return { ...res, message: 'This device will now get phone notices.' };
+  } catch (err: any) {
+    throw new HttpError(400, err?.message || 'Could not save this device for notices.');
+  }
+}
+
+export function unsubscribeThisDevice(userId: number, endpoint: unknown): any {
+  const res = removePushSubscription(userId, endpoint);
+  return { ...res, message: res.subscribed ? 'Device removed.' : 'All phone notice devices are removed.' };
+}
+
+export async function sendTestNotice(userId: number): Promise<any> {
+  const user = db.prepare('SELECT id, name, notify_push FROM users WHERE id = ?').get(userId) as any;
+  if (!user) throw new HttpError(404, 'Account not found.');
+  if (!user.notify_push) throw new HttpError(409, 'Phone notices are off. Turn them on first.');
+  const delivered = await sendPushToUser(userId, {
+    title: 'Song Battle Stage',
+    body: 'Notices are on. We will tell you when a battle or room night you follow goes live.',
+    link: '/tonight',
+    kind: 'test_notice',
+  });
+  if (!delivered) throw new HttpError(409, 'The test notice did not reach a device. Turn on notices on this device, then try again.');
+  return { delivered, message: `Test notice sent to ${delivered} device${delivered === 1 ? '' : 's'}.` };
+}
+
+// ---------------------------------------------------------------------------
+// E-mail outbox (plain text notices; sent through Resend when a key is set)
+// ---------------------------------------------------------------------------
+export function queueEmail(user: { id: number; email?: string; name?: string; notify_email?: number | boolean; suspended?: number | boolean }, kind: string, subject: string, body: string, link = ''): number | null {
+  if (!user?.email) return null;
+  const info = db
+    .prepare("INSERT INTO email_outbox (user_id, email, kind, subject, body, link, status, created_at) VALUES (?, ?, ?, ?, ?, ?, 'queued', ?)")
+    .run(user.id, user.email, kind, subject, body, link, nowIso());
+  const id = Number(info.lastInsertRowid);
+  void deliverEmail(id).catch(() => {});
+  return id;
+}
+
+export async function deliverEmail(id: number): Promise<void> {
+  const row = db.prepare('SELECT * FROM email_outbox WHERE id = ?').get(id) as any;
+  if (!row || row.status !== 'queued') return;
+  const key = RESEND_API_KEY();
+  if (!key) return;
+  // Password reset mail is not a notice, so it does not get the notices footer.
+  const footer = row.kind === 'password_reset' ? '' : '\n\nYou get this because you turned on e-mail notices. Turn them off on the Tonight page.';
+  const text = row.link ? `${row.body}\n\nOpen: ${siteBase()}${row.link}${footer}` : `${row.body}${footer}`;
+  try {
+    const res = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ from: EMAIL_FROM, to: [row.email], subject: row.subject, text }),
+      signal: AbortSignal.timeout(10000),
+    });
+    if (res.ok) {
+      db.prepare("UPDATE email_outbox SET status = 'sent', sent_at = ?, error = NULL WHERE id = ?").run(nowIso(), id);
+    } else {
+      const detail = (await res.text().catch(() => '')).slice(0, 200);
+      db.prepare("UPDATE email_outbox SET status = 'failed', error = ? WHERE id = ?").run(`E-mail sender returned ${res.status}. ${detail}`, id);
+    }
+  } catch (err: any) {
+    db.prepare("UPDATE email_outbox SET status = 'failed', error = ? WHERE id = ?").run(String(err?.message || 'E-mail sender did not answer.').slice(0, 200), id);
+  }
+}
+
+// Queue one sample e-mail for an admin, so the outbox has a row to check
+// even when no e-mail sender key is set on the server.
+export function queueAdminTestEmail(admin: { id: number; email?: string; name?: string }, to?: string): number {
+  const address = String(to || '').trim().toLowerCase();
+  if (address && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) {
+    throw new HttpError(400, 'Enter a valid e-mail address.');
+  }
+  const id = queueEmail(
+    { ...admin, email: address || admin.email },
+    'test',
+    'Test e-mail from Song Battle Stage',
+    'This is a test e-mail from the Song Battle Stage admin outbox. Live alerts and the "Tonight on stage" list use the same fields: address, kind, subject, text, and link.',
+    '/tonight',
+  );
+  if (!id) throw new HttpError(400, 'This admin account has no e-mail address.');
+  return id;
+}
+
+export function listEmailOutbox(limit = 50): any[] {
+  return (db.prepare('SELECT * FROM email_outbox ORDER BY id DESC LIMIT ?').all(limit) as any[]).map((r) => ({
+    id: r.id,
+    userId: r.user_id,
+    email: r.email,
+    kind: r.kind,
+    subject: r.subject,
+    body: r.body,
+    link: r.link,
+    status: r.status,
+    createdAt: r.created_at,
+    sentAt: r.sent_at,
+    error: r.error || null,
+  }));
+}
+
+// ---------------------------------------------------------------------------
+// In-app notification -> phone notice
+// ---------------------------------------------------------------------------
+const PUSH_SKIP_KINDS = new Set(['new_follower', 'payment_receipt', 'payout_update', 'refund_update', 'payout_sent', 'moderation_removed', 'payout_dispute', 'refund_resolved', 'payout_resolved', 'dispute_filed']);
+
+async function deliverNotice(userId: number, notice: { kind: string; title: string; body: string; link: string }): Promise<void> {
+  if (PUSH_SKIP_KINDS.has(notice.kind)) return;
+  const user = db.prepare('SELECT notify_push, notify_email, suspended, name FROM users WHERE id = ?').get(userId) as any;
+  if (!user || user.suspended || !user.notify_push) return;
+  if (!countPushDevices(userId)) return;
+  await sendPushToUser(userId, { title: notice.title, body: notice.body, link: notice.link || '/', kind: notice.kind });
+}
+
+// Register the hook at module load. engine.notify() calls it for every in-app notice.
+try {
+  setNoticeDeliverHook((userId, notice) => {
+    void deliverNotice(userId, notice);
+  });
+} catch {
+  // Hook setup is idempotent.
+}
+
+// ---------------------------------------------------------------------------
+// Live-event notices
+// ---------------------------------------------------------------------------
+function logNotice(kind: string, targetType: string, targetId: number): boolean {
+  const info = db.prepare('INSERT OR IGNORE INTO notice_log (kind, target_type, target_id, created_at) VALUES (?, ?, ?, ?)').run(kind, targetType, targetId, nowIso());
+  return info.changes > 0;
+}
+
+function sendLiveNotice(user: any, kind: string, title: string, body: string, link: string): void {
+  notify(user.id, kind, title, body, link);
+  if (user.notify_email && user.email) {
+    queueEmail(user, kind, title, `Hi ${user.name},\n\n${body}`, link);
+  }
+}
+
+// "Your followed artist is in a battle" — sent to followers, without naming songs
+// (the vote stays blind until each fan votes).
+export function notifyFollowerLiveBattles(): number {
+  const battles = db
+    .prepare("SELECT * FROM battles WHERE status = 'live' AND starts_at <= ? ORDER BY id DESC LIMIT 40")
+    .all(nowIso()) as any[];
+  let sent = 0;
+  for (const battle of battles) {
+    const songs = db.prepare('SELECT * FROM songs WHERE id IN (?, ?)').all(battle.song_a_id, battle.song_b_id) as any[];
+    const creatorIds = [...new Set(songs.map((s) => s.creator_id))];
+    const participants = new Set<number>(creatorIds);
+    if (logNotice('artist_live', 'battle', battle.id)) {
+      for (const creatorId of creatorIds) {
+        const creator = db.prepare('SELECT * FROM users WHERE id = ?').get(creatorId) as any;
+        if (!creator || creator.suspended) continue;
+        const followers = db
+          .prepare(
+            `SELECT u.* FROM follows f JOIN users u ON u.id = f.follower_id
+             WHERE f.creator_id = ? AND u.suspended = 0 AND (u.notify_push = 1 OR u.notify_email = 1)`,
+          )
+          .all(creatorId) as any[];
+        for (const follower of followers) {
+          if (participants.has(follower.id)) continue;
+          if (db.prepare("SELECT 1 FROM notifications WHERE user_id = ? AND kind = 'artist_live' AND link = ?").get(follower.id, `/battle/${battle.id}`)) continue;
+          sendLiveNotice(
+            follower,
+            'artist_live',
+            `${creator.name} is live in a battle!`,
+            `${creator.name} is in a live battle now. Hear both songs and vote. Labels drop after you vote.`,
+            `/battle/${battle.id}`,
+          );
+          sent += 1;
+        }
+      }
+    }
+    // Genre night: fans who voted in this genre in the last 14 days, and followers of artists in this genre.
+    if (battle.mode === 'daily' && battle.battle_genre) {
+      const genre = battle.battle_genre;
+      if (logNotice('genre_live', 'battle', battle.id)) {
+        const since = new Date(Date.now() - 14 * 86400_000).toISOString();
+        const rows = db
+          .prepare(
+            `SELECT DISTINCT u.* FROM users u WHERE u.suspended = 0 AND (u.notify_push = 1 OR u.notify_email = 1) AND u.id NOT IN (?, ?) AND (
+               u.id IN (
+                 SELECT v.user_id FROM votes v JOIN battles b ON b.id = v.battle_id
+                 WHERE b.battle_genre = ? AND v.created_at >= ?
+               )
+               OR u.id IN (
+                 SELECT f.follower_id FROM follows f JOIN songs s ON s.creator_id = f.creator_id
+                 WHERE s.genre = ? AND s.status = 'active'
+               )
+             ) LIMIT 400`,
+          )
+          .all(creatorIds[0] ?? -1, creatorIds[1] ?? -1, genre, since, genre) as any[];
+        for (const fan of rows) {
+          if (participants.has(fan.id)) continue;
+          // Skip fans who already got the artist alert for this battle.
+          if (db.prepare("SELECT 1 FROM notifications WHERE user_id = ? AND kind = 'artist_live' AND link = ?").get(fan.id, `/battle/${battle.id}`)) continue;
+          sendLiveNotice(
+            fan,
+            'genre_live',
+            `${genre} night is live!`,
+            `The ${genre} night battle is live on stage. Hear both songs and vote before time runs out.`,
+            `/battle/${battle.id}`,
+          );
+          sent += 1;
+        }
+      }
+    }
+  }
+  return sent;
+}
+
+// "Your room night starts" — sent to the host's followers and fans who joined earlier nights in that room.
+export function notifyRoomNightLive(): number {
+  const nights = db.prepare("SELECT * FROM room_nights WHERE status = 'live' ORDER BY id DESC LIMIT 20").all() as any[];
+  let sent = 0;
+  for (const night of nights) {
+    if (!logNotice('room_live', 'night', night.id)) continue;
+    const room = db.prepare('SELECT * FROM rooms WHERE id = ?').get(night.room_id) as any;
+    if (!room || room.status === 'rejected' || room.status === 'cancelled') continue;
+    const host = db.prepare('SELECT * FROM users WHERE id = ?').get(room.owner_id) as any;
+    const fans = db
+      .prepare(
+        `SELECT DISTINCT u.* FROM users u WHERE u.suspended = 0 AND (u.notify_push = 1 OR u.notify_email = 1) AND u.id != ? AND (
+           u.id IN (SELECT follower_id FROM follows WHERE creator_id = ?)
+           OR u.id IN (SELECT user_id FROM room_entries WHERE room_id = ?)
+           OR u.id IN (
+             SELECT v.user_id FROM votes v JOIN battles b ON b.id = v.battle_id WHERE b.room_id = ?
+           )
+         ) LIMIT 400`,
+      )
+      .all(room.owner_id, room.owner_id, room.id, room.id) as any[];
+    for (const fan of fans) {
+      sendLiveNotice(
+        fan,
+        'room_live',
+        `${room.name} night is live!`,
+        `Night #${night.number} just started in ${room.name} with ${night.entries_count} entries. Watch the battles and vote free.`,
+        `/rooms/${room.slug}`,
+      );
+      sent += 1;
+    }
+    if (host && host.notify_email && host.email) {
+      queueEmail(host, 'room_host', `${room.name} Night #${night.number} is live`, `Hi ${host.name},\n\nNight #${night.number} is live in ${room.name} with ${night.entries_count} entries. Share the room link to bring in more fans.`, `/rooms/${room.slug}`);
+    }
+  }
+  return sent;
+}
+
+// Short daily e-mail: "Tonight on stage". Sent once a day per fan who turned on e-mail notices.
+export function runTonightDigest(): number {
+  const day = nowIso().slice(0, 10);
+  const calendar = getTonightCalendar();
+  const hasSomething = calendar.liveBattles.length + calendar.liveNights.length + calendar.upcoming.length > 0;
+  if (!hasSomething) return 0;
+  const users = db
+    .prepare(
+      `SELECT u.* FROM users u WHERE u.notify_email = 1 AND u.suspended = 0
+       AND NOT EXISTS (SELECT 1 FROM email_outbox e WHERE e.user_id = u.id AND e.kind = 'digest' AND e.created_at >= ?)
+       LIMIT 100`,
+    )
+    .all(`${day}T00:00:00.000Z`) as any[];
+  const lines: string[] = [];
+  if (calendar.liveBattles.length) lines.push(`Live battles now: ${calendar.liveBattles.length}`);
+  for (const b of calendar.liveBattles.slice(0, 5)) lines.push(`- ${b.title}${b.genre ? ` (${b.genre})` : ''} — ends ${fmtTime(b.endsAt)}`);
+  if (calendar.liveNights.length) {
+    lines.push('', 'Room nights live now:');
+    for (const n of calendar.liveNights.slice(0, 5)) lines.push(`- ${n.roomName} · Night #${n.number}`);
+  }
+  if (calendar.upcoming.length) {
+    lines.push('', 'Coming up:');
+    for (const u of calendar.upcoming.slice(0, 5)) lines.push(`- ${u.name} — starts ${fmtTime(u.startsAt)}`);
+  }
+  const body = `Tonight on stage\n\n${lines.join('\n')}`;
+  let queued = 0;
+  for (const user of users) {
+    queueEmail(user, 'digest', 'Tonight on stage: live battles and nights', `Hi ${user.name},\n\n${body}`, '/tonight');
+    queued += 1;
+  }
+  return queued;
+}
+
+let lastDigestCheck = 0;
+const DIGEST_CHECK_MS = Math.max(500, Number(process.env.SBS_DIGEST_CHECK_MS || 60_000));
+export function runStage5Clock(): void {
+  try {
+    notifyFollowerLiveBattles();
+    notifyRoomNightLive();
+    const now = Date.now();
+    if (now - lastDigestCheck >= DIGEST_CHECK_MS) {
+      lastDigestCheck = now;
+      runTonightDigest();
+    }
+  } catch (err) {
+    console.error('Stage 5 clock error:', err);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// "Tonight on stage" calendar
+// ---------------------------------------------------------------------------
+export function getTonightCalendar(): any {
+  const now = nowIso();
+  const liveBattleRows = db
+    .prepare("SELECT id, title, mode, battle_genre, starts_at, ends_at, is_featured, room_id, tournament_id FROM battles WHERE status = 'live' AND starts_at <= ? ORDER BY is_featured DESC, ends_at ASC, id ASC LIMIT 40")
+    .all(now) as any[];
+  const roomNames = new Map<number, any>();
+  for (const r of db.prepare("SELECT id, name, slug FROM rooms").all() as any[]) roomNames.set(r.id, r);
+  const liveBattles = liveBattleRows.map((b) => {
+    const room = b.room_id ? roomNames.get(b.room_id) : null;
+    return {
+      id: b.id,
+      title: b.title || 'Blind battle',
+      mode: b.mode,
+      genre: b.battle_genre || null,
+      href: `/battle/${b.id}`,
+      startsAt: b.starts_at,
+      endsAt: b.ends_at,
+      isFeatured: !!b.is_featured,
+      isRoom: !!b.room_id,
+      roomName: room?.name || null,
+      isTournament: !!b.tournament_id,
+      label: b.room_id ? 'Room battle' : b.tournament_id ? 'Tournament' : b.mode === 'daily' ? 'Daily Champion' : b.is_featured ? 'Featured battle' : 'Blind battle',
+    };
+  });
+  const liveNights = (db.prepare("SELECT * FROM room_nights WHERE status = 'live' ORDER BY id DESC LIMIT 20").all() as any[])
+    .map((n) => {
+      const room = db.prepare('SELECT id, name, slug, tagline, accent_color FROM rooms WHERE id = ?').get(n.room_id) as any;
+      const champ = n.champion_song_id ? (db.prepare('SELECT title FROM songs WHERE id = ?').get(n.champion_song_id) as any) : null;
+      return {
+        id: n.id,
+        number: n.number,
+        roomId: n.room_id,
+        roomName: room?.name || 'Battle room',
+        roomSlug: room?.slug || '',
+        tagline: room?.tagline || '',
+        accentColor: room?.accent_color || '#f5b942',
+        entriesCount: n.entries_count,
+        startedAt: n.started_at,
+        href: room?.slug ? `/rooms/${room.slug}` : '/rooms',
+        championTitle: champ?.title || null,
+      };
+    })
+    .filter((n) => !!n.roomSlug);
+  const upcoming = (db.prepare("SELECT * FROM tournaments WHERE status IN ('upcoming', 'active') ORDER BY starts_at ASC LIMIT 10").all() as any[])
+    .filter((t) => t.starts_at > now || t.status === 'upcoming')
+    .map((t) => {
+      const entries = (db.prepare('SELECT COUNT(*) AS c FROM tournament_entries WHERE tournament_id = ?').get(t.id) as any).c || 0;
+      return {
+        kind: 'tournament',
+        id: t.id,
+        name: t.name,
+        startsAt: t.starts_at,
+        status: t.status,
+        genre: t.genre || null,
+        entryFeeCents: t.entry_fee_cents,
+        prizePoolCents: t.prize_pool_cents,
+        entriesCount: entries,
+        maxEntries: t.max_entries,
+        href: `/tournaments/${t.id}`,
+      };
+    });
+  const recentWinners = (db
+    .prepare("SELECT * FROM battles WHERE status = 'finished' AND finished_at IS NOT NULL AND finished_at >= ? AND room_id IS NULL ORDER BY finished_at DESC LIMIT 6")
+    .all(new Date(Date.now() - 24 * 3600_000).toISOString()) as any[])
+    .map((b) => {
+      const song = b.winner_song_id ? (db.prepare('SELECT title, creator_id FROM songs WHERE id = ?').get(b.winner_song_id) as any) : null;
+      const creator = song ? (db.prepare('SELECT name FROM users WHERE id = ?').get(song.creator_id) as any) : null;
+      return {
+        id: b.id,
+        battleTitle: b.title || 'Battle',
+        winnerTitle: song?.title || null,
+        winnerArtist: creator?.name || null,
+        finishedAt: b.finished_at,
+        href: `/battle/${b.id}`,
+      };
+    });
+  const dailyNightsLive = liveBattles.filter((b) => b.mode === 'daily').map((b) => ({ genre: b.genre || 'Open Genre', battleId: b.id, title: b.title, endsAt: b.endsAt, href: b.href }));
+  return {
+    now,
+    liveBattles,
+    liveNights,
+    dailyNightsLive,
+    upcoming,
+    recentWinners,
+    counts: { liveBattles: liveBattles.length, liveNights: liveNights.length, upcoming: upcoming.length },
+  };
+}

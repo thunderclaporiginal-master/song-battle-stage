@@ -1,0 +1,211 @@
+import express from 'express';
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import multer from 'multer';
+import { Server } from 'socket.io';
+import { PORT, ROOT, UPLOAD_DIR, IS_PROD } from './config.ts';
+import { db } from './db.ts';
+import { api } from './routes.ts';
+import { attachSocket } from './socket.ts';
+import { HttpError } from './errors.ts';
+import { setBroadcaster } from './bus.ts';
+import { finalizeExpiredBattles } from './engine.ts';
+import { ensureDailyChampions, notifyBattleStarting, runMatchmakingQueue } from './matchmaking.ts';
+import { expireChallenges } from './social.ts';
+import { runMoneyClock } from './money.ts';
+import { recordShareClick, getShareLinkByCode } from './share.ts';
+import { recordSponsorClick, runStage4Clock } from './stage4.ts';
+import { buildShareCardData, clipAudioFiles, isPreviewBot, renderShareCard, renderShareClip, renderSharePreviewHtml } from './sharecards.ts';
+import { runStage5Clock } from './stage5.ts';
+
+const app = express();
+const server = http.createServer(app);
+const io = new Server(server, {
+  cors: { origin: true, credentials: true },
+  serveClient: false,
+});
+
+setBroadcaster((event, payload, room) => {
+  if (room) io.to(room).emit(event, payload);
+  else io.emit(event, payload);
+});
+
+app.disable('x-powered-by');
+app.set('trust proxy', 1);
+app.use(express.json({ limit: '1mb' }));
+
+app.use(
+  '/uploads',
+  express.static(UPLOAD_DIR, {
+    fallthrough: false,
+    maxAge: IS_PROD ? '7d' : 0,
+    setHeaders: (res) => {
+      res.setHeader('Accept-Ranges', 'bytes');
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+    },
+  }),
+);
+
+// Tracked share links: count the click, then send the visitor to the page.
+// Social apps and chat apps get a small preview page with the share card, so the link shows a picture.
+app.get('/r/:code', (req, res) => {
+  const code = String(req.params.code || '');
+  const link = getShareLinkByCode(code);
+  const ua = String(req.get('user-agent') || '');
+  if (link && isPreviewBot(ua)) {
+    const proto = (req.get('x-forwarded-proto') || req.protocol || 'http').split(',')[0].trim();
+    const origin = `${proto}://${req.get('host')}`;
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-store');
+    res.status(200).send(renderSharePreviewHtml(link, origin));
+    return;
+  }
+  const path = recordShareClick(code);
+  if (!path) {
+    res.redirect(302, '/');
+    return;
+  }
+  res.redirect(302, path);
+});
+
+// Stage 5: public share card (1200x630 PNG) and short clip (720x1280 MP4).
+app.get('/share/card/:type/:id.png', (req, res) => {
+  try {
+    const type = String(req.params.type || '');
+    const id = Number(req.params.id);
+    const origin = `${(req.get('x-forwarded-proto') || req.protocol || 'http').split(',')[0].trim()}://${req.get('host')}`;
+    const png = renderShareCard(type, id, origin);
+    res.setHeader('Content-Type', 'image/png');
+    res.setHeader('Cache-Control', 'public, max-age=300');
+    res.send(png);
+  } catch (err: any) {
+    if (err instanceof HttpError) {
+      res.status(err.status).json({ error: err.message });
+      return;
+    }
+    console.error('Share card failed:', err);
+    res.status(500).json({ error: 'Could not make the share card right now. Try again.' });
+  }
+});
+
+app.get('/share/clip/:type/:id/ready', (req, res) => {
+  try {
+    const type = String(req.params.type || '');
+    const id = Number(req.params.id);
+    const origin = `${(req.get('x-forwarded-proto') || req.protocol || 'http').split(',')[0].trim()}://${req.get('host')}`;
+    const data = buildShareCardData(type, id, origin);
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ ready: clipAudioFiles(data).length > 0 });
+  } catch (err: any) {
+    if (err instanceof HttpError) {
+      res.status(err.status).json({ error: err.message });
+      return;
+    }
+    res.status(500).json({ error: 'Could not check the clip right now.' });
+  }
+});
+
+app.get('/share/clip/:type/:id.mp4', async (req, res) => {
+  try {
+    const type = String(req.params.type || '');
+    const id = Number(req.params.id);
+    const origin = `${(req.get('x-forwarded-proto') || req.protocol || 'http').split(',')[0].trim()}://${req.get('host')}`;
+    const clip = await renderShareClip(type, id, origin);
+    const size = fs.statSync(clip.file).size;
+    res.setHeader('Content-Type', 'video/mp4');
+    res.setHeader('Content-Length', String(size));
+    res.setHeader('Content-Disposition', `inline; filename="song-battle-stage-${type}-${id}.mp4"`);
+    res.setHeader('Accept-Ranges', 'bytes');
+    res.setHeader('Cache-Control', 'public, max-age=300');
+    fs.createReadStream(clip.file).pipe(res);
+  } catch (err: any) {
+    if (err instanceof HttpError) {
+      res.status(err.status).json({ error: err.message });
+      return;
+    }
+    console.error('Share clip failed:', err);
+    res.status(500).json({ error: 'Could not make the clip right now. Try again.' });
+  }
+});
+
+// Sponsor links: count the click, then send the visitor to the sponsor page or site.
+app.get('/s/:id', (req, res) => {
+  const target = recordSponsorClick(Number(req.params.id));
+  res.redirect(302, target);
+});
+
+app.use('/api', api);
+
+const distDir = path.join(ROOT, 'dist');
+if (fs.existsSync(path.join(distDir, 'index.html'))) {
+  app.use(
+    express.static(distDir, {
+      maxAge: IS_PROD ? '1h' : 0,
+      index: false,
+      setHeaders: (res, filePath) => {
+        // Hashed assets can cache, but the app shell must refresh so phones get new builds.
+        if (filePath.endsWith('index.html')) res.setHeader('Cache-Control', 'no-store');
+      },
+    }),
+  );
+  app.get('*', (req, res, next) => {
+    if (req.path.startsWith('/api') || req.path.startsWith('/uploads') || req.path.startsWith('/socket.io')) return next();
+    res.setHeader('Cache-Control', 'no-store');
+    res.sendFile(path.join(distDir, 'index.html'));
+  });
+} else {
+  app.get('/', (_req, res) => {
+    res.status(200).send('Song Battle Stage API is running. Build the client with "npm run build".');
+  });
+}
+
+app.use((err: any, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+  if (res.headersSent) return;
+  if (err instanceof HttpError) {
+    res.status(err.status).json({ error: err.message, ...(err.extra || {}) });
+    return;
+  }
+  if (err instanceof multer.MulterError) {
+    const message =
+      err.code === 'LIMIT_FILE_SIZE'
+        ? 'File is too large. Audio can be up to 20 MB and covers up to 3 MB.'
+        : `Upload failed: ${err.message}`;
+    res.status(400).json({ error: message });
+    return;
+  }
+  if (err?.type === 'entity.parse.failed') {
+    res.status(400).json({ error: 'Invalid JSON body.' });
+    return;
+  }
+  if (err?.status === 404) {
+    res.status(404).json({ error: 'File not found.' });
+    return;
+  }
+  console.error('Unhandled error:', err);
+  res.status(500).json({ error: 'Something went wrong on the stage. Try again.' });
+});
+
+attachSocket(io);
+
+// The automated stage clock: finalizes battles, runs matchmaking, crowns daily genres,
+// sends battle-start notices, and expires old challenges.
+setInterval(() => {
+  try {
+    finalizeExpiredBattles();
+    runMatchmakingQueue();
+    if (!process.env.SBS_DISABLE_DAILY) ensureDailyChampions();
+    notifyBattleStarting();
+    expireChallenges();
+    runMoneyClock();
+    runStage4Clock();
+    runStage5Clock();
+  } catch (err) {
+    console.error('Stage clock error:', err);
+  }
+}, 2000);
+
+server.listen(PORT, '0.0.0.0', () => {
+  const users = (db.prepare('SELECT COUNT(*) AS c FROM users').get() as any).c;
+  console.log(`Song Battle Stage server running on http://localhost:${PORT} (${users} accounts)`);
+});

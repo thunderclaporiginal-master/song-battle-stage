@@ -1,0 +1,1372 @@
+import { Router, type Response, type NextFunction, type RequestHandler } from 'express';
+import multer from 'multer';
+import bcrypt from 'bcryptjs';
+import crypto from 'node:crypto';
+import { parseBuffer } from 'music-metadata';
+import { db, nowIso } from './db.ts';
+import { AUDIO_MAX_BYTES, CATEGORIES, GENRES, UPLOAD_LIMITS, AUDIO_MIN_SECONDS, AUDIO_MAX_SECONDS } from './config.ts';
+import { attachUser, requireAuth, requireRole, signToken, type AuthedRequest } from './auth.ts';
+import { HttpError } from './errors.ts';
+import {
+  assertAudioFile,
+  assertCoverFile,
+  normalizeAndStoreAudio,
+  sha256,
+  storeCover,
+} from './audio.ts';
+import {
+  castPrediction,
+  castVote,
+  createBattle,
+  finalizeExpiredBattles,
+  getBattleDetail,
+  getCreatorProfile,
+  getUserByEmail,
+  getUserById,
+  incrementBattlePlay,
+  isPro,
+  isStoreActive,
+  listBattles,
+  modeLabel,
+  notify,
+  requestRematch,
+  safeUser,
+  serializeSong,
+  validCategory,
+} from './engine.ts';
+import { blockUser, deleteChatMessage, listChatMessages, sendChatMessage, unblockUser } from './chat.ts';
+import { getStageBattle, getStageLive } from './stage.ts';
+import { getRewards } from './rewards.ts';
+import { cancelQueue, enterMatchmaking, enterQuickBattle, getQueueStatus, QUEUE_MODES } from './matchmaking.ts';
+import {
+  createChallenge,
+  getGenrePage,
+  getGenresOverview,
+  getLeaderboards,
+  getSongHistory,
+  listChallenges,
+  listNotifications,
+  markAllNotificationsRead,
+  markNotificationRead,
+  respondToChallenge,
+  toggleFollow,
+} from './social.ts';
+import { createReport, getAdminQueue, resolveReport } from './moderation.ts';
+import {
+  bookFeaturedSlot,
+  buyStoreSong,
+  completeStorePayoutSetup,
+  createTournamentByAdmin,
+  disputePayout,
+  enterTournament,
+  featuredPackages,
+  getAdminMoneyQueue,
+  getCreatorAnalytics,
+  getPromotedSongs,
+  getStoreData,
+  getStorePayoutSession,
+  getTournamentDetail,
+  getWallet,
+  hasFreeFirstBattle,
+  listTournaments,
+  paymentsMode,
+  promoteTarget,
+  requestPayout,
+  requestRefund,
+  resolveFailedPayment,
+  resolvePayout,
+  resolveRefund,
+  sendTip,
+  setStoreListing,
+  startStorePayoutSetup,
+  subscribeArtistStore,
+  subscribeCreatorPro,
+} from './money.ts';
+import { createShareLink } from './share.ts';
+import { DEMO_LOGIN } from './config.ts';
+import { getNoticeStatus, getTonightCalendar, listEmailOutbox, queueAdminTestEmail, queueEmail, sendTestNotice, setNoticePrefs, subscribeThisDevice, unsubscribeThisDevice } from './stage5.ts';
+import { PRICING } from './config.ts';
+import {
+  bookSponsor,
+  createFinalsByAdmin,
+  createRoom,
+  createSponsorInquiry,
+  enterRoom,
+  getActiveSponsors,
+  getAdminStage4Queue,
+  getFanPassData,
+  getMyRooms,
+  getMySponsors,
+  getRoomAnalytics,
+  getRoomDetail,
+  getSponsorAnalytics,
+  listRooms,
+  reviewRoom,
+  reviewSponsor,
+  reviewSponsorInquiry,
+  sponsorPackages,
+  startRoomNight,
+  subscribeFanPass,
+  trackRoomView,
+  trackSponsorView,
+} from './stage4.ts';
+
+export const api = Router();
+
+type Handler = (req: AuthedRequest, res: Response, next: NextFunction) => unknown | Promise<unknown>;
+const ah = (fn: Handler): RequestHandler => (req, res, next) => {
+  Promise.resolve(fn(req as AuthedRequest, res, next)).catch(next);
+};
+
+api.use(attachUser);
+
+const loginAttempts = new Map<string, { count: number; resetAt: number }>();
+
+// ---------------------------------------------------------------------------
+// Accounts
+// ---------------------------------------------------------------------------
+api.post(
+  '/auth/register',
+  ah(async (req, res) => {
+    if (req.body?.website) throw new HttpError(400, 'Registration failed.');
+    const email = String(req.body?.email || '').trim().toLowerCase();
+    const password = String(req.body?.password || '');
+    const name = String(req.body?.name || '').trim();
+    const requestedRole = req.body?.role === 'creator' ? 'creator' : 'fan';
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new HttpError(400, 'Enter a valid email address.');
+    if (password.length < 8) throw new HttpError(400, 'Password must be at least 8 characters.');
+    if (password.length > 72) throw new HttpError(400, 'Password is too long.');
+    if (name.length < 2 || name.length > 40) throw new HttpError(400, 'Name must be 2 to 40 characters.');
+    if (getUserByEmail(email)) throw new HttpError(409, 'An account with this email already exists.');
+
+    let handle = String(req.body?.handle || '')
+      .trim()
+      .toLowerCase()
+      .replace(/^@/, '');
+    if (handle && !/^[a-z0-9_]{3,20}$/.test(handle)) {
+      throw new HttpError(400, 'Handle must be 3 to 20 letters, numbers, or underscores.');
+    }
+    if (!handle) {
+      const base = name.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 14) || 'fan';
+      handle = base;
+      let n = 1;
+      while (db.prepare('SELECT 1 FROM users WHERE handle = ?').get(handle)) {
+        handle = `${base}${n++}`;
+      }
+    } else if (db.prepare('SELECT 1 FROM users WHERE handle = ?').get(handle)) {
+      throw new HttpError(409, 'That handle is taken. Try another.');
+    }
+
+    const now = nowIso();
+    const hash = await bcrypt.hash(password, 10);
+    const info = db
+      .prepare(
+        'INSERT INTO users (email, password_hash, name, handle, role, accent_color, last_ip_hash, last_active_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      )
+      .run(email, hash, name, handle, requestedRole, '#f5b942', req.ipHash || null, now, now);
+    const userId = Number(info.lastInsertRowid);
+
+    // Duplicate-account heuristic: several new accounts from one network in a day.
+    if (req.ipHash) {
+      const dayAgo = new Date(Date.now() - 86400_000).toISOString();
+      const sameNetwork = (
+        db.prepare('SELECT COUNT(*) AS c FROM users WHERE last_ip_hash = ? AND created_at >= ?').get(req.ipHash, dayAgo) as any
+      ).c;
+      if (sameNetwork >= 4) {
+        db.prepare(
+          "INSERT INTO reports (reporter_id, target_type, target_id, reason, details, source, created_at) VALUES (NULL, 'user', ?, 'Possible duplicate accounts', ?, 'auto', ?)",
+        ).run(userId, `${sameNetwork} accounts were created from the same network in 24 hours.`, now);
+      }
+    }
+
+    const user = getUserById(userId);
+    res.status(201).json({ token: signToken(userId), user: safeUser(user, true) });
+  }),
+);
+
+api.post(
+  '/auth/login',
+  ah(async (req, res) => {
+    const email = String(req.body?.email || '').trim().toLowerCase();
+    const password = String(req.body?.password || '');
+    const key = `${req.ipHash || 'ip'}:${email}`;
+    const now = Date.now();
+    const attempt = loginAttempts.get(key);
+    if (attempt && attempt.resetAt > now && attempt.count >= 10) {
+      throw new HttpError(429, 'Too many login attempts. Wait a few minutes and try again.');
+    }
+    const user = getUserByEmail(email);
+    const ok = user ? await bcrypt.compare(password, user.password_hash) : false;
+    if (!user || !ok) {
+      const next = attempt && attempt.resetAt > now ? attempt : { count: 0, resetAt: now + 10 * 60_000 };
+      next.count += 1;
+      loginAttempts.set(key, next);
+      throw new HttpError(401, 'Email or password is incorrect.');
+    }
+    if (user.suspended) {
+      throw new HttpError(403, `This account is suspended. Reason: ${user.suspended_reason || 'Contact the stage admin.'}`);
+    }
+    loginAttempts.delete(key);
+    db.prepare('UPDATE users SET last_active_at = ?, last_ip_hash = COALESCE(last_ip_hash, ?) WHERE id = ?').run(nowIso(), req.ipHash || null, user.id);
+    res.json({ token: signToken(user.id), user: safeUser(user, true) });
+  }),
+);
+
+// Forgot password: e-mail a one-time reset link. The reply is always the same so it does not
+// show who has an account.
+const forgotAttempts = new Map<string, { count: number; resetAt: number }>();
+api.post(
+  '/auth/forgot-password',
+  ah(async (req, res) => {
+    const email = String(req.body?.email || '').trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new HttpError(400, 'Enter a valid email address.');
+    const key = req.ipHash || 'ip';
+    const now = Date.now();
+    const rec = forgotAttempts.get(key);
+    if (rec && rec.resetAt > now && rec.count >= 5) {
+      throw new HttpError(429, 'Too many reset requests. Wait 15 minutes and try again.');
+    }
+    forgotAttempts.set(key, rec && rec.resetAt > now ? { count: rec.count + 1, resetAt: rec.resetAt } : { count: 1, resetAt: now + 15 * 60_000 });
+
+    const user = getUserByEmail(email);
+    if (user && !user.suspended) {
+      const raw = crypto.randomBytes(32).toString('hex');
+      const hash = crypto.createHash('sha256').update(raw).digest('hex');
+      // Only the newest link works.
+      db.prepare('UPDATE password_resets SET used_at = ? WHERE user_id = ? AND used_at IS NULL').run(nowIso(), user.id);
+      db.prepare('INSERT INTO password_resets (user_id, token_hash, expires_at, created_at) VALUES (?, ?, ?, ?)').run(
+        user.id,
+        hash,
+        new Date(now + 30 * 60_000).toISOString(),
+        nowIso(),
+      );
+      queueEmail(
+        user,
+        'password_reset',
+        'Reset your Song Battle Stage password',
+        `Hi ${user.name},\n\nWe got a request to reset your password. Open the link below and pick a new password. The link works once and ends in 30 minutes.\n\nIf you did not ask for this, ignore this e-mail. Your password stays the same.`,
+        `/reset-password?token=${raw}`,
+      );
+    }
+    res.json({ ok: true, message: 'If that e-mail has an account, a reset link is on the way. Check your inbox and spam in a minute.' });
+  }),
+);
+
+api.post(
+  '/auth/reset-password',
+  ah(async (req, res) => {
+    const token = String(req.body?.token || '').trim().toLowerCase();
+    const password = String(req.body?.password || '');
+    if (!/^[a-f0-9]{64}$/.test(token)) throw new HttpError(400, 'This reset link is not valid. Ask for a new one.');
+    if (password.length < 8) throw new HttpError(400, 'Password must be at least 8 characters.');
+    if (password.length > 72) throw new HttpError(400, 'Password is too long.');
+    const hash = crypto.createHash('sha256').update(token).digest('hex');
+    const row = db.prepare('SELECT * FROM password_resets WHERE token_hash = ?').get(hash) as any;
+    if (!row || row.used_at || row.expires_at <= nowIso()) {
+      throw new HttpError(400, 'This reset link is expired or already used. Ask for a new one.');
+    }
+    const user = getUserById(row.user_id);
+    if (!user) throw new HttpError(400, 'This reset link is not valid. Ask for a new one.');
+    const pwHash = await bcrypt.hash(password, 10);
+    db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(pwHash, user.id);
+    db.prepare('UPDATE password_resets SET used_at = ? WHERE user_id = ? AND used_at IS NULL').run(nowIso(), user.id);
+    res.json({ ok: true, message: 'Password changed. You can now log in with your new password.' });
+  }),
+);
+
+api.get(
+  '/me/rewards',
+  requireAuth,
+  ah((req, res) => {
+    res.json({ rewards: getRewards(req.user.id) });
+  }),
+);
+
+api.get(
+  '/auth/me',
+  requireAuth,
+  ah((req, res) => {
+    const user = getUserById(req.user.id);
+    res.json({ user: safeUser(user, true) });
+  }),
+);
+
+api.patch(
+  '/me',
+  requireAuth,
+  ah((req, res) => {
+    const name = req.body?.name !== undefined ? String(req.body.name).trim() : req.user.name;
+    const bio = req.body?.bio !== undefined ? String(req.body.bio).trim().slice(0, 280) : req.user.bio || '';
+    if (name.length < 2 || name.length > 40) throw new HttpError(400, 'Name must be 2 to 40 characters.');
+    let accent = req.user.accent_color;
+    if (req.body?.accentColor !== undefined) {
+      const color = String(req.body.accentColor);
+      if (!/^#[0-9a-fA-F]{6}$/.test(color)) throw new HttpError(400, 'Accent color must be a hex color like #f5b942.');
+      if (!isPro(req.user) && color.toLowerCase() !== String(accent).toLowerCase()) {
+        throw new HttpError(403, 'Custom profile color is a Creator Pro feature.');
+      }
+      accent = color;
+    }
+    let tagline = req.user.tagline || '';
+    if (req.body?.tagline !== undefined) {
+      const next = String(req.body.tagline).trim().slice(0, 80);
+      if (!isPro(req.user) && next !== String(tagline)) {
+        throw new HttpError(403, 'A custom profile tagline is a Creator Pro feature.');
+      }
+      tagline = next;
+    }
+    db.prepare('UPDATE users SET name = ?, bio = ?, accent_color = ?, tagline = ? WHERE id = ?').run(name, bio, accent, tagline, req.user.id);
+    res.json({ user: safeUser(getUserById(req.user.id), true) });
+  }),
+);
+
+api.post(
+  '/me/become-creator',
+  requireAuth,
+  ah((req, res) => {
+    if (req.user.role === 'fan') db.prepare("UPDATE users SET role = 'creator' WHERE id = ?").run(req.user.id);
+    res.json({ user: safeUser(getUserById(req.user.id), true) });
+  }),
+);
+
+// ---------------------------------------------------------------------------
+// Song upload
+// ---------------------------------------------------------------------------
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: AUDIO_MAX_BYTES, files: 2, fields: 24 },
+  fileFilter: (_req, file, cb) => {
+    try {
+      if (file.fieldname === 'audio') assertAudioFile(file);
+      else if (file.fieldname === 'cover') assertCoverFile(file);
+      else return cb(new HttpError(400, 'Unexpected file field.'));
+      cb(null, true);
+    } catch (err) {
+      cb(err as Error);
+    }
+  },
+}).fields([
+  { name: 'audio', maxCount: 1 },
+  { name: 'cover', maxCount: 1 },
+]);
+
+api.post(
+  '/songs',
+  requireRole('creator', 'admin'),
+  upload,
+  ah(async (req, res) => {
+    const files = (req.files || {}) as Record<string, Express.Multer.File[]>;
+    const audioFile = files.audio?.[0];
+    const coverFile = files.cover?.[0];
+    const title = String(req.body?.title || '').trim();
+    const genre = String(req.body?.genre || '').trim();
+    const category = String(req.body?.category || '').trim();
+    const lyrics = String(req.body?.lyrics || '').trim();
+    const explicit = ['true', '1', 'on', 'yes'].includes(String(req.body?.explicit || '').toLowerCase());
+    const declaration = ['true', '1', 'on', 'yes'].includes(String(req.body?.declaration || '').toLowerCase());
+    const openGenre = ['true', '1', 'on', 'yes'].includes(String(req.body?.openGenre || '').toLowerCase());
+
+    const missing: string[] = [];
+    if (!audioFile) missing.push('audio file');
+    if (title.length < 2 || title.length > 100) missing.push('title (2–100 characters)');
+    if (!(GENRES as readonly string[]).includes(genre)) missing.push('valid genre');
+    if (!validCategory(category)) missing.push('category');
+    if (!declaration) missing.push('category declaration checkbox');
+    if (missing.length) throw new HttpError(400, `Missing or invalid: ${missing.join(', ')}.`);
+    if (lyrics.length > 8000) throw new HttpError(400, 'Lyrics must be 8,000 characters or less.');
+
+    const limits = req.user.role === 'admin' ? UPLOAD_LIMITS.admin : isPro(req.user) ? UPLOAD_LIMITS.pro : UPLOAD_LIMITS.free;
+    const activeCount = (
+      db.prepare("SELECT COUNT(*) AS c FROM songs WHERE creator_id = ? AND status = 'active'").get(req.user.id) as any
+    ).c;
+    if (activeCount >= limits) {
+      throw new HttpError(
+        403,
+        req.user.role === 'admin'
+          ? 'Song limit reached.'
+          : `The free plan holds ${UPLOAD_LIMITS.free} active songs. Upgrade to Creator Pro for up to ${UPLOAD_LIMITS.pro}.`,
+      );
+    }
+
+    const audioExt = assertAudioFile(audioFile);
+    const coverExt = coverFile ? assertCoverFile(coverFile) : null;
+    const hash = sha256(audioFile.buffer);
+    const duplicate = db.prepare('SELECT id, title FROM songs WHERE file_hash = ?').get(hash) as any;
+    if (duplicate) throw new HttpError(409, `This exact audio file is already on stage as "${duplicate.title}".`);
+
+    let duration: number | undefined;
+    try {
+      const meta = await parseBuffer(audioFile.buffer, { mimeType: audioFile.mimetype || undefined, size: audioFile.size }, { duration: true });
+      duration = meta.format.duration;
+    } catch {
+      duration = undefined;
+    }
+    if (!duration || !Number.isFinite(duration)) throw new HttpError(400, 'Could not read the audio length. Use a valid MP3, WAV, or M4A file.');
+    duration = Math.round(duration * 100) / 100;
+    if (duration < AUDIO_MIN_SECONDS) throw new HttpError(400, `Songs must be at least ${AUDIO_MIN_SECONDS} seconds long.`);
+    if (duration > AUDIO_MAX_SECONDS) throw new HttpError(400, `Songs can be at most ${AUDIO_MAX_SECONDS / 60} minutes long.`);
+
+    const id = crypto.randomUUID();
+    const cover = coverFile && coverExt ? storeCover(coverFile.buffer, coverExt, id) : null;
+    const audio = await normalizeAndStoreAudio(audioFile.buffer, audioExt, id);
+
+    const info = db
+      .prepare(
+        `INSERT INTO songs
+          (creator_id, title, genre, category, cover_url, audio_url, lyrics, explicit, duration_sec, file_hash, file_size, normalized, open_genre, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        req.user.id,
+        title,
+        genre,
+        category,
+        cover?.url || null,
+        audio.url,
+        lyrics,
+        explicit ? 1 : 0,
+        duration,
+        hash,
+        audio.size,
+        audio.normalized ? 1 : 0,
+        openGenre ? 1 : 0,
+        nowIso(),
+      );
+    const song = db.prepare('SELECT * FROM songs WHERE id = ?').get(info.lastInsertRowid);
+    res.status(201).json({ song: serializeSong(song, getUserById(req.user.id)), normalization: audio.normalized });
+  }),
+);
+
+api.get(
+  '/songs/:id',
+  ah((req, res) => {
+    const song = db.prepare('SELECT * FROM songs WHERE id = ?').get(Number(req.params.id)) as any;
+    if (!song) throw new HttpError(404, 'Song not found.');
+    const isOwner = req.user?.id === song.creator_id;
+    const isAdmin = req.user?.role === 'admin';
+    if (song.status !== 'active' && !isOwner && !isAdmin) throw new HttpError(404, 'This song is no longer on stage.');
+    const live = db
+      .prepare("SELECT id FROM battles WHERE status = 'live' AND (song_a_id = ? OR song_b_id = ?) LIMIT 1")
+      .get(song.id, song.id) as any;
+    const creator = getUserById(song.creator_id);
+    // A song in a live blind battle hides its creator and category from everyone except the owner and admin.
+    const hideBlind = !!live && !isOwner && !isAdmin;
+    const owned = req.user ? !!db.prepare('SELECT 1 FROM store_purchases WHERE song_id = ? AND buyer_id = ?').get(song.id, req.user.id) : false;
+    const storeForSale = !hideBlind && song.status === 'active' && !!song.store_active && isStoreActive(creator) && !!song.store_price_cents;
+    res.json({
+      song: hideBlind
+        ? { ...serializeSong(song, creator, false), category: null, creator: null, creatorId: null, storeActive: false, storePriceCents: null }
+        : { ...serializeSong(song, creator), flagReason: isOwner || isAdmin ? song.flag_reason : undefined },
+      creator: hideBlind ? null : safeUser(creator),
+      hidden: hideBlind,
+      liveBattleId: live ? live.id : null,
+      isOwner,
+      canEnterBattle: isOwner && song.status === 'active' && !live,
+      owned: hideBlind ? false : owned,
+      store: {
+        forSale: storeForSale,
+        priceCents: storeForSale ? song.store_price_cents : null,
+        owned: hideBlind ? false : owned,
+      },
+      history: hideBlind ? [] : getSongHistory(song.id),
+    });
+  }),
+);
+
+api.patch(
+  '/songs/:id',
+  requireAuth,
+  ah((req, res) => {
+    const song = db.prepare('SELECT * FROM songs WHERE id = ?').get(Number(req.params.id)) as any;
+    if (!song) throw new HttpError(404, 'Song not found.');
+    if (song.creator_id !== req.user.id && req.user.role !== 'admin') throw new HttpError(403, 'Only the song owner can edit this song.');
+    if (req.body?.openGenre === undefined) throw new HttpError(400, 'Send openGenre: true or false.');
+    const openGenre = ['true', '1', 'on', 'yes'].includes(String(req.body.openGenre).toLowerCase());
+    db.prepare('UPDATE songs SET open_genre = ? WHERE id = ?').run(openGenre ? 1 : 0, song.id);
+    const updated = db.prepare('SELECT * FROM songs WHERE id = ?').get(song.id);
+    res.json({
+      song: serializeSong(updated, getUserById(song.creator_id)),
+      message: openGenre
+        ? 'Open Genre is on. This song can battle any genre when both songs choose Open Genre.'
+        : 'Open Genre is off. This song battles its own genre by default.',
+    });
+  }),
+);
+
+api.get(
+  '/songs',
+  ah((req, res) => {
+    const creatorParam = String(req.query.creatorId || '');
+    let creatorId: number | null = null;
+    if (creatorParam === 'me' && req.user) creatorId = req.user.id;
+    else if (creatorParam) creatorId = Number(creatorParam);
+    const rows = creatorId
+      ? (db.prepare("SELECT * FROM songs WHERE creator_id = ? AND status = 'active' ORDER BY created_at DESC").all(creatorId) as any[])
+      : (db.prepare("SELECT * FROM songs WHERE status = 'active' ORDER BY created_at DESC LIMIT 50").all() as any[]);
+    // Songs in a live blind battle hide creator and category in lists too, except for the owner and admin.
+    const liveIds = new Set<number>();
+    for (const r of db.prepare("SELECT song_a_id, song_b_id FROM battles WHERE status = 'live'").all() as any[]) {
+      liveIds.add(r.song_a_id);
+      liveIds.add(r.song_b_id);
+    }
+    const isAdmin = req.user?.role === 'admin';
+    res.json({
+      songs: rows.map((s) => {
+        const out = serializeSong(s, getUserById(s.creator_id));
+        if (liveIds.has(s.id) && !isAdmin && req.user?.id !== s.creator_id) {
+          return { ...out, category: null, creator: null, creatorId: null, storeActive: false, storePriceCents: null };
+        }
+        return out;
+      }),
+    });
+  }),
+);
+
+api.post(
+  '/songs/:id/play',
+  ah((req, res) => {
+    const song = db.prepare('SELECT id, plays FROM songs WHERE id = ?').get(Number(req.params.id)) as any;
+    if (!song) throw new HttpError(404, 'Song not found.');
+    db.prepare('UPDATE songs SET plays = plays + 1 WHERE id = ?').run(song.id);
+    res.json({ plays: song.plays + 1 });
+  }),
+);
+
+// ---------------------------------------------------------------------------
+// Battles, votes, reveal, rematch
+// ---------------------------------------------------------------------------
+api.get(
+  '/battles',
+  ah((req, res) => {
+    const status = String(req.query.status || '');
+    const battles = listBattles({
+      status: ['live', 'finished'].includes(status) ? status : undefined,
+      mode: req.query.mode ? String(req.query.mode) : undefined,
+      notMode: req.query.notMode ? String(req.query.notMode) : undefined,
+      genre: req.query.genre ? String(req.query.genre) : undefined,
+      battleGenre: req.query.battleGenre ? String(req.query.battleGenre) : undefined,
+      featured: req.query.featured === '1' || req.query.featured === 'true',
+      limit: Number(req.query.limit || 20),
+    });
+    res.json({ battles, serverNow: nowIso() });
+  }),
+);
+
+api.get(
+  '/battles/:id',
+  ah((req, res) => {
+    res.json({ battle: getBattleDetail(Number(req.params.id), req.user?.id || null), serverNow: nowIso() });
+  }),
+);
+
+// Host screen data for live broadcasts. Admin sees all live battles; a creator host sees
+// battles with their own song or battles in a room they own.
+api.get(
+  '/stage/live',
+  requireAuth,
+  ah((req, res) => {
+    res.json(getStageLive(req.user.id));
+  }),
+);
+
+api.get(
+  '/stage/battle/:id',
+  requireAuth,
+  ah((req, res) => {
+    res.json(getStageBattle(req.user.id, Number(req.params.id)));
+  }),
+);
+
+// Stage 1 path kept as an immediate, genre-safe quick match (best same-genre / Open mode opponent).
+api.post(
+  '/battles/enter',
+  requireRole('creator', 'admin'),
+  ah((req, res) => {
+    finalizeExpiredBattles();
+    const result = enterQuickBattle(req.user.id, Number(req.body?.songId), String(req.body?.mode || 'quick'), req.body?.cardNumber);
+    res.status(201).json({ ...result, paymentMode: paymentsMode() });
+  }),
+);
+
+api.post(
+  '/matchmaking/enter',
+  requireRole('creator', 'admin'),
+  ah((req, res) => {
+    finalizeExpiredBattles();
+    const result = enterMatchmaking(req.user.id, Number(req.body?.songId), String(req.body?.mode || 'quick'), req.body?.cardNumber);
+    res.status(result.status === 'matched' ? 201 : 200).json({ ...result, paymentMode: paymentsMode() });
+  }),
+);
+
+api.get(
+  '/matchmaking/queue',
+  requireAuth,
+  ah((req, res) => {
+    finalizeExpiredBattles();
+    res.json({ ...getQueueStatus(req.user.id), modes: QUEUE_MODES, serverNow: nowIso() });
+  }),
+);
+
+api.post(
+  '/matchmaking/cancel',
+  requireAuth,
+  ah((req, res) => {
+    const result = cancelQueue(req.user.id, req.body?.queueId ? Number(req.body.queueId) : undefined);
+    res.json({
+      ...result,
+      ...getQueueStatus(req.user.id),
+      message:
+        result.refundedCents > 0
+          ? `You left the queue. Your $${(result.refundedCents / 100).toFixed(2)} test battle entry was refunded.`
+          : result.freeBattleRestored > 0
+            ? 'You left the queue. Your free first battle is back.'
+            : result.cancelled > 0
+              ? 'You left the queue.'
+              : 'You had no waiting song in the queue.',
+    });
+  }),
+);
+
+api.post(
+  '/battles/:id/vote',
+  requireAuth,
+  ah((req, res) => {
+    const battle = castVote(
+      Number(req.params.id),
+      req.user.id,
+      Number(req.body?.songId),
+      Number(req.body?.listenedA ?? 0),
+      Number(req.body?.listenedB ?? 0),
+      { ipHash: req.ipHash },
+    );
+    res.status(201).json({ battle, message: 'Vote locked in. Labels revealed.' });
+  }),
+);
+
+api.post(
+  '/battles/:id/predict',
+  requireAuth,
+  ah((req, res) => {
+    const battle = castPrediction(Number(req.params.id), req.user.id, Number(req.body?.songId));
+    res.json({ battle, message: 'Prediction saved. +25 points if you called it.' });
+  }),
+);
+
+api.post(
+  '/battles/:id/rematch',
+  requireAuth,
+  ah((req, res) => {
+    const battle = requestRematch(Number(req.params.id), req.user.id);
+    res.status(201).json({ battle, message: 'Rematch requested. Waiting for the winner to accept or decline.' });
+  }),
+);
+
+api.post(
+  '/battles/:id/play',
+  ah((req, res) => {
+    const battleId = Number(req.params.id);
+    const songId = Number(req.body?.songId);
+    incrementBattlePlay(battleId, songId);
+    res.json({ ok: true });
+  }),
+);
+
+// ---------------------------------------------------------------------------
+// Creator profile (read-only foundation; Stage 2 expands it)
+// ---------------------------------------------------------------------------
+api.get(
+  '/users/:id',
+  ah((req, res) => {
+    res.json({ profile: getCreatorProfile(Number(req.params.id), req.user?.id || null) });
+  }),
+);
+
+// ---------------------------------------------------------------------------
+// Chat (REST fallback plus initial history; live messages also flow over Socket.IO)
+// ---------------------------------------------------------------------------
+api.get(
+  '/chat/:roomType/:roomId/messages',
+  ah((req, res) => {
+    const roomId = Number(req.params.roomId);
+    const messages = listChatMessages(String(req.params.roomType), roomId, req.user?.id || null);
+    res.json({ messages });
+  }),
+);
+
+api.post(
+  '/chat/:roomType/:roomId/messages',
+  requireAuth,
+  ah((req, res) => {
+    const message = sendChatMessage({
+      roomType: String(req.params.roomType),
+      roomId: Number(req.params.roomId),
+      userId: req.user.id,
+      body: String(req.body?.body || ''),
+    });
+    res.status(201).json({ message });
+  }),
+);
+
+api.delete(
+  '/chat/messages/:id',
+  requireRole('admin'),
+  ah((req, res) => {
+    res.json({ ok: true, message: deleteChatMessage(Number(req.params.id)) });
+  }),
+);
+
+api.post(
+  '/users/:id/block',
+  requireAuth,
+  ah((req, res) => {
+    blockUser(req.user.id, Number(req.params.id));
+    res.json({ ok: true });
+  }),
+);
+
+api.post(
+  '/users/:id/unblock',
+  requireAuth,
+  ah((req, res) => {
+    unblockUser(req.user.id, Number(req.params.id));
+    res.json({ ok: true });
+  }),
+);
+
+// ---------------------------------------------------------------------------
+// Stage 2: follower, notifications, challenges, leaderboards, genres, reports
+// ---------------------------------------------------------------------------
+api.post(
+  '/users/:id/follow',
+  requireAuth,
+  ah((req, res) => {
+    res.json(toggleFollow(req.user.id, Number(req.params.id)));
+  }),
+);
+
+api.get(
+  '/notifications',
+  requireAuth,
+  ah((req, res) => {
+    res.json(listNotifications(req.user.id));
+  }),
+);
+
+api.post(
+  '/notifications/read-all',
+  requireAuth,
+  ah((req, res) => {
+    const changed = markAllNotificationsRead(req.user.id);
+    res.json({ changed, ...listNotifications(req.user.id) });
+  }),
+);
+
+api.post(
+  '/notifications/:id/read',
+  requireAuth,
+  ah((req, res) => {
+    const ok = markNotificationRead(req.user.id, Number(req.params.id));
+    if (!ok) throw new HttpError(404, 'Notification not found.');
+    res.json({ ok: true, ...listNotifications(req.user.id) });
+  }),
+);
+
+api.get(
+  '/challenges',
+  requireAuth,
+  ah((req, res) => {
+    res.json(listChallenges(req.user.id));
+  }),
+);
+
+api.post(
+  '/challenges',
+  requireRole('creator', 'admin'),
+  ah((req, res) => {
+    res.status(201).json(createChallenge(req.user.id, req.body));
+  }),
+);
+
+api.post(
+  '/challenges/:id/respond',
+  requireAuth,
+  ah((req, res) => {
+    const result = respondToChallenge(Number(req.params.id), req.user.id, String(req.body?.action || ''), req.body?.cardNumber);
+    res.json({ ...result, message: result.message || (result.battle ? 'Battle is live.' : 'Request declined.') });
+  }),
+);
+
+api.get(
+  '/leaderboards',
+  ah((req, res) => {
+    res.json(
+      getLeaderboards({
+        genre: req.query.genre ? String(req.query.genre) : null,
+        category: req.query.category ? String(req.query.category) : null,
+        limit: req.query.limit ? Number(req.query.limit) : 10,
+      }),
+    );
+  }),
+);
+
+api.get(
+  '/genres',
+  ah((_req, res) => {
+    res.json(getGenresOverview());
+  }),
+);
+
+api.get(
+  '/genres/:slug',
+  ah((req, res) => {
+    res.json(getGenrePage(String(req.params.slug)));
+  }),
+);
+
+api.post(
+  '/reports',
+  requireAuth,
+  ah((req, res) => {
+    res.status(201).json(createReport(req.user.id, req.body));
+  }),
+);
+
+api.get(
+  '/admin/queue',
+  requireRole('admin'),
+  ah((req, res) => {
+    res.json(getAdminQueue(String(req.query.status || 'open'), Number(req.query.limit || 100)));
+  }),
+);
+
+api.post(
+  '/admin/reports/:id/resolve',
+  requireRole('admin'),
+  ah((req, res) => {
+    res.json(resolveReport(Number(req.params.id), req.user.id, req.body));
+  }),
+);
+
+// ---------------------------------------------------------------------------
+// Stage 3: money, tournaments, featured slots, Creator Pro, tips, wallet, admin money queue
+// ---------------------------------------------------------------------------
+api.get(
+  '/tournaments',
+  ah((req, res) => {
+    res.json({ ...listTournaments(req.user?.id || null), paymentMode: paymentsMode() });
+  }),
+);
+
+api.get(
+  '/tournaments/:id',
+  ah((req, res) => {
+    res.json({ ...getTournamentDetail(Number(req.params.id), req.user?.id || null), paymentMode: paymentsMode() });
+  }),
+);
+
+api.post(
+  '/tournaments/:id/enter',
+  requireAuth,
+  ah((req, res) => {
+    res.status(201).json({ ...enterTournament(req.user.id, Number(req.params.id), req.body), paymentMode: paymentsMode() });
+  }),
+);
+
+api.get(
+  '/wallet',
+  requireAuth,
+  ah((req, res) => {
+    res.json({ ...getWallet(req.user.id), paymentMode: paymentsMode() });
+  }),
+);
+
+api.post(
+  '/wallet/payouts',
+  requireAuth,
+  ah((req, res) => {
+    res.status(201).json({ ...requestPayout(req.user.id, req.body), paymentMode: paymentsMode() });
+  }),
+);
+
+api.post(
+  '/wallet/payouts/:id/dispute',
+  requireAuth,
+  ah((req, res) => {
+    res.json(disputePayout(req.user.id, Number(req.params.id), req.body));
+  }),
+);
+
+api.post(
+  '/wallet/payments/:id/refund',
+  requireAuth,
+  ah((req, res) => {
+    res.status(201).json(requestRefund(req.user.id, Number(req.params.id), req.body));
+  }),
+);
+
+api.get(
+  '/featured/packages',
+  ah((_req, res) => {
+    res.json({ packages: featuredPackages(), paymentMode: paymentsMode() });
+  }),
+);
+
+api.post(
+  '/featured/bookings',
+  requireAuth,
+  ah((req, res) => {
+    res.status(201).json({ ...bookFeaturedSlot(req.user.id, req.body), paymentMode: paymentsMode() });
+  }),
+);
+
+api.post(
+  '/pro/checkout',
+  requireAuth,
+  ah((req, res) => {
+    res.status(201).json({ ...subscribeCreatorPro(req.user.id, req.body), paymentMode: paymentsMode() });
+  }),
+);
+
+api.get(
+  '/creator/analytics',
+  requireAuth,
+  ah((req, res) => {
+    res.json(getCreatorAnalytics(req.user.id));
+  }),
+);
+
+api.post(
+  '/battles/:id/tips',
+  requireAuth,
+  ah((req, res) => {
+    res.status(201).json({ ...sendTip(req.user.id, Number(req.params.id), req.body), paymentMode: paymentsMode() });
+  }),
+);
+
+api.get(
+  '/admin/money',
+  requireRole('admin'),
+  ah((_req, res) => {
+    res.json(getAdminMoneyQueue());
+  }),
+);
+
+api.post(
+  '/admin/money/payouts/:id/resolve',
+  requireRole('admin'),
+  ah((req, res) => {
+    res.json(resolvePayout(req.user.id, Number(req.params.id), req.body));
+  }),
+);
+
+api.post(
+  '/admin/money/refunds/:id/resolve',
+  requireRole('admin'),
+  ah((req, res) => {
+    res.json(resolveRefund(req.user.id, Number(req.params.id), req.body));
+  }),
+);
+
+api.post(
+  '/admin/money/payments/:id/resolve',
+  requireRole('admin'),
+  ah((req, res) => {
+    res.json(resolveFailedPayment(req.user.id, Number(req.params.id), req.body));
+  }),
+);
+
+api.post(
+  '/admin/tournaments',
+  requireRole('admin'),
+  ah((req, res) => {
+    res.status(201).json(createTournamentByAdmin(req.user.id, req.body));
+  }),
+);
+
+// ---------------------------------------------------------------------------
+// Stage 3 fixes: test prices, share links, Artist Store, promotion
+// ---------------------------------------------------------------------------
+api.get('/pricing', ah((req, res) => {
+  res.json({
+    battleEntryCents: PRICING.battleEntryCents,
+    freeBattles: PRICING.freeBattles,
+    hasFreeBattle: req.user ? hasFreeFirstBattle(req.user.id) : false,
+    creatorProCents: PRICING.creatorProCents,
+    artistStoreCents: PRICING.artistStoreCents,
+    roomFeeCents: PRICING.whiteLabel.cents,
+    roomFeeDays: PRICING.whiteLabel.days,
+    processorFeePct: PRICING.processorFeePct,
+    processorFeeFixedCents: PRICING.processorFeeFixedCents,
+    storeSongMinCents: PRICING.store.songMinCents,
+    storeSongMaxCents: PRICING.store.songMaxCents,
+    paymentMode: paymentsMode(),
+    note: 'Test prices only. Change them before live money is approved. Joining to chat and vote is free. Each new creator gets one free first battle.',
+  });
+}));
+
+api.post(
+  '/share-links',
+  ah((req, res) => {
+    const link = createShareLink(req.body);
+    let base = `${req.protocol}://${req.get('host')}`;
+    // Behind a public preview proxy, use the public site origin so copied links work on phones.
+    for (const candidate of [req.body?.origin, req.get('origin')]) {
+      try {
+        const parsed = new URL(String(candidate || ''));
+        if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+          base = parsed.origin;
+          break;
+        }
+      } catch {
+        // Ignore an invalid origin and keep the fallback host.
+      }
+    }
+    res.status(201).json({
+      ...link,
+      url: `${base}/r/${link.code}`,
+      message: 'Share link ready. Shares and clicks are tracked in creator analytics.',
+    });
+  }),
+);
+
+api.get('/promotions/featured', ah((_req, res) => {
+  res.json({ songs: getPromotedSongs(), packages: featuredPackages(), paymentMode: paymentsMode() });
+}));
+
+api.post(
+  '/promotions',
+  requireAuth,
+  ah((req, res) => {
+    res.status(201).json({ ...promoteTarget(req.user.id, req.body), paymentMode: paymentsMode() });
+  }),
+);
+
+api.get(
+  '/store',
+  requireAuth,
+  ah((req, res) => {
+    res.json({ ...getStoreData(req.user.id), paymentMode: paymentsMode() });
+  }),
+);
+
+api.post(
+  '/store/subscribe',
+  requireAuth,
+  ah((req, res) => {
+    res.status(201).json({ ...subscribeArtistStore(req.user.id, req.body), paymentMode: paymentsMode() });
+  }),
+);
+
+api.post(
+  '/store/songs/:id/listing',
+  requireAuth,
+  ah((req, res) => {
+    res.json({ ...setStoreListing(req.user.id, Number(req.params.id), req.body), paymentMode: paymentsMode() });
+  }),
+);
+
+api.post(
+  '/store/songs/:id/buy',
+  requireAuth,
+  ah((req, res) => {
+    res.status(201).json({ ...buyStoreSong(req.user.id, Number(req.params.id), req.body), paymentMode: paymentsMode() });
+  }),
+);
+
+api.post(
+  '/store/payouts/setup',
+  requireAuth,
+  ah((req, res) => {
+    res.status(201).json(startStorePayoutSetup(req.user.id));
+  }),
+);
+
+api.get(
+  '/store/payouts/setup/:session',
+  requireAuth,
+  ah((req, res) => {
+    res.json(getStorePayoutSession(req.user.id, String(req.params.session || '')));
+  }),
+);
+
+api.post(
+  '/store/payouts/complete',
+  requireAuth,
+  ah((req, res) => {
+    res.json(completeStorePayoutSetup(req.user.id, req.body));
+  }),
+);
+
+// ---------------------------------------------------------------------------
+// Stage 4: Fan Pass, sponsor slots, white-label battle rooms, admin approvals
+// ---------------------------------------------------------------------------
+const uploadLogo = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 3 * 1024 * 1024, files: 2, fields: 24 },
+  fileFilter: (_req, file, cb) => {
+    try {
+      if (file.fieldname === 'logo' || file.fieldname === 'banner') assertCoverFile(file);
+      else return cb(new HttpError(400, 'Unexpected file field.'));
+      cb(null, true);
+    } catch (err) {
+      cb(err as Error);
+    }
+  },
+}).fields([
+  { name: 'logo', maxCount: 1 },
+  { name: 'banner', maxCount: 1 },
+]);
+
+function storeLogo(req: AuthedRequest, prefix: string, field = 'logo'): { url: string } | null {
+  const files = req.files as Record<string, Express.Multer.File[]> | undefined;
+  const file = files?.[field]?.[0];
+  if (!file) return null;
+  const ext = assertCoverFile(file);
+  const stored = storeCover(file.buffer, ext, `${prefix}-${req.user.id}-${Date.now()}`);
+  return { url: stored.url };
+}
+
+// Fan Pass
+api.get(
+  '/fan-pass',
+  ah((req, res) => {
+    res.json(getFanPassData(req.user?.id || null));
+  }),
+);
+
+api.post(
+  '/fan-pass/subscribe',
+  requireAuth,
+  ah((req, res) => {
+    res.status(201).json(subscribeFanPass(req.user.id, req.body));
+  }),
+);
+
+// Sponsor slots
+api.get('/sponsors/packages', (_req, res) => {
+  res.json({ packages: sponsorPackages(), paymentMode: paymentsMode() });
+});
+
+api.get('/sponsors/active', (_req, res) => {
+  res.json(getActiveSponsors());
+});
+
+// No-account sponsor inquiry. It goes to the admin queue. No money and no account here.
+api.post(
+  '/sponsors/inquiries',
+  ah((req, res) => {
+    res.status(201).json(createSponsorInquiry(req.body));
+  }),
+);
+
+api.get(
+  '/sponsors/mine',
+  requireAuth,
+  ah((req, res) => {
+    res.json(getMySponsors(req.user.id));
+  }),
+);
+
+api.post(
+  '/sponsors/bookings',
+  requireAuth,
+  uploadLogo,
+  ah((req, res) => {
+    const logo = storeLogo(req, 'sponsor');
+    const banner = storeLogo(req, 'sponsor-banner', 'banner');
+    res.status(201).json(bookSponsor(req.user.id, req.body, logo, banner));
+  }),
+);
+
+api.post(
+  '/sponsors/:id/view',
+  ah((req, res) => {
+    res.json(trackSponsorView(Number(req.params.id)));
+  }),
+);
+
+api.get(
+  '/sponsors/:id/analytics',
+  requireAuth,
+  ah((req, res) => {
+    res.json(getSponsorAnalytics(Number(req.params.id), req.user.id));
+  }),
+);
+
+// White-label battle rooms
+api.get(
+  '/rooms',
+  ah((req, res) => {
+    res.json(listRooms(req.user?.id || null));
+  }),
+);
+
+api.get(
+  '/rooms/mine',
+  requireAuth,
+  ah((req, res) => {
+    res.json(getMyRooms(req.user.id));
+  }),
+);
+
+api.post(
+  '/rooms',
+  requireAuth,
+  uploadLogo,
+  ah((req, res) => {
+    const logo = storeLogo(req, 'room');
+    res.status(201).json(createRoom(req.user.id, req.body, logo));
+  }),
+);
+
+api.post(
+  '/rooms/:slug/entries',
+  requireAuth,
+  ah((req, res) => {
+    res.status(201).json(enterRoom(req.user.id, String(req.params.slug), req.body));
+  }),
+);
+
+api.post(
+  '/rooms/:slug/start',
+  requireAuth,
+  ah((req, res) => {
+    res.json(startRoomNight(req.user.id, String(req.params.slug)));
+  }),
+);
+
+api.post(
+  '/rooms/:slug/view',
+  ah((req, res) => {
+    res.json(trackRoomView(String(req.params.slug)));
+  }),
+);
+
+api.get(
+  '/rooms/:slug/analytics',
+  requireAuth,
+  ah((req, res) => {
+    res.json(getRoomAnalytics(String(req.params.slug), req.user.id));
+  }),
+);
+
+api.get(
+  '/rooms/:slug',
+  ah((req, res) => {
+    res.json(getRoomDetail(String(req.params.slug), req.user?.id || null));
+  }),
+);
+
+// Admin Stage 4 approvals and Finals Night
+api.get(
+  '/admin/stage4',
+  requireRole('admin'),
+  ah((_req, res) => {
+    res.json(getAdminStage4Queue());
+  }),
+);
+
+api.post(
+  '/admin/sponsors/:id/review',
+  requireRole('admin'),
+  ah((req, res) => {
+    res.json(reviewSponsor(req.user.id, Number(req.params.id), req.body));
+  }),
+);
+
+api.post(
+  '/admin/sponsor-inquiries/:id',
+  requireRole('admin'),
+  ah((req, res) => {
+    res.json(reviewSponsorInquiry(req.user.id, Number(req.params.id), req.body));
+  }),
+);
+
+api.post(
+  '/admin/rooms/:id/review',
+  requireRole('admin'),
+  ah((req, res) => {
+    res.json(reviewRoom(req.user.id, Number(req.params.id), req.body));
+  }),
+);
+
+api.post(
+  '/admin/finals',
+  requireRole('admin'),
+  ah((req, res) => {
+    res.status(201).json(createFinalsByAdmin(req.user.id, req.body));
+  }),
+);
+
+// Stage 5: Share & Return — Tonight calendar, phone notices, e-mail digests
+// ---------------------------------------------------------------------------
+api.get('/calendar/tonight', ah((_req, res) => {
+  res.json(getTonightCalendar());
+}));
+
+api.get(
+  '/notices/status',
+  requireAuth,
+  ah((req, res) => {
+    res.json(getNoticeStatus(req.user.id));
+  }),
+);
+
+api.post(
+  '/notices/prefs',
+  requireAuth,
+  ah((req, res) => {
+    res.json(setNoticePrefs(req.user.id, req.body));
+  }),
+);
+
+api.post(
+  '/notices/push/subscribe',
+  requireAuth,
+  ah((req, res) => {
+    res.status(201).json(subscribeThisDevice(req.user.id, req.body?.subscription ?? req.body, String(req.get('user-agent') || '')));
+  }),
+);
+
+api.post(
+  '/notices/push/unsubscribe',
+  requireAuth,
+  ah((req, res) => {
+    res.json(unsubscribeThisDevice(req.user.id, req.body?.endpoint));
+  }),
+);
+
+api.post(
+  '/notices/test',
+  requireAuth,
+  ah(async (req, res) => {
+    res.json(await sendTestNotice(req.user.id));
+  }),
+);
+
+api.get(
+  '/admin/email-outbox',
+  requireRole('admin'),
+  ah((_req, res) => {
+    res.json({ items: listEmailOutbox(50), emailConfigured: !!process.env.RESEND_API_KEY });
+  }),
+);
+
+api.post(
+  '/admin/email-outbox/test',
+  requireRole('admin'),
+  ah((req, res) => {
+    const id = queueAdminTestEmail(req.user, typeof req.body?.to === 'string' ? req.body.to : undefined);
+    res.json({ ok: true, id, message: 'Test e-mail queued. Check the row in the outbox.' });
+  }),
+);
+
+api.get('/health', (_req, res) => {
+  res.json({
+    ok: true,
+    time: nowIso(),
+    demoLogin: DEMO_LOGIN,
+    paymentMode: paymentsMode(),
+    stripeMode: process.env.STRIPE_SECRET_KEY?.startsWith('sk_test_') ? 'stripe-test' : 'local-test',
+  });
+});

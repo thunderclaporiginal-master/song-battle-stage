@@ -1,0 +1,12 @@
+node_modules
+dist
+data
+uploads
+data-*-test
+uploads-*-test
+.env
+*.log
+.DS_Store
+.build
+proof
+shots

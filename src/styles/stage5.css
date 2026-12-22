@@ -1,0 +1,352 @@
+/* ============ Stage 5: Share & Return (Tonight page, notices, share cards) ============ */
+
+/* Keep side gutters: the shared .section rule sets left and right padding to 0. */
+.s5-tonight {
+  padding-left: 24px;
+  padding-right: 24px;
+  padding-top: 34px;
+  padding-bottom: 60px;
+}
+
+.s5-tonight .section-head {
+  margin-bottom: 18px;
+}
+
+@media (max-width: 640px) {
+  .s5-tonight {
+    padding-left: 16px;
+    padding-right: 16px;
+    padding-top: 20px;
+  }
+}
+
+.s5-top-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin-bottom: 14px;
+}
+
+.s5-card {
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  align-items: flex-start;
+}
+
+.s5-card-title {
+  font-size: clamp(1.5rem, 2.4vw, 2rem);
+  line-height: 1;
+  margin: 0;
+  letter-spacing: 0.02em;
+}
+
+.s5-muted {
+  color: var(--muted);
+  font-size: 0.93rem;
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.s5-notice-row {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  justify-content: space-between;
+  width: 100%;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+
+.s5-notice-row strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.96rem;
+}
+
+.s5-notice-row .field-hint {
+  margin: 4px 0 0;
+}
+
+.s5-notice-row .btn {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.s5-notice-foot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  width: 100%;
+}
+
+.s5-section {
+  margin-top: 26px;
+}
+
+.s5-section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+
+.s5-section-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: clamp(1.5rem, 2.6vw, 2.1rem);
+  margin: 0;
+  letter-spacing: 0.03em;
+}
+
+.s5-count {
+  color: var(--muted);
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.s5-live-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--red);
+  box-shadow: 0 0 0 4px rgba(239, 62, 74, 0.25);
+  animation: s5pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes s5pulse {
+  0%, 100% { box-shadow: 0 0 0 3px rgba(239, 62, 74, 0.3); }
+  50% { box-shadow: 0 0 0 8px rgba(239, 62, 74, 0.06); }
+}
+
+.s5-live-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 12px;
+}
+
+.s5-live-card {
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border-top: 3px solid var(--gold);
+  text-decoration: none;
+  color: inherit;
+}
+
+.s5-night-card {
+  border-top-width: 4px;
+}
+
+.s5-card-tags {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.s5-live-title {
+  margin: 0;
+  font-size: 1.55rem;
+  line-height: 1.05;
+  letter-spacing: 0.02em;
+}
+
+.s5-live-sub {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.s5-go {
+  margin-top: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--gold-2);
+  font-weight: 700;
+  font-size: 0.9rem;
+}
+
+.s5-daily-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+}
+
+.s5-genre-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 7px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(245, 185, 66, 0.4);
+  background: rgba(245, 185, 66, 0.09);
+  color: var(--text);
+  font-weight: 700;
+  font-size: 0.86rem;
+  text-decoration: none;
+}
+
+.s5-genre-chip small {
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.s5-empty {
+  padding: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.s5-empty p {
+  margin: 0;
+  color: var(--muted);
+}
+
+.s5-upcoming-list {
+  display: grid;
+  gap: 10px;
+}
+
+.s5-upcoming-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 16px;
+  text-decoration: none;
+  color: inherit;
+  flex-wrap: wrap;
+}
+
+.s5-upcoming-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1 1 220px;
+  min-width: 0;
+}
+
+.s5-upcoming-main strong {
+  font-size: 1.05rem;
+}
+
+.s5-upcoming-meta {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  color: var(--muted);
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.s5-upcoming-meta span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.s5-winners-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 12px;
+}
+
+.s5-winner-card {
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  text-decoration: none;
+  color: inherit;
+}
+
+.s5-winner-title {
+  margin: 0;
+  font-size: 1.4rem;
+  line-height: 1.05;
+}
+
+.s5-rule-note {
+  margin-top: 26px;
+}
+
+.room-night-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+/* ---- Share menu: card and clip ---- */
+.s5-share-preview {
+  margin: 10px 0 4px;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 1px solid var(--line-strong);
+  background: #0d0712;
+  aspect-ratio: 1200 / 630;
+}
+
+.s5-share-preview img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.s5-share-downloads {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 10px 0 4px;
+}
+
+.s5-share-downloads .btn {
+  text-decoration: none;
+}
+
+.s5-share-downloads .btn[aria-disabled='true'] {
+  opacity: 0.55;
+  pointer-events: none;
+}
+
+@media (max-width: 819px) {
+  .s5-top-grid {
+    grid-template-columns: 1fr;
+  }
+  .s5-notice-row {
+    flex-wrap: wrap;
+  }
+  .s5-notice-row .btn {
+    width: 100%;
+  }
+  .s5-empty {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .s5-upcoming-row {
+    align-items: flex-start;
+  }
+}

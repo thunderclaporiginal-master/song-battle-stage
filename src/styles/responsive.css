@@ -1,0 +1,707 @@
+/* ============ Responsive ============ */
+@media (max-width: 1080px) {
+  .battle-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .chat-panel {
+    position: static;
+    height: 560px;
+    min-height: 420px;
+    max-height: 72vh;
+  }
+
+  .upload-layout,
+  .song-layout,
+  .profile-body {
+    grid-template-columns: 1fr;
+  }
+
+  .upload-aside,
+  .song-aside,
+  .profile-aside {
+    position: static;
+  }
+
+  .song-aside {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    align-items: start;
+  }
+
+  .song-aside .quick-link-card {
+    grid-column: 1 / -1;
+  }
+
+  .profile-stats {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 980px) {
+  .desktop-nav {
+    display: none;
+  }
+
+  .mobile-menu-btn {
+    display: inline-flex;
+  }
+
+  .mobile-drawer {
+    display: block;
+  }
+
+  .user-chip-name {
+    display: none;
+  }
+
+  .bottom-nav {
+    display: flex;
+  }
+
+  .site-main {
+    padding-bottom: 70px;
+  }
+
+  .site-footer {
+    padding-bottom: 96px;
+    margin-top: 16px;
+  }
+
+  .hero-grid {
+    grid-template-columns: 1fr;
+    gap: 34px;
+  }
+
+  .hero-stage {
+    justify-content: center;
+  }
+
+  .spotlight {
+    max-width: 560px;
+  }
+
+  .auth-grid {
+    grid-template-columns: 1fr;
+    max-width: 620px;
+    gap: 26px;
+  }
+
+  .auth-points {
+    display: none;
+  }
+
+  .section-head {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+  }
+
+  .section-head.center {
+    align-items: center;
+  }
+
+  .section-sub {
+    max-width: 560px;
+    text-align: left;
+  }
+
+  .cta-band-inner {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+
+@media (max-width: 860px) {
+  .battle-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .results-grid,
+  .how-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .song-hero {
+    flex-direction: column;
+    gap: 18px;
+  }
+
+  .song-cover-wrap {
+    width: min(300px, 72%);
+  }
+
+  .song-stat-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .category-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 720px) {
+  .container {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+
+  .header-inner {
+    height: 60px;
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+
+  .brand-mark {
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+  }
+
+  .brand-bottom {
+    font-size: 23px;
+  }
+
+  .brand-top {
+    font-size: 12px;
+  }
+
+  .hero {
+    padding: 10px 0 16px;
+  }
+
+  .hero-grid {
+    gap: 12px;
+  }
+
+  .hero-title {
+    font-size: clamp(2.3rem, 10.5vw, 2.9rem);
+    line-height: 0.95;
+    margin: 4px 0 6px;
+  }
+
+  .hero-lede {
+    font-size: 13px;
+    line-height: 1.42;
+  }
+
+  .hero-cta {
+    gap: 8px;
+    margin: 10px 0 0;
+  }
+
+  .hero-cta .btn {
+    flex: 1 1 auto;
+  }
+
+  .hero-cta .btn-lg {
+    min-height: 42px;
+    padding: 8px 12px;
+    font-size: 0.88rem;
+  }
+
+  /* The proof row repeats the listen meter and the spotlight note. It hides on phones
+     so the LIVE NOW card and its Listen & Vote button stay above the bottom nav. */
+  .hero-proof {
+    display: none;
+  }
+
+  .spotlight {
+    padding: 12px 14px 14px;
+  }
+
+  .spotlight-cover-stage {
+    min-height: 112px;
+    padding: 10px 8px 14px;
+  }
+
+  .spotlight-cover .song-cover {
+    width: clamp(84px, 26vw, 112px);
+    border-radius: 16px;
+  }
+
+  .spotlight-vs {
+    width: 38px;
+    height: 38px;
+    margin: 0 -14px;
+    font-size: 17px;
+  }
+
+  .spotlight-title {
+    font-size: 1.3rem;
+    margin-top: 4px;
+  }
+
+  .spotlight-meta {
+    margin: 5px 0 10px;
+    font-size: 11.5px;
+    gap: 3px 6px;
+  }
+
+  .spotlight-btn {
+    min-height: 46px;
+    padding: 10px 14px;
+    font-size: 14.5px;
+  }
+
+  .spotlight-note {
+    margin-top: 7px;
+    font-size: 11px;
+  }
+
+  .section {
+    padding: 44px 0;
+  }
+
+  .section-head {
+    margin-bottom: 20px;
+  }
+
+  .trust-inner {
+    gap: 5px 12px;
+    padding-top: 11px;
+    padding-bottom: 11px;
+    font-size: 12.5px;
+  }
+
+  .trust-tags {
+    display: none;
+  }
+
+  .how-section {
+    padding: 44px 0;
+  }
+
+  .cta-band {
+    padding: 34px 0;
+  }
+
+  /* Battle room: one tight header row (back, title, countdown, share icon). */
+  .battle-topbar-inner {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    align-items: center;
+    gap: 8px;
+    padding-top: 8px;
+    padding-bottom: 8px;
+  }
+
+  .battle-topbar .back-link {
+    grid-column: auto;
+    padding: 6px;
+    margin: -6px;
+    font-size: 12px;
+    gap: 2px;
+  }
+
+  .battle-topbar .back-link-label {
+    display: none;
+  }
+
+  .battle-title-wrap {
+    align-items: flex-start;
+    text-align: left;
+    gap: 0;
+  }
+
+  .battle-title {
+    font-size: 1.12rem;
+    line-height: 1.05;
+    letter-spacing: 0.02em;
+    white-space: nowrap;
+  }
+
+  .mode-badge {
+    font-size: 8.5px;
+    letter-spacing: 0.1em;
+  }
+
+  .battle-timer {
+    order: 3;
+    min-width: 0;
+    padding: 6px 8px;
+    gap: 5px;
+    border-radius: 10px;
+  }
+
+  .battle-timer small {
+    display: none;
+  }
+
+  .battle-timer svg {
+    display: none;
+  }
+
+  .battle-timer strong {
+    font-size: 12.5px;
+  }
+
+  .battle-share {
+    order: 4;
+  }
+
+  .battle-share .btn {
+    padding: 7px 8px;
+    gap: 0;
+  }
+
+  .battle-share .m3-share-label {
+    display: none;
+  }
+
+  .battle-listen-shell {
+    position: sticky;
+    top: 60px;
+    z-index: 40;
+    padding: 6px 0;
+    background: #0f0917;
+    border-bottom: 1px solid var(--line);
+    box-shadow: 0 10px 24px rgba(0, 0, 0, 0.35);
+  }
+
+  .battle-listen-shell .container {
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+
+  .battle-listen-shell .listen-meter {
+    padding: 8px 11px;
+    border-radius: 12px;
+  }
+
+  .battle-listen-shell .listen-meter-head {
+    align-items: center;
+  }
+
+  .battle-listen-shell .listen-bar {
+    height: 7px;
+    margin: 6px 0 5px;
+  }
+
+  .battle-listen-shell .listen-note {
+    font-size: 10.5px;
+    line-height: 1.35;
+  }
+
+  .battle-listen-shell .listen-note-extra {
+    display: none;
+  }
+
+  .match-reason-compact summary {
+    padding: 7px 10px;
+    font-size: 12px;
+  }
+
+  .battle-layout {
+    padding-top: 10px;
+    gap: 16px;
+  }
+
+  .song-panels {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+
+  .vs-orb {
+    width: 40px;
+    height: 40px;
+    font-size: 17px;
+    border-width: 3px;
+  }
+
+  /* Compact phone panels: both vote buttons fit on one screen above the bottom nav. */
+  .song-panel {
+    padding: 10px 12px;
+    gap: 7px;
+  }
+
+  .panel-top {
+    min-height: 0;
+  }
+
+  .panel-main {
+    gap: 10px;
+  }
+
+  .panel-cover {
+    width: 64px;
+    border-radius: 12px;
+  }
+
+  .panel-title {
+    font-size: 1.3rem;
+    margin-bottom: 5px;
+  }
+
+  .panel-blind-note {
+    display: none;
+  }
+
+  .song-panel .tag-row {
+    margin-bottom: 0;
+  }
+
+  .audio-player {
+    gap: 7px;
+    padding: 5px 8px;
+  }
+
+  .play-btn {
+    width: 36px;
+    height: 36px;
+  }
+
+  /* The Fan Pass prediction pill is secondary; it hides on phones to keep Artist B's vote button in view. */
+  .predict-btn {
+    display: none;
+  }
+
+  .vote-btn {
+    min-height: 46px;
+    padding: 8px 12px;
+    border-radius: 12px;
+    font-size: 14px;
+  }
+
+  .vote-btn.is-locked {
+    min-height: 44px;
+  }
+
+  .listen-meter {
+    padding: 12px 13px 10px;
+  }
+
+  .listen-meter-label {
+    font-size: 12.5px;
+  }
+
+  .listen-meter-head {
+    align-items: flex-start;
+  }
+
+  .listen-note {
+    font-size: 11.5px;
+  }
+
+  .reveal-card {
+    padding: 16px;
+  }
+
+  .reveal-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .reveal-head {
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .winner-banner {
+    gap: 12px;
+  }
+
+  .winner-crown {
+    width: 44px;
+    height: 44px;
+  }
+
+  .rematch-zone {
+    align-items: stretch;
+  }
+
+  .rematch-zone .btn {
+    width: 100%;
+  }
+
+  .chat-panel {
+    height: 540px;
+    min-height: 420px;
+    max-height: 74vh;
+    padding: 14px;
+  }
+
+  /* Auth */
+  .auth-page {
+    padding: 26px 0 44px;
+  }
+
+  .auth-card {
+    padding: 18px 16px;
+  }
+
+  .auth-title {
+    font-size: clamp(2.8rem, 13vw, 3.8rem);
+  }
+
+  .auth-lede {
+    font-size: 15px;
+  }
+
+  .demo-buttons {
+    grid-template-columns: 1fr;
+  }
+
+  .demo-btn {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 10px 12px;
+  }
+
+  /* Upload */
+  .upload-page {
+    padding: 22px 0 36px;
+  }
+
+  .upload-form {
+    padding: 16px;
+    gap: 22px;
+  }
+
+  .field-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .span-2 {
+    grid-column: auto;
+  }
+
+  .form-section + .form-section {
+    padding-top: 20px;
+  }
+
+  .category-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .auto-checks span {
+    font-size: 11px;
+  }
+
+  /* Song */
+  .song-hero {
+    padding: 16px;
+  }
+
+  .song-layout {
+    padding-top: 14px;
+  }
+
+  .lyrics-card {
+    padding: 16px;
+  }
+
+  .song-aside {
+    display: flex;
+  }
+
+  /* Profile */
+  .profile-banner {
+    height: 104px;
+  }
+
+  .profile-head {
+    align-items: flex-start;
+    gap: 14px;
+    margin-top: -38px;
+    padding: 16px;
+  }
+
+  .profile-avatar {
+    width: 76px;
+    height: 76px;
+    border-radius: 22px;
+    font-size: 40px;
+  }
+
+  .profile-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .profile-body {
+    margin-top: 22px;
+  }
+
+  .footer-inner {
+    gap: 10px 16px;
+  }
+
+  .footer-copy {
+    margin-left: 0;
+    flex-basis: 100%;
+  }
+
+  .hide-xs {
+    display: none;
+  }
+}
+
+@media (max-width: 560px) {
+  .battle-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .battle-card-covers {
+    padding: 28px 16px 22px;
+  }
+
+  .battle-card-covers .song-cover {
+    width: 118px;
+  }
+
+  .hero-cta .btn {
+    flex-basis: 100%;
+  }
+
+  .spotlight-vs {
+    width: 38px;
+    height: 38px;
+    margin: 0 -14px;
+    font-size: 17px;
+  }
+
+  .spotlight-cover.left {
+    transform: rotate(-6deg) translateX(6px);
+  }
+
+  .spotlight-cover.right {
+    transform: rotate(6deg) translateX(-6px);
+  }
+
+  .stat-card strong {
+    font-size: 21px;
+  }
+
+  .panel-cover {
+    width: 64px;
+  }
+
+  .panel-title {
+    font-size: 1.3rem;
+  }
+
+  .side-badge {
+    padding: 4px 10px;
+    font-size: 15px;
+  }
+
+  .audio-topline {
+    font-size: 10.5px;
+  }
+
+  .battle-card-body h3 {
+    font-size: 1.5rem;
+  }
+
+  .choice-row,
+  .result-card {
+    gap: 12px;
+  }
+}
+
+@media (max-width: 380px) {
+  .category-grid {
+    grid-template-columns: 1fr;
+  }
+}

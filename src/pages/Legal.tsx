@@ -1,0 +1,489 @@
+import { Link } from 'react-router-dom';
+import { ArrowRight, FileText } from 'lucide-react';
+
+export type LegalDoc = 'how' | 'terms' | 'privacy' | 'rules' | 'copyright' | 'refunds' | 'contest';
+
+interface Section {
+  title: string;
+  paragraphs?: string[];
+  bullets?: string[];
+}
+
+interface Doc {
+  kicker: string;
+  title: string;
+  updated?: string;
+  intro: string;
+  sections: Section[];
+}
+
+const UPDATED = 'December 22, 2026';
+
+const DOCS: Record<LegalDoc, Doc> = {
+  how: {
+    kicker: 'How it works',
+    title: 'HOW THE STAGE WORKS',
+    intro:
+      'Song Battle Stage is a place for song creators and fans. Two songs go on stage with no names. Fans listen, vote, and then the labels drop.',
+    sections: [
+      {
+        title: 'For fans',
+        bullets: [
+          'Joining, chatting, and voting are free. You need one account.',
+          'In each battle, the songs from Artist A and Artist B play in full. The creator names, artist names, and category labels stay hidden.',
+          'Your vote unlocks after 20 seconds of listening to either song. One vote per account per battle.',
+          'After you vote, the labels drop: AI, Hybrid, AI-Assisted, or Organic. Then you see who made each song and who won.',
+          'You can also call the winner for points, send an optional tip, and use chat. A tip never counts as a vote.',
+          'Some extra features are paid passes, such as Fan Pass. They are in test mode now.',
+        ],
+      },
+      {
+        title: 'For creators',
+        bullets: [
+          'Upload your song and declare its category honestly: AI, Hybrid, AI-Assisted, or Organic.',
+          'Battles use the same genre by default. Open Genre is a choice both songs make.',
+          'Creators pay $5.00 per battle entry. Each new creator gets 1 free first battle.',
+          'You can battle in quick matches, challenges, rematches, tournaments, and weekly genre brackets.',
+          'Creator Pro is $9.99 per month. It adds more uploads, analytics, a custom profile, a verified badge, and early tournament access.',
+          'Artist Store is $4.99 per month. You set your own prices and keep your song sales. The platform takes no cut on song sales.',
+        ],
+      },
+      {
+        title: 'Genres and categories',
+        bullets: [
+          'Genres include Country, Hip-Hop / Rap, Trap, Rock, Metal, Pop, R&B / Soul, Gospel / Christian, Christmas, Comedy, Electronic, Folk / Americana, and What-cha-Wanna-call-it.',
+          'Same Genre is the default. Open Genre lets a song battle any genre when both songs choose it.',
+          'Categories are declared by the creator. False labels can be reported, and the stage can review them.',
+        ],
+      },
+      {
+        title: 'Fair play',
+        bullets: [
+          'Money buys stage, status, and access. It never buys votes or wins.',
+          'One account, one vote per battle. Fake accounts and vote rings can be removed.',
+          'Sponsors and featured slots show the sponsor name and logo, but they never change a result.',
+          'The full rule list is on the Community Rules page.',
+        ],
+      },
+      {
+        title: 'Payments right now',
+        paragraphs: [
+          'All payments are in test mode. Test cards are used and no real money moves. When live payments start, this page and the price pages will show it.',
+        ],
+      },
+    ],
+  },
+
+  terms: {
+    kicker: 'Legal',
+    title: 'TERMS OF SERVICE',
+    updated: UPDATED,
+    intro:
+      'These Terms are an agreement between you and Thunderclap Original ("we", "us"), which runs Song Battle Stage. By using the site, you agree to these Terms. If you do not agree, do not use the site.',
+    sections: [
+      {
+        title: '1. Who can use the site',
+        bullets: [
+          'You must be at least 13 years old to use the site.',
+          'You must be at least 18 years old, or the age of majority where you live, to use any money feature: paid entries, passes, tips, store sales, prizes, or payouts.',
+          'You must not be suspended or removed from the site, and you must not use the site where the law forbids it.',
+          'You must give true account information and keep your login private. You are responsible for what happens under your account.',
+        ],
+      },
+      {
+        title: '2. Your account and content',
+        bullets: [
+          'You own the songs, lyrics, covers, logos, and other content you upload ("your content").',
+          'You give us a license to host, play, copy, resize, and show your content on the site and in share cards, clips, and previews to run the service. This license ends when you delete your content, except for copies already shared by others or kept for legal records.',
+          'You promise that you own your content or have all rights and permissions needed. You must not upload covers, remixes, or samples unless you have a license. You must not upload another person\'s voice or likeness without permission.',
+          'You must declare the category of your song honestly: AI, Hybrid, AI-Assisted, or Organic.',
+          'We may remove content, hide a song, or close an account that breaks these Terms or the Community Rules.',
+        ],
+      },
+      {
+        title: '3. Votes, battles, and fair play',
+        bullets: [
+          'Fans must listen for 20 seconds before voting. One account gets one vote per battle.',
+          'Money buys stage, status, and access. It never buys votes or wins.',
+          'Bots, fake accounts, vote buying, and vote rings are not allowed. Votes from them can be removed, and accounts can be closed.',
+          'We may fix clear errors in scores or results, and we may pause or cancel a battle if something breaks.',
+        ],
+      },
+      {
+        title: '4. Payments, prices, and test mode',
+        bullets: [
+          'Prices show on the site before you pay. Current test prices are: battle entry $5.00 per battle (new creators get 1 free first battle), Creator Pro $9.99 per month, Artist Store $4.99 per month, Fan Pass $4.99 per month, battle room $9.99 for 30 days, Featured slot $4.99 for 24 hours or $9.99 for 72 hours, Prime Time $14.99 for 72 hours, and sponsor slots as shown on the sponsor page.',
+          'All payments are in test mode until we say otherwise in writing on the site. Test payments use test cards. No real money moves.',
+          'When live payments start, card payments are handled by Stripe. Subscriptions renew each month until you cancel.',
+          'You can request a refund from your wallet page. Approved refunds return the full payment amount. We absorb the card fee.',
+          'Fans join free to chat and vote. Creators pay to enter battles after one free first battle.',
+        ],
+      },
+      {
+        title: '5. Creator earnings and payouts',
+        bullets: [
+          'Tips, prizes, room entry fees, and song sales can add to your wallet as shown on the site.',
+          'Artist Store sales are paid to the creator. The platform takes no cut on song sales.',
+          'New earnings wait 7 days before a payout request. The minimum payout is $10.00.',
+          'We may ask for identity checks before a payout. We may hold or deny a payout if we find fraud, fake votes, or a legal problem.',
+          'You are responsible for your own taxes. We report prizes and payouts as the law requires.',
+        ],
+      },
+      {
+        title: '6. Contest and prize rules',
+        paragraphs: ['Paid tournaments and prizes follow the Contest and Prize Rules page, which is part of these Terms.'],
+      },
+      {
+        title: '7. Copyright complaints',
+        paragraphs: ['If you believe content on the site breaks your copyright, read the Copyright page. It explains how to send a takedown notice.'],
+      },
+      {
+        title: '8. Limits on what we owe you',
+        paragraphs: [
+          'The site is offered "as is" and "as available". We work to keep it up and safe, but we do not promise it will always work, be error-free, or keep every song, chat, or score forever.',
+          'To the fullest extent the law allows, we are not liable for lost profits, lost data, or indirect damages. Our total liability for any claim about the site is limited to the amount you paid us in the 3 months before the claim, or $50.00, whichever is more.',
+          'Some places do not allow these limits, so some of them may not apply to you.',
+        ],
+      },
+      {
+        title: '9. Ending your use',
+        bullets: [
+          'You can stop using the site at any time. To delete your account, e-mail thunderclapmaster@mail.grokbot.com or use the Report button in the app and write "Delete my account" in the details.',
+          'We can suspend or close an account that breaks these Terms, the Community Rules, or the law.',
+          'Sections 2, 3, 4, 5, 8, and 10 stay in force after your account ends.',
+        ],
+      },
+      {
+        title: '10. Law and disputes',
+        paragraphs: [
+          'These Terms follow the laws of the State of Mississippi, USA. If we have a dispute, first e-mail thunderclapmaster@mail.grokbot.com or use the Report button in the app and write "Legal" in the details. Try to solve it in good faith for 30 days. If we cannot solve it, the dispute goes to the state or federal courts in Mississippi, USA, and you agree to their jurisdiction.',
+        ],
+      },
+      {
+        title: '11. Changes to these Terms',
+        paragraphs: [
+          'We may update these Terms. We change the date at the top and, for big changes, post a notice on the site. If you keep using the site after a change, you accept the new Terms.',
+        ],
+      },
+      {
+        title: '12. Contact',
+        paragraphs: ['Questions about these Terms: e-mail thunderclapmaster@mail.grokbot.com or use the Report button in the app and write "Legal" in the details.'],
+      },
+    ],
+  },
+
+  privacy: {
+    kicker: 'Legal',
+    title: 'PRIVACY POLICY',
+    updated: UPDATED,
+    intro:
+      'This policy explains what data Thunderclap Original collects, why, and the choices you have. Thunderclap Original runs Song Battle Stage. It covers the website and the services in it.',
+    sections: [
+      {
+        title: '1. Data we collect',
+        bullets: [
+          'Account data: email, name, handle, password (stored as a one-way hash), role, profile text, and theme color.',
+          'Content: songs you upload, cover art, lyrics, chat messages, reports, and category declarations.',
+          'Use data: votes, predictions, battles, tips, purchases, points, badges, and notices you turn on.',
+          'Technical data: hashed IP address for safety and duplicate-account checks, device and browser information, and push notification subscriptions.',
+          'Payment data: payment records and receipts. Card numbers are handled by Stripe, not by us.',
+        ],
+      },
+      {
+        title: '2. Why we use data',
+        bullets: [
+          'To run your account, battles, votes, chat, and the wallet.',
+          'To stop fake accounts, vote fraud, abuse, and copyright problems.',
+          'To send notices you ask for, such as e-mail or phone notices.',
+          'To keep records the law requires, such as payment, tax, and payout records.',
+        ],
+      },
+      {
+        title: '3. Who we share it with',
+        bullets: [
+          'Service providers that help us run the site: Render (hosting), Stripe (payments), Resend (e-mail), and push notification services.',
+          'Other users see your public profile, songs, votes after reveal, and chat messages.',
+          'We share data when the law requires it or to protect rights and safety.',
+          'We do not sell your personal data.',
+        ],
+      },
+      {
+        title: '4. Cookies and local storage',
+        paragraphs: [
+          'We use browser storage to keep you logged in and to run the installable app (PWA). We do not use advertising cookies.',
+        ],
+      },
+      {
+        title: '5. Your choices and rights',
+        bullets: [
+          'You can edit your name, bio, and profile settings at any time.',
+          'You can ask to see, correct, export, or delete your data by e-mail to thunderclapmaster@mail.grokbot.com or through the Report button in the app. Write "Privacy request" in the details.',
+          'If you live in a place with privacy laws, such as California or the EEA, you have the rights those laws give you. We do not treat you differently for using them.',
+          'We keep payment, tax, and safety records as long as the law requires.',
+        ],
+      },
+      {
+        title: '6. Children',
+        paragraphs: ['The site is not for children under 13. If we learn that a child under 13 made an account, we will close it and delete the data.'],
+      },
+      {
+        title: '7. Security and changes',
+        paragraphs: [
+          'We use passwords hashed with bcrypt and limit access to admin tools. No system is fully safe.',
+          'We may update this policy. We change the date at the top and post a notice for big changes.',
+        ],
+      },
+      {
+        title: '8. Contact',
+        paragraphs: ['Privacy questions: e-mail thunderclapmaster@mail.grokbot.com or use the Report button in the app and write "Privacy" in the details.'],
+      },
+    ],
+  },
+
+  rules: {
+    kicker: 'Legal',
+    title: 'COMMUNITY RULES',
+    updated: UPDATED,
+    intro: 'These rules keep the stage fair and safe for fans and creators. They are part of the Terms of Service.',
+    sections: [
+      {
+        title: '1. Be fair',
+        bullets: [
+          'One account per person. Do not make extra accounts to vote or to get around a ban.',
+          'Do not buy, sell, or trade votes. Do not use bots or scripts to vote, play, or chat.',
+          'Do not team up to push votes or target another creator.',
+          'Do not enter the same song twice or upload the same audio file again.',
+        ],
+      },
+      {
+        title: '2. Post only what is yours',
+        bullets: [
+          'Upload only songs and art you made or have permission to use.',
+          'No covers, remixes, or samples without a license.',
+          'No another person\'s voice, name, or face without permission.',
+          'Declare your category honestly: AI, Hybrid, AI-Assisted, or Organic.',
+        ],
+      },
+      {
+        title: '3. Keep chat civil',
+        bullets: [
+          'No threats, hate, slurs, or harassment.',
+          'No sexual content with minors, and no illegal content of any kind.',
+          'No spam, ads, or scam links.',
+          'Do not share another person\'s private data (doxxing).',
+          'No impersonating another person or the stage team.',
+        ],
+      },
+      {
+        title: '4. What happens when a rule breaks',
+        bullets: [
+          'We may remove content, hide a song, lock a chat, remove votes, or suspend an account.',
+          'Repeat copyright or rule breaks can lead to a permanent ban.',
+          'You can report a song, user, chat message, or label with the Report button.',
+          'Reports are reviewed by admins. We may keep a record of reports and decisions.',
+        ],
+      },
+      {
+        title: '5. Appeals',
+        paragraphs: ['If you think a decision was wrong, e-mail thunderclapmaster@mail.grokbot.com or use the Report button in the app and write "Appeal" in the details. We review each appeal once.'],
+      },
+    ],
+  },
+
+  copyright: {
+    kicker: 'Legal',
+    title: 'COPYRIGHT AND TAKEDOWN',
+    updated: UPDATED,
+    intro:
+      'We respect copyright. We remove content that breaks copyright when the owner sends a valid notice under the Digital Millennium Copyright Act (DMCA).',
+    sections: [
+      {
+        title: '1. DMCA agent',
+        paragraphs: [
+          'Send copyright complaints to thunderclapmaster@mail.grokbot.com, or use the Report button in the app and write "Copyright notice" in the details.',
+          'Before live money starts, our DMCA agent details (agent name, street address, phone, and e-mail) must be listed here and registered with the U.S. Copyright Office. Registration costs $6 and must be renewed every 3 years.',
+        ],
+      },
+      {
+        title: '2. What a takedown notice must include',
+        bullets: [
+          'Your signature (physical or electronic).',
+          'The song or content you say is infringed.',
+          'The web address or page on this site with the content you say is infringing.',
+          'Your name, address, phone number, and e-mail.',
+          'A statement that you believe in good faith the use is not allowed by the owner, its agent, or the law.',
+          'A statement, under penalty of perjury, that the notice is true and that you own the work or are allowed to act for the owner.',
+        ],
+      },
+      {
+        title: '3. What a counter-notice must include',
+        bullets: [
+          'Your signature.',
+          'The content that was removed and where it was before.',
+          'A statement, under penalty of perjury, that you believe the content was removed by mistake or mistake of identity.',
+          'Your name, address, and phone number, and a statement that you consent to the courts where you live (or where the site is located).',
+        ],
+      },
+      {
+        title: '4. Repeat infringers',
+        paragraphs: [
+          'We close the accounts of users who break copyright again and again. We may also close an account after one clear, serious break.',
+        ],
+      },
+      {
+        title: '5. False claims',
+        paragraphs: ['There are legal penalties for false notices. Make sure your notice is true before you send it.'],
+      },
+    ],
+  },
+
+  refunds: {
+    kicker: 'Legal',
+    title: 'REFUNDS AND BILLING',
+    updated: UPDATED,
+    intro: 'This page explains prices, renewals, and refunds. All payments are in test mode now. No real money moves.',
+    sections: [
+      {
+        title: '1. Prices',
+        bullets: [
+          'Battle entry: $5.00 per battle. New creators get 1 free first battle. Fans join free to chat and vote.',
+          'Creator Pro: $9.99 per month.',
+          'Artist Store: $4.99 per month. The platform takes no cut on song sales.',
+          'Fan Pass: $4.99 per month.',
+          'Battle room: $9.99 for 30 days.',
+          'Featured slot: $4.99 for 24 hours or $9.99 for 72 hours. Prime Time: $14.99 for 72 hours.',
+          'Sponsor slots: prices show on the sponsor page before you pay.',
+          'Tips: from $1.00 to $500.00. A tip never counts as a vote.',
+        ],
+      },
+      {
+        title: '2. Renewals and cancellation',
+        bullets: [
+          'Monthly passes renew each month until you cancel.',
+          'You can cancel before the next renewal date. You keep the pass until it ends.',
+          'One-time items, such as battle entry or a room fee, do not renew.',
+        ],
+      },
+      {
+        title: '3. Refunds',
+        bullets: [
+          'You can request a refund from the payment receipt in your wallet.',
+          'Approved refunds return the full payment amount. We absorb the card fee. No card fee is taken from your refund.',
+          'If you leave a battle queue before a match, your test battle entry is refunded automatically. A free first battle comes back instead.',
+          'An admin reviews each refund request. You get a message with the decision.',
+          'We may deny a refund in a case of clear abuse or fraud.',
+        ],
+      },
+      {
+        title: '4. Failed payments',
+        paragraphs: ['If a payment fails, the item does not start. You can try again or ask an admin to review the charge.'],
+      },
+      {
+        title: '5. Questions',
+        paragraphs: ['E-mail thunderclapmaster@mail.grokbot.com or use the Report button in the app and write "Billing" in the details. Include the receipt code.'],
+      },
+    ],
+  },
+
+  contest: {
+    kicker: 'Legal',
+    title: 'CONTEST AND PRIZE RULES',
+    updated: UPDATED,
+    intro:
+      'These rules cover paid tournaments, prizes, and featured contests on Song Battle Stage. These are skill contests. Winners are chosen by fan votes and song quality, not by chance.',
+    sections: [
+      {
+        title: '1. Who can enter',
+        bullets: [
+          'You must be 18 years old or older, or the age of majority where you live.',
+          'You need an account in good standing and an original song, or a song you have permission to use.',
+          'The entry fee, start time, and prize are shown on the tournament page before you enter.',
+          'No purchase is needed to join the free side of the site, but paid contests need a paid entry.',
+        ],
+      },
+      {
+        title: '2. How winners are chosen',
+        bullets: [
+          'Fans listen and vote in blind battles. The song with the most valid votes wins that battle.',
+          'In an 8-song bracket, winners move forward until one champion is left. The champion gets the top prize and the runner-up gets the second prize.',
+          'No random draw, coin flip, or lottery is used to pick a winner.',
+          'Votes from fake accounts, bots, or vote buying are removed. A result may be corrected if these changed it.',
+          'The stage team\'s decisions on eligibility and results are final, but you can send an appeal through the Report button in the app and write "Appeal" in the details.',
+        ],
+      },
+      {
+        title: '3. Prizes and payment',
+        bullets: [
+          'The prize pool and split are shown on the tournament page. The default split gives 70% of the net pool to the champion.',
+          'Prizes go to your wallet. Payouts follow the wallet rules: a 7-day hold on new earnings, a $10.00 minimum, and the payout method you choose.',
+          'We may ask for identity checks before we pay a prize.',
+          'We may withhold or take back a prize if we find fraud, fake votes, or a rule break.',
+          'If a contest is cancelled before the first battle, entry fees are refunded.',
+        ],
+      },
+      {
+        title: '4. Taxes',
+        bullets: [
+          'You are responsible for your own taxes on prizes.',
+          'In the United States, we may ask for a Form W-9 and report prizes to the IRS on Form 1099-MISC when the law requires it (generally $2,000 or more in a year, for 2026).',
+          'Winners outside the United States may need to give tax forms from their country.',
+        ],
+      },
+      {
+        title: '5. Promotion is not a vote',
+        paragraphs: ['Featured slots and sponsor slots can show a song or brand on the site. They never add votes or change a result.'],
+      },
+      {
+        title: '6. Test mode',
+        paragraphs: ['All contests and prizes are in test mode now. No real money is paid until the site says live payments are on.'],
+      },
+    ],
+  },
+};
+
+const ORDER: LegalDoc[] = ['how', 'terms', 'privacy', 'rules', 'copyright', 'refunds', 'contest'];
+
+export default function Legal({ doc }: { doc: LegalDoc }) {
+  const d = DOCS[doc];
+  return (
+    <div className="container section legal-page">
+      <div className="section-head">
+        <div>
+          <span className="section-kicker">
+            <FileText size={14} /> {d.kicker}
+          </span>
+          <h1 className="display section-title">{d.title}</h1>
+        </div>
+        {d.updated && <p className="section-sub">Last updated: {d.updated}</p>}
+      </div>
+
+      <div className="card legal-card">
+        <p className="legal-intro">{d.intro}</p>
+        {d.sections.map((s) => (
+          <section key={s.title} className="legal-section">
+            <h2>{s.title}</h2>
+            {s.paragraphs?.map((p) => (
+              <p key={p}>{p}</p>
+            ))}
+            {s.bullets && (
+              <ul>
+                {s.bullets.map((b) => (
+                  <li key={b}>{b}</li>
+                ))}
+              </ul>
+            )}
+          </section>
+        ))}
+      </div>
+
+      <nav className="legal-nav" aria-label="Legal pages">
+        {ORDER.filter((k) => k !== doc).map((k) => (
+          <Link key={k} to={`/${k === 'how' ? 'how-it-works' : k === 'rules' ? 'rules' : k === 'contest' ? 'contest-rules' : k}`} className="legal-link">
+            {DOCS[k].kicker === 'Legal' ? DOCS[k].title : DOCS[k].kicker === 'How it works' ? 'How it works' : DOCS[k].title}
+            <ArrowRight size={14} />
+          </Link>
+        ))}
+      </nav>
+    </div>
+  );
+}

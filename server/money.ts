@@ -1,0 +1,2217 @@
+import crypto from 'node:crypto';
+import { db, nowIso, addDaysIso, addHoursIso, addMinutesIso, parseJson } from './db.ts';
+import {
+  GENRES,
+  PRICING,
+  TIP_PLATFORM_FEE_PCT,
+  TOURNAMENT_PLATFORM_FEE_PCT,
+  WEEKEND,
+  PAYOUT_METHODS,
+  TEST_CARD_OK,
+  TEST_CARD_DECLINE,
+  STRIPE_SECRET_KEY,
+} from './config.ts';
+import { HttpError } from './errors.ts';
+import { broadcast, userRoom } from './bus.ts';
+import { createBattle, finalizeExpiredBattles, getUserById, isFanPass, isPro, isStoreActive, notify, serializeSong } from './engine.ts';
+import { setBattleFinalizedHook } from './hooks.ts';
+
+// ---------------------------------------------------------------------------
+// Stage 3 money rules
+// - Test mode first. No real money moves until the owner approves live payments.
+// - Money buys stage, status, and access. It never buys votes or wins.
+// ---------------------------------------------------------------------------
+
+export function formatMoney(cents: number): string {
+  return `$${(Number(cents || 0) / 100).toFixed(2)}`;
+}
+
+export function paymentsMode(): 'test' | 'live' {
+  if (STRIPE_SECRET_KEY.startsWith('sk_live_') && process.env.SBS_LIVE_PAYMENTS_APPROVED === '1') return 'live';
+  return 'test';
+}
+
+function assertTestMode(): void {
+  if (STRIPE_SECRET_KEY.startsWith('sk_live_') && process.env.SBS_LIVE_PAYMENTS_APPROVED !== '1') {
+    throw new HttpError(503, 'Live payments are turned off. Test mode only until the stage owner approves live money.');
+  }
+}
+
+const PURPOSE_LABELS: Record<string, string> = {
+  tournament_entry: 'Tournament entry',
+  creator_pro: 'Creator Pro monthly plan',
+  featured_slot: 'Featured battle slot',
+  tip: 'Tip to creator',
+  battle_entry: 'Battle entry',
+  artist_store: 'Artist Store add-on',
+  song_sale: 'Song sale',
+  promotion: 'Promotion (song or battle)',
+  fan_pass: 'Fan Pass monthly plan',
+  sponsor_slot: 'Stage sponsor slot',
+  room_fee: 'White-label battle room fee',
+  room_entry: 'White-label room battle entry',
+};
+
+export const PAYOUT_METHOD_LABELS: Record<string, string> = {
+  bank_test: 'Test bank transfer',
+  paypal: 'PayPal (test)',
+  cashapp: 'Cash App (test)',
+  processor_test: 'Automatic processor payout (test)',
+  host_payout_test: 'White-label room host payout (test)',
+};
+
+const TEST_CARD_HINT = `Test mode only. Use the test card ${TEST_CARD_OK.replace(/(\d{4})/g, '$1 ').trim()} to pay, or ${TEST_CARD_DECLINE.replace(/(\d{4})/g, '$1 ').trim()} to test a failed payment.`;
+
+function classifyTestCard(cardNumber: unknown): { ok: boolean } {
+  if (cardNumber === undefined || cardNumber === null || String(cardNumber).trim() === '') return { ok: true };
+  const digits = String(cardNumber).replace(/[\s-]/g, '');
+  if (digits === TEST_CARD_OK) return { ok: true };
+  if (digits === TEST_CARD_DECLINE) return { ok: false };
+  throw new HttpError(400, TEST_CARD_HINT);
+}
+
+export function platformLedgerUserId(): number {
+  const admin = db.prepare("SELECT id FROM users WHERE role = 'admin' ORDER BY id LIMIT 1").get() as any;
+  return admin?.id || 0;
+}
+
+export function addLedger(userId: number, kind: string, amountCents: number, description: string, refType: string | null, refId: number | null): void {
+  db.prepare(
+    'INSERT INTO ledger (user_id, kind, amount_cents, description, ref_type, ref_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+  ).run(userId, kind, amountCents, description, refType, refId, nowIso());
+}
+
+function receiptCode(): string {
+  return `SBS-T${Date.now().toString(36).toUpperCase()}${crypto.randomBytes(2).toString('hex').toUpperCase()}`;
+}
+
+export interface PaymentAttempt {
+  paid: boolean;
+  payment: any;
+}
+
+export function getPaymentRow(id: number): any {
+  return db.prepare('SELECT * FROM payments WHERE id = ?').get(id);
+}
+
+// Purposes where the whole payment (minus the card fee) is platform revenue.
+const PLATFORM_ONLY_PURPOSES = new Set([
+  'battle_entry',
+  'creator_pro',
+  'artist_store',
+  'fan_pass',
+  'featured_slot',
+  'promotion',
+  'sponsor_slot',
+  'room_fee',
+]);
+
+// Inserts a test-mode payment row. Paid rows get a receipt code. Declined test cards
+// become "failed" rows so the admin money queue can retry or close them.
+function createPaymentAttempt(input: {
+  userId: number;
+  purpose: string;
+  amountCents: number;
+  platformFeeCents?: number;
+  processorFeeCents?: number;
+  creatorId?: number | null;
+  meta?: Record<string, any>;
+  cardNumber?: unknown;
+}): PaymentAttempt {
+  assertTestMode();
+  const user = getUserById(input.userId);
+  if (!user) throw new HttpError(401, 'Log in to continue.');
+  if (user.suspended) throw new HttpError(403, 'This account is suspended.');
+  const card = classifyTestCard(input.cardNumber);
+  const now = nowIso();
+  const meta = JSON.stringify(input.meta || {});
+  // The payment processor keeps its fee first. Everything after that is shared.
+  const procFee = input.processorFeeCents !== undefined ? Math.max(0, Math.round(Number(input.processorFeeCents))) : processorFeeFor(input.amountCents);
+  const platformFee = PLATFORM_ONLY_PURPOSES.has(input.purpose)
+    ? Math.max(0, input.amountCents - procFee)
+    : Math.max(0, Math.round(Number(input.platformFeeCents ?? 0)));
+  if (!card.ok) {
+    const info = db
+      .prepare(
+        `INSERT INTO payments (user_id, purpose, amount_cents, platform_fee_cents, processor_fee_cents, creator_id, status, provider, meta, failure_reason, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, 'failed', 'test', ?, ?, ?)`,
+      )
+      .run(input.userId, input.purpose, input.amountCents, platformFee, 0, input.creatorId ?? null, meta, 'Test card declined.', now);
+    return { paid: false, payment: getPaymentRow(Number(info.lastInsertRowid)) };
+  }
+  const code = receiptCode();
+  const info = db
+    .prepare(
+      `INSERT INTO payments (user_id, purpose, amount_cents, platform_fee_cents, processor_fee_cents, creator_id, status, provider, meta, receipt_code, created_at, paid_at)
+       VALUES (?, ?, ?, ?, ?, ?, 'paid', 'test', ?, ?, ?, ?)`,
+    )
+    .run(input.userId, input.purpose, input.amountCents, platformFee, procFee, input.creatorId ?? null, meta, code, now, now);
+  return { paid: true, payment: getPaymentRow(Number(info.lastInsertRowid)) };
+}
+
+// Runs the payment attempt and the purpose effect in one transaction. A declined card
+// keeps its failed payment row; a paid row is rolled back if the effect cannot apply.
+export function payAndFulfill(
+  input: Parameters<typeof createPaymentAttempt>[0],
+  fulfill: (payment: any) => void,
+): PaymentAttempt {
+  const tx = db.transaction(() => {
+    const attempt = createPaymentAttempt(input);
+    if (attempt.paid) fulfill(attempt.payment);
+    return attempt;
+  });
+  return tx();
+}
+
+export function requirePaid(attempt: PaymentAttempt): any {
+  if (!attempt.paid) {
+    throw new HttpError(402, 'Payment failed in test mode. The test card was declined. No money moved.', {
+      paymentId: attempt.payment.id,
+      paymentStatus: 'failed',
+    });
+  }
+  return attempt.payment;
+}
+
+// ---------------------------------------------------------------------------
+// Payment serialization
+// ---------------------------------------------------------------------------
+function latestRefundForPayment(paymentId: number): any {
+  return db.prepare('SELECT * FROM refunds WHERE payment_id = ? ORDER BY id DESC LIMIT 1').get(paymentId);
+}
+
+export function serializePayment(p: any): any {
+  const refund = latestRefundForPayment(p.id);
+  const meta = parseJson<Record<string, any>>(p.meta, {});
+  return {
+    id: p.id,
+    userId: p.user_id,
+    purpose: p.purpose,
+    purposeLabel: PURPOSE_LABELS[p.purpose] || 'Payment',
+    summary: typeof meta.summary === 'string' ? meta.summary : PURPOSE_LABELS[p.purpose] || 'Payment',
+    amountCents: p.amount_cents,
+    platformFeeCents: p.platform_fee_cents || 0,
+    processorFeeCents: p.processor_fee_cents || 0,
+    // Tips stay blind: the receipt never links a tip to a creator before the voter sees the reveal.
+    creatorId: p.purpose === 'tip' ? null : p.creator_id || null,
+    status: p.status,
+    provider: p.provider,
+    receiptCode: p.receipt_code || null,
+    failureReason: p.failure_reason || null,
+    createdAt: p.created_at,
+    paidAt: p.paid_at || null,
+    refundable: p.status === 'paid' && !refund,
+    refund: refund
+      ? {
+          id: refund.id,
+          status: refund.status,
+          reason: refund.reason,
+          amountCents: refund.amount_cents,
+          adminNote: refund.admin_note || '',
+          createdAt: refund.created_at,
+          resolvedAt: refund.resolved_at || null,
+        }
+      : null,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Purpose effects (paid payments only)
+// ---------------------------------------------------------------------------
+function applyTip(payment: any, opts: { notifyUser?: boolean } = {}): void {
+  const meta = parseJson<Record<string, any>>(payment.meta, {});
+  const creatorId = payment.creator_id;
+  const procFee = payment.processor_fee_cents || 0;
+  const net = payment.amount_cents - payment.platform_fee_cents - procFee;
+  const creator = getUserById(creatorId);
+  const tipper = getUserById(payment.user_id);
+  if (!creator) throw new HttpError(404, 'Creator not found.');
+  db.prepare('UPDATE users SET wallet_cents = wallet_cents + ?, total_earnings_cents = total_earnings_cents + ? WHERE id = ?').run(
+    net,
+    net,
+    creatorId,
+  );
+  const battleLabel = meta.battleTitle ? `"${meta.battleTitle}"` : 'a live battle';
+  const sideLabel = meta.side ? `Song ${meta.side}` : 'a song';
+  addLedger(creatorId, 'tip', net, `Tip from ${tipper?.name || 'a fan'} in ${battleLabel}`, 'payment', payment.id);
+  addLedger(payment.user_id, 'tip_sent', -payment.amount_cents, `Tip to the artist behind ${sideLabel} in ${battleLabel}`, 'payment', payment.id);
+  if (payment.platform_fee_cents > 0) {
+    addLedger(
+      platformLedgerUserId(),
+      'platform_fee',
+      payment.platform_fee_cents,
+      `Platform cut (${TIP_PLATFORM_FEE_PCT}%) on tip payment #${payment.id}`,
+      'payment',
+      payment.id,
+    );
+  }
+  notify(
+    creatorId,
+    'tip_received',
+    'Tip received!',
+    `${tipper?.name || 'A fan'} sent a ${formatMoney(payment.amount_cents)} tip during ${battleLabel}. After the card fee (${formatMoney(procFee)}) and the platform cut, you keep ${formatMoney(net)}.`,
+    '/wallet',
+  );
+  if (opts.notifyUser) {
+    notify(
+      payment.user_id,
+      'payment_receipt',
+      'Payment complete',
+      `Your tip of ${formatMoney(payment.amount_cents)} was paid in test mode. Receipt ${payment.receipt_code}.`,
+      '/wallet',
+    );
+  }
+}
+
+export function sendTip(userId: number, battleId: number, input: any): any {
+  finalizeExpiredBattles();
+  const battle = db.prepare('SELECT * FROM battles WHERE id = ?').get(battleId) as any;
+  if (!battle) throw new HttpError(404, 'Battle not found.');
+  if (battle.status !== 'live') throw new HttpError(409, 'Tips are open only while the battle is live.');
+  const songId = Number(input?.songId);
+  let side: 'A' | 'B';
+  let song: any;
+  if (songId === battle.song_a_id) {
+    side = 'A';
+    song = db.prepare('SELECT * FROM songs WHERE id = ?').get(songId);
+  } else if (songId === battle.song_b_id) {
+    side = 'B';
+    song = db.prepare('SELECT * FROM songs WHERE id = ?').get(songId);
+  } else {
+    throw new HttpError(400, 'Pick Artist A or Artist B to tip.');
+  }
+  if (!song) throw new HttpError(404, 'Song not found.');
+  if (song.creator_id === userId) throw new HttpError(403, 'You cannot tip your own song.');
+  const amountCents = Math.round(Number(input?.amountCents));
+  if (!Number.isFinite(amountCents) || amountCents < PRICING.minTipCents || amountCents > PRICING.maxTipCents) {
+    throw new HttpError(400, `Tips can be between ${formatMoney(PRICING.minTipCents)} and ${formatMoney(PRICING.maxTipCents)}.`);
+  }
+  // Card fee comes off first. Then the artist gets 90% and the platform 10% of the rest.
+  const processorFeeCents = processorFeeFor(amountCents);
+  const distributable = Math.max(0, amountCents - processorFeeCents);
+  const netCents = Math.round((distributable * (100 - TIP_PLATFORM_FEE_PCT)) / 100);
+  const platformFeeCents = distributable - netCents;
+  const meta = {
+    battleId: battle.id,
+    battleTitle: battle.title || 'Battle',
+    side,
+    summary: `Tip · Song ${side} in "${battle.title || 'Battle'}"`,
+  };
+  const attempt = payAndFulfill(
+    {
+      userId,
+      purpose: 'tip',
+      amountCents,
+      platformFeeCents,
+      processorFeeCents,
+      creatorId: song.creator_id,
+      meta,
+      cardNumber: input?.cardNumber,
+    },
+    (payment) => applyTip(payment, { notifyUser: true }),
+  );
+  const payment = requirePaid(attempt);
+  broadcast('money:update', { event: 'tip' }, userRoom(song.creator_id));
+  return {
+    payment: serializePayment(payment),
+    receiptCode: payment.receipt_code,
+    amountCents,
+    processorFeeCents,
+    platformFeeCents,
+    netCents,
+    message: `Tip sent to the artist behind Song ${side} in test mode. The artist gets ${formatMoney(netCents)} after the card fee (${formatMoney(processorFeeCents)}) and the platform cut. A tip is not a vote. Test receipt ${payment.receipt_code}.`,
+  };
+}
+
+function applyPro(payment: any, opts: { notifyUser?: boolean } = {}): void {
+  const user = getUserById(payment.user_id);
+  if (!user) throw new HttpError(404, 'Account not found.');
+  const base = user.plan === 'pro' && user.plan_renews_at && user.plan_renews_at > nowIso() ? new Date(user.plan_renews_at) : new Date();
+  const renewsAt = addDaysIso(PRICING.proDays, base);
+  db.prepare("UPDATE users SET plan = 'pro', plan_renews_at = ? WHERE id = ?").run(renewsAt, user.id);
+  addLedger(user.id, 'plan_purchase', -payment.amount_cents, 'Creator Pro monthly plan', 'payment', payment.id);
+  addLedger(platformLedgerUserId(), 'platform_fee', payment.platform_fee_cents, `Creator Pro plan payment #${payment.id} (after card fee)`, 'payment', payment.id);
+  notify(
+    user.id,
+    'pro_active',
+    'Creator Pro is active',
+    `Your Creator Pro plan is active until ${new Date(renewsAt).toLocaleDateString()}. Receipt ${payment.receipt_code}.`,
+    '/pro',
+  );
+  if (opts.notifyUser) {
+    notify(user.id, 'payment_receipt', 'Payment complete', `Creator Pro paid in test mode. Receipt ${payment.receipt_code}.`, '/wallet');
+  }
+}
+
+export function subscribeCreatorPro(userId: number, input: any): any {
+  const user = getUserById(userId);
+  if (!user) throw new HttpError(401, 'Log in to subscribe.');
+  if (user.suspended) throw new HttpError(403, 'This account is suspended.');
+  if (user.role === 'fan') throw new HttpError(403, 'Switch to a creator account first to use Creator Pro.');
+  const attempt = payAndFulfill(
+    {
+      userId,
+      purpose: 'creator_pro',
+      amountCents: PRICING.creatorProCents,
+      platformFeeCents: PRICING.creatorProCents,
+      meta: { summary: `Creator Pro · ${PRICING.proDays} days` },
+      cardNumber: input?.cardNumber,
+    },
+    (payment) => applyPro(payment, { notifyUser: true }),
+  );
+  const payment = requirePaid(attempt);
+  const updated = getUserById(userId);
+  return {
+    payment: serializePayment(payment),
+    receiptCode: payment.receipt_code,
+    plan: 'pro',
+    planRenewsAt: updated.plan_renews_at,
+    message: `Creator Pro is active. Test receipt ${payment.receipt_code}.`,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Battle entry: join free to chat and vote. Creators pay to battle.
+// Each new creator gets one free first battle (PRICING.freeBattles).
+// ---------------------------------------------------------------------------
+// A creator still has a free battle when they have fought fewer battles than the free
+// allowance and no free entry is waiting in the queue right now.
+export function hasFreeFirstBattle(userId: number): boolean {
+  if (PRICING.freeBattles <= 0) return false;
+  const rows = db
+    .prepare("SELECT meta FROM payments WHERE user_id = ? AND purpose = 'battle_entry' AND status = 'paid'")
+    .all(userId) as Array<{ meta: string }>;
+  let fought = 0;
+  let waitingFree = 0;
+  for (const row of rows) {
+    const meta = parseJson<Record<string, any>>(row.meta, {});
+    if (meta.stage === 'matched') fought += 1;
+    else if (meta.freeBattle && meta.stage === 'queued') waitingFree += 1;
+  }
+  return fought + waitingFree < PRICING.freeBattles;
+}
+
+// A free first battle is a paid test receipt with a $0.00 amount and no card charge.
+function createFreeBattleEntry(userId: number, song: any, mode: string): any {
+  assertTestMode();
+  const now = nowIso();
+  const summary = `Free first battle · "${song.title}"`;
+  const meta = { songId: song.id, mode, songTitle: song.title, stage: 'queued', summary, freeBattle: true };
+  const info = db
+    .prepare(
+      `INSERT INTO payments (user_id, purpose, amount_cents, platform_fee_cents, processor_fee_cents, creator_id, status, provider, meta, receipt_code, created_at, paid_at)
+       VALUES (?, 'battle_entry', 0, 0, 0, NULL, 'paid', 'test', ?, ?, ?, ?)`,
+    )
+    .run(userId, JSON.stringify(meta), receiptCode(), now, now);
+  return getPaymentRow(Number(info.lastInsertRowid));
+}
+
+export function chargeBattleEntry(userId: number, songId: number, mode: string, cardNumber: unknown): any {
+  const user = getUserById(userId);
+  if (!user) throw new HttpError(401, 'Log in to enter a battle.');
+  if (user.suspended) throw new HttpError(403, 'This account is suspended.');
+  const song = db.prepare('SELECT * FROM songs WHERE id = ?').get(songId) as any;
+  if (!song) throw new HttpError(404, 'Song not found.');
+  // Free first battle: no card is needed and no money moves.
+  if (hasFreeFirstBattle(userId)) return createFreeBattleEntry(userId, song, mode);
+  const price = PRICING.battleEntryCents;
+  const summary = `Battle entry · "${song.title}"`;
+  const attempt = payAndFulfill(
+    {
+      userId,
+      purpose: 'battle_entry',
+      amountCents: price,
+      platformFeeCents: price,
+      meta: { songId, mode, songTitle: song.title, stage: 'queued', summary },
+      cardNumber,
+    },
+    (payment) => {
+      addLedger(userId, 'battle_entry', -price, summary, 'payment', payment.id);
+      addLedger(platformLedgerUserId(), 'platform_fee', payment.platform_fee_cents, `Battle entry payment #${payment.id} (after card fee)`, 'payment', payment.id);
+    },
+  );
+  return requirePaid(attempt);
+}
+
+// Marks a paid battle entry as used by a live battle. No refund is open after this.
+export function markBattleEntryMatched(paymentId: number | null | undefined, battleId: number): void {
+  if (!paymentId) return;
+  const payment = getPaymentRow(Number(paymentId));
+  if (!payment) return;
+  const meta = parseJson<Record<string, any>>(payment.meta, {});
+  meta.stage = 'matched';
+  meta.battleId = battleId;
+  db.prepare('UPDATE payments SET meta = ? WHERE id = ?').run(JSON.stringify(meta), payment.id);
+}
+
+// Automatic test-mode refund when a creator leaves the queue before a match starts.
+export function refundBattleEntryPayment(paymentId: number | null | undefined, reason: string): number {
+  if (!paymentId) return 0;
+  const tx = db.transaction(() => {
+    const payment = getPaymentRow(Number(paymentId));
+    if (!payment || payment.status !== 'paid' || payment.purpose !== 'battle_entry') return 0;
+    const meta = parseJson<Record<string, any>>(payment.meta, {});
+    if (meta.battleId) return 0;
+    const now = nowIso();
+    // A free first battle has no money to refund. Give the free battle back instead.
+    if (meta.freeBattle && (payment.amount_cents || 0) === 0) {
+      if (meta.stage !== 'queued') return 0;
+      db.prepare('UPDATE payments SET meta = ? WHERE id = ?').run(JSON.stringify({ ...meta, stage: 'cancelled', cancelledAt: now }), payment.id);
+      notify(
+        payment.user_id,
+        'refund_update',
+        'Free first battle is back',
+        `Your free first battle is back because ${reason.toLowerCase()} No money moved.`,
+        '/wallet',
+      );
+      return 0;
+    }
+    // Refunds return the full payment amount. The platform absorbs the card fee.
+    const refundCents = payment.amount_cents;
+    if (refundCents <= 0) return 0;
+    const info = db
+      .prepare("INSERT INTO refunds (payment_id, user_id, amount_cents, reason, status, admin_note, created_at, resolved_at, resolved_by) VALUES (?, ?, ?, ?, 'approved', ?, ?, ?, NULL)")
+      .run(payment.id, payment.user_id, refundCents, reason, 'Automatic refund in test mode. No money moved.', now, now);
+    const refundId = Number(info.lastInsertRowid);
+    db.prepare("UPDATE payments SET status = 'refunded' WHERE id = ?").run(payment.id);
+    addLedger(payment.user_id, 'refund', refundCents, `Refund · ${meta.summary || 'Battle entry'} (${reason})`, 'refund', refundId);
+    if (payment.platform_fee_cents > 0) {
+      addLedger(platformLedgerUserId(), 'platform_fee_refund', -payment.platform_fee_cents, `Battle entry reversed · payment #${payment.id}`, 'refund', refundId);
+    }
+    if ((payment.processor_fee_cents || 0) > 0) {
+      addLedger(platformLedgerUserId(), 'processor_fee', -(payment.processor_fee_cents || 0), `Card fee absorbed on refund · payment #${payment.id}`, 'refund', refundId);
+    }
+    notify(
+      payment.user_id,
+      'refund_update',
+      'Battle entry refunded',
+      `Your full ${formatMoney(refundCents)} test battle entry refund is on its way because ${reason.toLowerCase()} Receipt ${payment.receipt_code || payment.id}.`,
+      '/wallet',
+    );
+    return refundCents;
+  });
+  return tx();
+}
+
+// ---------------------------------------------------------------------------
+// Featured battle slots (homepage feature + prime time)
+// ---------------------------------------------------------------------------
+export function featuredPackages(): any[] {
+  return Object.entries(PRICING.featured).map(([key, pkg]) => ({
+    key,
+    label: pkg.label,
+    blurb: pkg.blurb,
+    hours: pkg.hours,
+    cents: pkg.cents,
+    primeTime: pkg.primeTime,
+  }));
+}
+
+function applyFeatured(payment: any, opts: { notifyUser?: boolean } = {}): void {
+  const meta = parseJson<Record<string, any>>(payment.meta, {});
+  const battle = db.prepare('SELECT * FROM battles WHERE id = ?').get(Number(meta.battleId)) as any;
+  if (!battle) throw new HttpError(404, 'Battle not found.');
+  if (battle.status !== 'live') throw new HttpError(409, 'This battle has ended. The featured slot can no longer be applied.');
+  const hours = Number(meta.hours) || 24;
+  const primeTime = !!meta.primeTime;
+  const now = nowIso();
+  const endsAt = addHoursIso(hours);
+  const until = battle.featured_until && battle.featured_until > endsAt ? battle.featured_until : endsAt;
+  db.prepare('UPDATE battles SET is_featured = 1, featured_until = ?, prime_time = CASE WHEN ? = 1 THEN 1 ELSE prime_time END WHERE id = ?').run(
+    until,
+    primeTime ? 1 : 0,
+    battle.id,
+  );
+  db.prepare(
+    `INSERT INTO sponsors (name, tagline, genre, slot_type, days, price_cents, sponsor_user_id, payment_id, status, starts_at, ends_at, created_at, battle_id, hours, prime_time)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, ?, ?, ?)`,
+  ).run(
+    meta.bookerName || 'Creator',
+    `Featured slot for Battle #${battle.id}`,
+    battle.battle_genre || null,
+    meta.packageKey || 'feature_24h',
+    Math.max(1, Math.round(hours / 24)),
+    payment.amount_cents,
+    payment.user_id,
+    payment.id,
+    now,
+    until,
+    now,
+    battle.id,
+    hours,
+    primeTime ? 1 : 0,
+  );
+  addLedger(payment.user_id, 'featured_purchase', -payment.amount_cents, `Featured slot · "${battle.title}"`, 'payment', payment.id);
+  addLedger(platformLedgerUserId(), 'platform_fee', payment.platform_fee_cents, `Featured slot payment #${payment.id} (after card fee)`, 'payment', payment.id);
+  notify(
+    payment.user_id,
+    'featured_booked',
+    primeTime ? 'Prime time slot booked' : 'Featured slot booked',
+    `"${battle.title}" is on the homepage${primeTime ? ' in Prime Time' : ''} until ${new Date(until).toLocaleString()}. Receipt ${payment.receipt_code}.`,
+    `/battle/${battle.id}`,
+  );
+  if (opts.notifyUser) {
+    notify(payment.user_id, 'payment_receipt', 'Payment complete', `Featured slot paid in test mode. Receipt ${payment.receipt_code}.`, '/wallet');
+  }
+  broadcast('lobby:update', { battleId: battle.id, event: 'featured' });
+}
+
+export function bookFeaturedSlot(userId: number, input: any): any {
+  finalizeExpiredBattles();
+  const battleId = Number(input?.battleId);
+  const battle = db.prepare('SELECT * FROM battles WHERE id = ?').get(battleId) as any;
+  if (!battle) throw new HttpError(404, 'Battle not found.');
+  if (battle.status !== 'live') throw new HttpError(409, 'Only a live battle can book a featured slot.');
+  const songs = db.prepare('SELECT id, creator_id, title FROM songs WHERE id IN (?, ?)').all(battle.song_a_id, battle.song_b_id) as any[];
+  const user = getUserById(userId);
+  if (!user) throw new HttpError(401, 'Log in to book a featured slot.');
+  if (!songs.some((s) => s.creator_id === userId) && user.role !== 'admin') {
+    throw new HttpError(403, 'Only a creator in this battle can book a featured slot for it.');
+  }
+  const key = String(input?.package || '');
+  const pkg = (PRICING.featured as Record<string, { hours: number; cents: number; label: string; blurb: string; primeTime: boolean }>)[key];
+  if (!pkg) throw new HttpError(400, 'Pick a featured slot package: feature_24h, feature_72h, or prime_time.');
+  const title = battle.title || 'Battle';
+  const attempt = payAndFulfill(
+    {
+      userId,
+      purpose: 'featured_slot',
+      amountCents: pkg.cents,
+      platformFeeCents: pkg.cents,
+      meta: {
+        battleId: battle.id,
+        packageKey: key,
+        hours: pkg.hours,
+        primeTime: pkg.primeTime,
+        bookerName: user.name,
+        summary: `${pkg.label} · "${title}"`,
+      },
+      cardNumber: input?.cardNumber,
+    },
+    (payment) => applyFeatured(payment, { notifyUser: true }),
+  );
+  const payment = requirePaid(attempt);
+  const updated = db.prepare('SELECT * FROM battles WHERE id = ?').get(battle.id) as any;
+  return {
+    payment: serializePayment(payment),
+    receiptCode: payment.receipt_code,
+    package: key,
+    primeTime: pkg.primeTime,
+    featuredUntil: updated.featured_until,
+    message: pkg.primeTime
+      ? `Prime time slot booked. This battle is on the homepage in Prime Time. Test receipt ${payment.receipt_code}.`
+      : `Featured slot booked. This battle is on the homepage. Test receipt ${payment.receipt_code}.`,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Song promotion (featured placement for a song). Buys stage and reach only.
+// ---------------------------------------------------------------------------
+export function promoteTarget(userId: number, input: any): any {
+  const targetType = String(input?.targetType || 'battle');
+  if (targetType === 'battle') return bookFeaturedSlot(userId, input);
+  if (targetType !== 'song') throw new HttpError(400, 'Promote a battle or a song.');
+  const songId = Number(input?.songId ?? input?.targetId);
+  const song = db.prepare('SELECT * FROM songs WHERE id = ?').get(songId) as any;
+  if (!song) throw new HttpError(404, 'Song not found.');
+  const user = getUserById(userId);
+  if (!user) throw new HttpError(401, 'Log in to promote a song.');
+  if (song.creator_id !== userId && user.role !== 'admin') throw new HttpError(403, 'Only the song owner can promote this song.');
+  if (song.status !== 'active') throw new HttpError(409, 'Only an active song can be promoted.');
+  const key = String(input?.package || '');
+  const pkg = (PRICING.featured as Record<string, { hours: number; cents: number; label: string; blurb: string; primeTime: boolean }>)[key];
+  if (!pkg) throw new HttpError(400, 'Pick a promotion package: feature_24h, feature_72h, or prime_time.');
+  const attempt = payAndFulfill(
+    {
+      userId,
+      purpose: 'promotion',
+      amountCents: pkg.cents,
+      platformFeeCents: pkg.cents,
+      meta: {
+        targetType: 'song',
+        songId: song.id,
+        packageKey: key,
+        hours: pkg.hours,
+        primeTime: pkg.primeTime,
+        bookerName: user.name,
+        summary: `${pkg.label} · song "${song.title}"`,
+      },
+      cardNumber: input?.cardNumber,
+    },
+    (payment) => {
+      const endsAt = addHoursIso(pkg.hours);
+      const until = song.promoted_until && song.promoted_until > endsAt ? song.promoted_until : endsAt;
+      db.prepare('UPDATE songs SET is_promoted = 1, promoted_until = ?, prime_time = CASE WHEN ? = 1 THEN 1 ELSE prime_time END WHERE id = ?').run(
+        until,
+        pkg.primeTime ? 1 : 0,
+        song.id,
+      );
+      db.prepare(
+        `INSERT INTO sponsors (name, tagline, genre, slot_type, days, price_cents, sponsor_user_id, payment_id, status, starts_at, ends_at, created_at, battle_id, hours, prime_time, song_id)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, NULL, ?, ?, ?)`,
+      ).run(
+        user.name,
+        `Promotion for "${song.title}"`,
+        song.genre || null,
+        `song_${key}`,
+        Math.max(1, Math.round(pkg.hours / 24)),
+        payment.amount_cents,
+        userId,
+        payment.id,
+        nowIso(),
+        until,
+        nowIso(),
+        pkg.hours,
+        pkg.primeTime ? 1 : 0,
+        song.id,
+      );
+      addLedger(userId, 'promotion_purchase', -payment.amount_cents, `Song promotion · "${song.title}"`, 'payment', payment.id);
+      addLedger(platformLedgerUserId(), 'platform_fee', payment.platform_fee_cents, `Song promotion payment #${payment.id} (after card fee)`, 'payment', payment.id);
+      notify(
+        userId,
+        'promotion_booked',
+        pkg.primeTime ? 'Song Prime Time booked' : 'Song promotion booked',
+        `"${song.title}" is promoted on the stage${pkg.primeTime ? ' in Prime Time' : ''} until ${new Date(until).toLocaleString()}. Receipt ${payment.receipt_code}. Promotion buys reach, never votes or wins.`,
+        `/song/${song.id}`,
+      );
+      broadcast('lobby:update', { songId: song.id, event: 'promotion' });
+    },
+  );
+  const payment = requirePaid(attempt);
+  const updated = db.prepare('SELECT * FROM songs WHERE id = ?').get(song.id) as any;
+  return {
+    payment: serializePayment(payment),
+    receiptCode: payment.receipt_code,
+    package: key,
+    primeTime: pkg.primeTime,
+    promotedUntil: updated.promoted_until,
+    message: pkg.primeTime
+      ? `Song Prime Time booked. This song is promoted on the stage in Prime Time. Test receipt ${payment.receipt_code}.`
+      : `Song promotion booked. This song is promoted on the stage. Test receipt ${payment.receipt_code}.`,
+  };
+}
+
+export function getPromotedSongs(): any[] {
+  const rows = db
+    .prepare(
+      `SELECT * FROM songs WHERE status = 'active' AND is_promoted = 1 AND (promoted_until IS NULL OR promoted_until > ?)
+       ORDER BY prime_time DESC, promoted_until ASC, id DESC LIMIT 12`,
+    )
+    .all(nowIso()) as any[];
+  return rows.map((s) => serializeSong(s, getUserById(s.creator_id)));
+}
+
+// ---------------------------------------------------------------------------
+// Artist Store add-on ($4.99/month): sell your own songs. No platform cut.
+// The artist keeps sale money minus payment processor fees.
+// Payout setup uses a hosted payment processor page. No bank details are stored here.
+// ---------------------------------------------------------------------------
+const payoutSessions = new Map<string, { userId: number; createdAt: number }>();
+const PROCESSOR_NAME = 'Secure payment processor (test mode)';
+
+export function processorFeeFor(amountCents: number): number {
+  return Math.round((amountCents * PRICING.processorFeePct) / 100) + PRICING.processorFeeFixedCents;
+}
+
+function applyArtistStore(payment: any, opts: { notifyUser?: boolean } = {}): void {
+  const user = getUserById(payment.user_id);
+  if (!user) throw new HttpError(404, 'Account not found.');
+  const base = user.store_until && user.store_until > nowIso() ? new Date(user.store_until) : new Date();
+  const renewsAt = addDaysIso(PRICING.store.days, base);
+  db.prepare('UPDATE users SET store_until = ? WHERE id = ?').run(renewsAt, user.id);
+  addLedger(user.id, 'store_purchase', -payment.amount_cents, 'Artist Store add-on monthly plan', 'payment', payment.id);
+  addLedger(platformLedgerUserId(), 'platform_fee', payment.platform_fee_cents, `Artist Store plan payment #${payment.id} (after card fee)`, 'payment', payment.id);
+  notify(
+    user.id,
+    'store_active',
+    'Artist Store is active',
+    `Your Artist Store add-on is active until ${new Date(renewsAt).toLocaleDateString()}. List your songs on your profile. You keep sale money minus payment processor fees. No platform cut on song sales. Receipt ${payment.receipt_code}.`,
+    '/me',
+  );
+  if (opts.notifyUser) {
+    notify(user.id, 'payment_receipt', 'Payment complete', `Artist Store add-on paid in test mode. Receipt ${payment.receipt_code}.`, '/wallet');
+  }
+}
+
+export function subscribeArtistStore(userId: number, input: any): any {
+  const user = getUserById(userId);
+  if (!user) throw new HttpError(401, 'Log in to add Artist Store.');
+  if (user.suspended) throw new HttpError(403, 'This account is suspended.');
+  if (user.role === 'fan') throw new HttpError(403, 'Switch to a creator account first to use Artist Store.');
+  const attempt = payAndFulfill(
+    {
+      userId,
+      purpose: 'artist_store',
+      amountCents: PRICING.artistStoreCents,
+      platformFeeCents: PRICING.artistStoreCents,
+      meta: { summary: `Artist Store add-on · ${PRICING.store.days} days` },
+      cardNumber: input?.cardNumber,
+    },
+    (payment) => applyArtistStore(payment, { notifyUser: true }),
+  );
+  const payment = requirePaid(attempt);
+  const updated = getUserById(userId);
+  return {
+    payment: serializePayment(payment),
+    receiptCode: payment.receipt_code,
+    storeActive: isStoreActive(updated),
+    storeUntil: updated.store_until,
+    priceCents: PRICING.artistStoreCents,
+    message: `Artist Store is active. List your songs on your profile. Test receipt ${payment.receipt_code}.`,
+  };
+}
+
+export function setStoreListing(userId: number, songId: number, input: any): any {
+  const user = getUserById(userId);
+  if (!user) throw new HttpError(401, 'Log in to manage your store.');
+  if (user.suspended) throw new HttpError(403, 'This account is suspended.');
+  if (!isStoreActive(user)) throw new HttpError(403, 'Artist Store is a paid add-on. Add it for ' + formatMoney(PRICING.artistStoreCents) + ' a month first.');
+  const song = db.prepare('SELECT * FROM songs WHERE id = ?').get(songId) as any;
+  if (!song) throw new HttpError(404, 'Song not found.');
+  if (song.creator_id !== userId && user.role !== 'admin') throw new HttpError(403, 'You can only sell your own songs.');
+  if (song.status !== 'active') throw new HttpError(409, 'Only an active song can be sold in your store.');
+  const listed = ['true', '1', 'on', 'yes'].includes(String(input?.listed ?? input?.storeActive ?? 'true').toLowerCase());
+  const priceCents = Math.round(Number(input?.priceCents ?? song.store_price_cents ?? 500));
+  if (listed && (!Number.isFinite(priceCents) || priceCents < PRICING.store.songMinCents || priceCents > PRICING.store.songMaxCents)) {
+    throw new HttpError(400, `Song price must be between ${formatMoney(PRICING.store.songMinCents)} and ${formatMoney(PRICING.store.songMaxCents)}.`);
+  }
+  db.prepare('UPDATE songs SET store_active = ?, store_price_cents = ? WHERE id = ?').run(
+    listed ? 1 : 0,
+    Number.isFinite(priceCents) && priceCents > 0 ? priceCents : null,
+    song.id,
+  );
+  const updated = db.prepare('SELECT * FROM songs WHERE id = ?').get(song.id) as any;
+  return {
+    song: serializeSong(updated, getUserById(song.creator_id)),
+    message: listed
+      ? `"${song.title}" is for sale on your profile for ${formatMoney(priceCents)}. You keep the sale minus payment processor fees. No platform cut.`
+      : `"${song.title}" was removed from sale.`,
+  };
+}
+
+export function buyStoreSong(userId: number, songId: number, input: any): any {
+  const buyer = getUserById(userId);
+  if (!buyer) throw new HttpError(401, 'Log in to buy a song.');
+  if (buyer.suspended) throw new HttpError(403, 'This account is suspended.');
+  const song = db.prepare('SELECT * FROM songs WHERE id = ?').get(songId) as any;
+  if (!song) throw new HttpError(404, 'Song not found.');
+  if (song.creator_id === userId) throw new HttpError(403, 'You cannot buy your own song.');
+  if (song.status !== 'active') throw new HttpError(409, 'This song is not for sale.');
+  const creator = getUserById(song.creator_id);
+  if (!song.store_active || !isStoreActive(creator)) throw new HttpError(409, 'This song is not for sale right now.');
+  const priceCents = Number(song.store_price_cents);
+  if (!Number.isFinite(priceCents) || priceCents < PRICING.store.songMinCents || priceCents > PRICING.store.songMaxCents) {
+    throw new HttpError(409, 'This song has no valid sale price.');
+  }
+  const owned = db.prepare('SELECT id FROM store_purchases WHERE song_id = ? AND buyer_id = ?').get(song.id, userId);
+  if (owned) throw new HttpError(409, 'You already own this song. Open the song page to listen anytime.');
+  const procFee = processorFeeFor(priceCents);
+  const artistNet = priceCents - procFee;
+  const meta = {
+    songId: song.id,
+    songTitle: song.title,
+    priceCents,
+    processorFeeCents: procFee,
+    artistNetCents: artistNet,
+    platformFeeCents: 0,
+    summary: `Song purchase · "${song.title}"`,
+  };
+  const attempt = payAndFulfill(
+    {
+      userId,
+      purpose: 'song_sale',
+      amountCents: priceCents,
+      platformFeeCents: 0,
+      processorFeeCents: procFee,
+      creatorId: song.creator_id,
+      meta,
+      cardNumber: input?.cardNumber,
+    },
+    (payment) => {
+      const freshSong = db.prepare('SELECT * FROM songs WHERE id = ?').get(song.id) as any;
+      if (!freshSong || !freshSong.store_active || freshSong.status !== 'active') throw new HttpError(409, 'This song is not for sale right now.');
+      if (db.prepare('SELECT id FROM store_purchases WHERE song_id = ? AND buyer_id = ?').get(song.id, userId)) {
+        throw new HttpError(409, 'You already own this song.');
+      }
+      const info = db
+        .prepare(
+          'INSERT INTO store_purchases (song_id, buyer_id, creator_id, payment_id, price_cents, processor_fee_cents, artist_net_cents, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+        )
+        .run(song.id, userId, song.creator_id, payment.id, priceCents, procFee, artistNet, nowIso());
+      const purchaseId = Number(info.lastInsertRowid);
+      const meta2 = { ...parseJson<Record<string, any>>(payment.meta, {}), purchaseId };
+      db.prepare('UPDATE payments SET meta = ? WHERE id = ?').run(JSON.stringify(meta2), payment.id);
+      // No platform cut. The artist keeps the price minus the payment processor fee.
+      db.prepare('UPDATE users SET wallet_cents = wallet_cents + ?, total_earnings_cents = total_earnings_cents + ? WHERE id = ?').run(
+        artistNet,
+        artistNet,
+        song.creator_id,
+      );
+      addLedger(
+        song.creator_id,
+        'sale',
+        artistNet,
+        `Song sale · "${song.title}" · no platform cut · processor fee ${formatMoney(procFee)}`,
+        'payment',
+        payment.id,
+      );
+      addLedger(userId, 'song_purchase', -priceCents, `Song purchase · "${song.title}"`, 'payment', payment.id);
+      notify(
+        song.creator_id,
+        'song_sold',
+        'Song sold!',
+        `${buyer.name} bought "${song.title}" for ${formatMoney(priceCents)}. You keep ${formatMoney(artistNet)} after the ${formatMoney(procFee)} payment processor fee. No platform cut. Receipt ${payment.receipt_code}.`,
+        '/wallet',
+      );
+      notify(
+        userId,
+        'purchase_receipt',
+        'Purchase complete',
+        `You bought "${song.title}" for ${formatMoney(priceCents)} in test mode. Receipt ${payment.receipt_code}.`,
+        `/song/${song.id}`,
+      );
+      // Automatic payout when the artist has connected payouts on the secure processor page.
+      const freshCreator = getUserById(song.creator_id);
+      if (freshCreator?.payouts_enabled && freshCreator?.processor_account_id) {
+        db.prepare('UPDATE users SET wallet_cents = wallet_cents - ? WHERE id = ?').run(artistNet, freshCreator.id);
+        const pInfo = db
+          .prepare(
+            `INSERT INTO payouts (user_id, amount_cents, method, destination, status, admin_note, reference, created_at, processed_at)
+             VALUES (?, ?, 'processor_test', ?, 'paid', ?, ?, ?, ?)`,
+          )
+          .run(
+            freshCreator.id,
+            artistNet,
+            freshCreator.processor_account_id,
+            `Automatic payout for sale of "${song.title}". Processor fee ${formatMoney(procFee)}. No platform cut. Test mode: no real money moved.`,
+            `TEST-AUTO-${String(payment.id).padStart(5, '0')}`,
+            nowIso(),
+            nowIso(),
+          );
+        addLedger(
+          freshCreator.id,
+          'payout_paid',
+          -artistNet,
+          `Automatic payout · sale of "${song.title}" · ${PROCESSOR_NAME}`,
+          'payout',
+          Number(pInfo.lastInsertRowid),
+        );
+      }
+      broadcast('money:update', { event: 'song_sale', songId: song.id }, userRoom(song.creator_id));
+    },
+  );
+  const payment = requirePaid(attempt);
+  const row = getPaymentRow(payment.id);
+  const purchase = db.prepare('SELECT * FROM store_purchases WHERE payment_id = ?').get(payment.id) as any;
+  return {
+    payment: serializePayment(row),
+    receiptCode: row.receipt_code,
+    purchase: purchase
+      ? {
+          id: purchase.id,
+          songId: purchase.song_id,
+          buyerId: purchase.buyer_id,
+          creatorId: purchase.creator_id,
+          priceCents: purchase.price_cents,
+          processorFeeCents: purchase.processor_fee_cents,
+          artistNetCents: purchase.artist_net_cents,
+          platformFeeCents: 0,
+          createdAt: purchase.created_at,
+        }
+      : null,
+    priceCents,
+    processorFeeCents: procFee,
+    artistNetCents: artistNet,
+    platformFeeCents: 0,
+    owned: true,
+    message: `You bought "${song.title}". Test receipt ${row.receipt_code}. No platform cut. The artist keeps ${formatMoney(artistNet)} after the ${formatMoney(procFee)} processor fee.`,
+  };
+}
+
+export function getStoreData(userId: number): any {
+  const user = getUserById(userId);
+  if (!user) throw new HttpError(401, 'Log in to open your store.');
+  const active = isStoreActive(user);
+  const songs = db.prepare("SELECT * FROM songs WHERE creator_id = ? AND status = 'active' ORDER BY created_at DESC").all(userId) as any[];
+  const sales = db
+    .prepare(
+      `SELECT sp.*, s.title AS song_title, s.cover_url AS song_cover, u.name AS buyer_name
+       FROM store_purchases sp JOIN songs s ON s.id = sp.song_id JOIN users u ON u.id = sp.buyer_id
+       WHERE sp.creator_id = ? ORDER BY sp.id DESC LIMIT 100`,
+    )
+    .all(userId) as any[];
+  const salesFor = (songId: number) => sales.filter((s) => s.song_id === songId);
+  const totals = {
+    salesCount: sales.length,
+    grossCents: sales.reduce((sum, s) => sum + s.price_cents, 0),
+    processorFeeCents: sales.reduce((sum, s) => sum + s.processor_fee_cents, 0),
+    artistNetCents: sales.reduce((sum, s) => sum + s.artist_net_cents, 0),
+    platformCutCents: 0,
+  };
+  return {
+    active,
+    until: active ? user.store_until || null : null,
+    priceCents: PRICING.artistStoreCents,
+    days: PRICING.store.days,
+    processor: {
+      name: PROCESSOR_NAME,
+      mode: paymentsMode(),
+      connected: !!user.processor_account_id,
+      accountId: user.processor_account_id || null,
+      payoutsEnabled: !!user.payouts_enabled,
+      setupAt: user.payouts_setup_at || null,
+      feePct: PRICING.processorFeePct,
+      feeFixedCents: PRICING.processorFeeFixedCents,
+      bankDetailsStored: false,
+    },
+    songs: songs.map((s) => {
+      const list = salesFor(s.id);
+      return {
+        songId: s.id,
+        title: s.title,
+        genre: s.genre,
+        coverUrl: s.cover_url || null,
+        listed: !!s.store_active && active,
+        storeActive: !!s.store_active,
+        priceCents: s.store_price_cents || null,
+        salesCount: list.length,
+        salesCents: list.reduce((sum, x) => sum + x.artist_net_cents, 0),
+      };
+    }),
+    sales: sales.map((s) => ({
+      id: s.id,
+      songId: s.song_id,
+      songTitle: s.song_title,
+      buyerName: s.buyer_name,
+      priceCents: s.price_cents,
+      processorFeeCents: s.processor_fee_cents,
+      artistNetCents: s.artist_net_cents,
+      platformCutCents: 0,
+      paymentId: s.payment_id,
+      createdAt: s.created_at,
+    })),
+    totals,
+    minPriceCents: PRICING.store.songMinCents,
+    maxPriceCents: PRICING.store.songMaxCents,
+    serverNow: nowIso(),
+  };
+}
+
+export function startStorePayoutSetup(userId: number): any {
+  const user = getUserById(userId);
+  if (!user) throw new HttpError(401, 'Log in to set up payouts.');
+  if (user.role === 'fan') throw new HttpError(403, 'Switch to a creator account first.');
+  if (!isStoreActive(user)) throw new HttpError(403, 'Add the Artist Store add-on before you set up payouts.');
+  const token = crypto.randomBytes(18).toString('hex');
+  payoutSessions.set(token, { userId, createdAt: Date.now() });
+  return {
+    processor: PROCESSOR_NAME,
+    mode: paymentsMode(),
+    url: `/store/payouts/connect?session=${token}`,
+    session: token,
+    connected: !!user.processor_account_id,
+    payoutsEnabled: !!user.payouts_enabled,
+    message: 'Open the secure payment processor page to connect payouts. The app never stores bank details.',
+  };
+}
+
+export function getStorePayoutSession(userId: number, token: string): any {
+  const session = payoutSessions.get(String(token || ''));
+  if (!session || session.userId !== userId || Date.now() - session.createdAt > 15 * 60_000) {
+    throw new HttpError(400, 'This payout setup page expired. Open a new payout setup page from your Artist Store.');
+  }
+  const user = getUserById(userId);
+  return {
+    processor: PROCESSOR_NAME,
+    mode: paymentsMode(),
+    feePct: PRICING.processorFeePct,
+    feeFixedCents: PRICING.processorFeeFixedCents,
+    connected: !!user.processor_account_id,
+    payoutsEnabled: !!user.payouts_enabled,
+    accountId: user.processor_account_id || null,
+    bankDetailsStored: false,
+    message: 'This is the secure payment processor page. Enter payout details only on the processor page, never in the stage app. Test mode: no real money moves.',
+  };
+}
+
+export function completeStorePayoutSetup(userId: number, input: any): any {
+  const session = payoutSessions.get(String(input?.session || ''));
+  if (!session || session.userId !== userId || Date.now() - session.createdAt > 15 * 60_000) {
+    throw new HttpError(400, 'This payout setup page expired. Open a new payout setup page from your Artist Store.');
+  }
+  const user = getUserById(userId);
+  if (!user || !isStoreActive(user)) throw new HttpError(403, 'Add the Artist Store add-on before you set up payouts.');
+  const accountId = user.processor_account_id || `acct_test_${crypto.createHash('sha256').update(`sbs-store-${user.id}`).digest('hex').slice(0, 12)}`;
+  db.prepare('UPDATE users SET processor_account_id = ?, payouts_enabled = 1, payouts_setup_at = ? WHERE id = ?').run(accountId, nowIso(), userId);
+  payoutSessions.delete(String(input?.session || ''));
+  notify(
+    userId,
+    'payout_update',
+    'Payouts connected',
+    `Payout setup is complete on the secure payment processor page (test mode). Automatic payouts and receipts are on for song sales. Only processor account ${accountId} is stored in the app. No bank details are stored.`,
+    '/me',
+  );
+  return {
+    processor: PROCESSOR_NAME,
+    mode: paymentsMode(),
+    accountId,
+    payoutsEnabled: true,
+    bankDetailsStored: false,
+    message: `Payout setup complete. Automatic payouts and receipts are on. Only processor account ${accountId} is stored. No bank details are stored in the app.`,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Weekend tournament
+// ---------------------------------------------------------------------------
+const ROUND_LABELS = ['Quarterfinals', 'Semifinals', 'Final'];
+
+export function roundLabel(round: number): string {
+  return ROUND_LABELS[round - 1] || `Round ${round}`;
+}
+
+function getTournamentRow(id: number): any {
+  return db.prepare('SELECT * FROM tournaments WHERE id = ?').get(id);
+}
+
+function tournamentEntries(tournamentId: number): any[] {
+  return db.prepare('SELECT * FROM tournament_entries WHERE tournament_id = ? ORDER BY seed ASC, id ASC').all(tournamentId) as any[];
+}
+
+function miniSong(songId: number | null | undefined): any {
+  if (!songId) return null;
+  const song = db.prepare('SELECT * FROM songs WHERE id = ?').get(songId) as any;
+  if (!song) return null;
+  const creator = getUserById(song.creator_id);
+  return {
+    id: song.id,
+    title: song.title,
+    genre: song.genre,
+    category: song.category,
+    coverUrl: song.cover_url || null,
+    openGenre: !!song.open_genre,
+    creatorId: song.creator_id,
+    creator: creator
+      ? { id: creator.id, name: creator.name, handle: creator.handle, accentColor: creator.accent_color || '#f5b942', isPro: isPro(creator) }
+      : null,
+  };
+}
+
+function serializeEntry(row: any): any {
+  const song = miniSong(row.song_id);
+  return {
+    id: row.id,
+    seed: row.seed,
+    userId: row.user_id,
+    userName: song?.creator?.name || getUserById(row.user_id)?.name || 'Creator',
+    songId: row.song_id,
+    song,
+    paidCents: row.paid_cents,
+    createdAt: row.created_at,
+  };
+}
+
+function serializeMatch(row: any): any {
+  const battle = row.battle_id ? (db.prepare('SELECT id, status, winner_song_id FROM battles WHERE id = ?').get(row.battle_id) as any) : null;
+  return {
+    id: row.id,
+    round: row.round,
+    position: row.position,
+    songA: miniSong(row.song_a_id),
+    songB: miniSong(row.song_b_id),
+    battleId: row.battle_id || null,
+    battleStatus: battle?.status || null,
+    winnerSongId: row.winner_song_id || null,
+    status: row.status,
+  };
+}
+
+// One tournament entry after the card fee. The card fee leaves the prize pool.
+function entryNetCents(e: any): number {
+  const paid = e.paid_cents || 0;
+  if (e.payment_id) {
+    const p = getPaymentRow(e.payment_id);
+    if (p && p.processor_fee_cents) return Math.max(0, paid - p.processor_fee_cents);
+  }
+  return Math.max(0, paid - processorFeeFor(paid));
+}
+
+function tournamentPoolCents(tournamentId: number): number {
+  return tournamentEntries(tournamentId).reduce((sum, e) => sum + entryNetCents(e), 0);
+}
+
+function prizeProjection(t: any): { poolCents: number; feeCents: number; netCents: number; firstCents: number; secondCents: number } {
+  const poolCents = tournamentPoolCents(t.id);
+  const feeCents = Math.round((poolCents * TOURNAMENT_PLATFORM_FEE_PCT) / 100);
+  const netCents = poolCents - feeCents;
+  const firstCents = Math.round((netCents * WEEKEND.firstPlacePct) / 100);
+  return { poolCents, feeCents, netCents, firstCents, secondCents: netCents - firstCents };
+}
+
+export function serializeTournament(t: any, viewerId: number | null): any {
+  const entries = tournamentEntries(t.id).map(serializeEntry);
+  const now = nowIso();
+  const earlyAccessActive = !!t.early_access_until && t.early_access_until > now;
+  const viewer = viewerId ? getUserById(viewerId) : null;
+  const viewerIsPro = isPro(viewer);
+  const myEntry = viewer ? entries.find((e) => e.userId === viewer.id) || null : null;
+  const matches = (db.prepare('SELECT * FROM tournament_matches WHERE tournament_id = ? ORDER BY round ASC, position ASC').all(t.id) as any[]).map(
+    serializeMatch,
+  );
+  const proj = prizeProjection(t);
+  const poolCents = t.status === 'finished' ? t.prize_pool_cents : proj.poolCents;
+  const feeCents = t.status === 'finished' ? t.platform_fee_cents : proj.feeCents;
+  const netCents = poolCents - feeCents;
+  const firstCents = Math.round((netCents * WEEKEND.firstPlacePct) / 100);
+  const secondCents = netCents - firstCents;
+
+  let blockReason: string | null = null;
+  if (t.status !== 'upcoming') blockReason = t.status === 'live' ? 'This tournament has started.' : 'This tournament is finished.';
+  else if (!viewer) blockReason = 'Log in as a creator to enter.';
+  else if (viewer.role !== 'creator' && viewer.role !== 'admin') blockReason = 'Only creators can enter the weekend tournament.';
+  else if (myEntry) blockReason = 'You are already in this tournament.';
+  else if (entries.length >= t.max_entries) blockReason = 'This tournament is full.';
+  else if (earlyAccessActive && !viewerIsPro) blockReason = 'Early access is open for Creator Pro members. Free creators can enter when early access ends.';
+  const canEnter = !blockReason;
+
+  const rounds: any[] = [];
+  for (let round = 1; round <= 3; round += 1) {
+    const roundMatches = matches.filter((m) => m.round === round);
+    if (!roundMatches.length) continue;
+    rounds.push({ round, label: roundLabel(round), matches: roundMatches });
+  }
+  const awards = (db.prepare('SELECT * FROM prize_awards WHERE tournament_id = ? ORDER BY place ASC').all(t.id) as any[]).map((a) => ({
+    id: a.id,
+    place: a.place,
+    label: a.label,
+    amountCents: a.amount_cents,
+    platformFeeCents: a.platform_fee_cents,
+    userId: a.user_id,
+    userName: getUserById(a.user_id)?.name || 'Creator',
+    songId: a.song_id,
+    songTitle: miniSong(a.song_id)?.title || null,
+  }));
+
+  return {
+    id: t.id,
+    name: t.name,
+    description: t.description || '',
+    mode: 'weekend',
+    status: t.status,
+    genre: t.genre || null,
+    isOpenGenre: !t.genre,
+    genreRule: t.genre
+      ? `Same genre only: every song in this tournament is ${t.genre}. Same genre is the default.`
+      : 'Open Genre tournament, chosen by the organizer. Same genre stays the default for regular battles.',
+    entryFeeCents: t.entry_fee_cents,
+    prizePoolCents: poolCents,
+    platformFeeCents: feeCents,
+    platformFeePct: TOURNAMENT_PLATFORM_FEE_PCT,
+    prizeFirstCents: firstCents,
+    prizeSecondCents: secondCents,
+    maxEntries: t.max_entries,
+    entriesCount: entries.length,
+    startsAt: t.starts_at,
+    earlyAccessUntil: t.early_access_until || null,
+    earlyAccessActive,
+    viewerIsPro,
+    canEnter,
+    blockReason,
+    myEntry,
+    entries,
+    rounds,
+    winner: miniSong(t.winner_song_id),
+    runnerUp: miniSong(t.runner_up_song_id),
+    awards,
+    startedAt: t.started_at || null,
+    finishedAt: t.finished_at || null,
+    createdAt: t.created_at,
+    serverNow: now,
+  };
+}
+
+export function listTournaments(viewerId: number | null): any {
+  const rows = db
+    .prepare("SELECT * FROM tournaments ORDER BY CASE status WHEN 'upcoming' THEN 0 WHEN 'live' THEN 1 ELSE 2 END, CASE WHEN status = 'upcoming' THEN starts_at END ASC, finished_at DESC, id DESC LIMIT 50")
+    .all() as any[];
+  return {
+    tournaments: rows.map((t) => serializeTournament(t, viewerId)),
+    serverNow: nowIso(),
+  };
+}
+
+export function getTournamentDetail(id: number, viewerId: number | null): any {
+  const t = getTournamentRow(id);
+  if (!t) throw new HttpError(404, 'Tournament not found.');
+  return { tournament: serializeTournament(t, viewerId), serverNow: nowIso() };
+}
+
+export function createTournamentByAdmin(adminId: number, input: any): any {
+  const name = String(input?.name || '').trim();
+  if (name.length < 3 || name.length > 80) throw new HttpError(400, 'Tournament name must be 3 to 80 characters.');
+  const description = String(input?.description || '').trim().slice(0, 400);
+  const openGenreFlag = ['true', '1', 'on', 'yes'].includes(String(input?.openGenre ?? '').toLowerCase());
+  const wantsOpenGenre = openGenreFlag || String(input?.genre ?? '').trim().toLowerCase() === 'open';
+  let genre: string | null = null;
+  if (!wantsOpenGenre) {
+    // Same genre is the default. Open Genre only happens when the organizer chooses it.
+    const picked = String(input?.genre ?? '').trim();
+    if (!picked) throw new HttpError(400, 'Pick a genre for a same-genre tournament, or choose Open Genre on purpose.');
+    if (!(GENRES as readonly string[]).includes(picked)) throw new HttpError(400, 'Choose one of the locked genres, or choose Open Genre on purpose.');
+    genre = picked;
+  }
+  const fee = input?.entryFeeCents === undefined ? WEEKEND.defaultEntryFeeCents : Math.round(Number(input.entryFeeCents));
+  if (!Number.isFinite(fee) || fee < 0 || fee > WEEKEND.maxEntryFeeCents) {
+    throw new HttpError(400, `Entry fee must be between $0.00 and ${formatMoney(WEEKEND.maxEntryFeeCents)}.`);
+  }
+  const now = new Date();
+  let startsAt = addDaysIso(2, now);
+  if (input?.startsAt !== undefined && input?.startsAt !== null && input?.startsAt !== '') {
+    const parsed = new Date(String(input.startsAt));
+    if (Number.isNaN(parsed.getTime())) throw new HttpError(400, 'Start time is not a valid date.');
+    startsAt = parsed.toISOString();
+  }
+  const earlyHours = input?.earlyAccessHours === undefined ? 0 : Number(input.earlyAccessHours);
+  if (!Number.isFinite(earlyHours) || earlyHours < 0 || earlyHours > 168) throw new HttpError(400, 'Early access must be between 0 and 168 hours.');
+  const earlyUntil = earlyHours > 0 ? addHoursIso(earlyHours, now) : nowIso();
+  const info = db
+    .prepare(
+      `INSERT INTO tournaments (name, mode, description, status, entry_fee_cents, prize_pool_cents, platform_fee_cents, max_entries, starts_at, early_access_until, genre, created_by, created_at)
+       VALUES (?, 'weekend', ?, 'upcoming', ?, 0, 0, ?, ?, ?, ?, ?, ?)`,
+    )
+    .run(name, description, fee, WEEKEND.maxEntries, startsAt, earlyUntil, genre, adminId, nowIso());
+  const t = getTournamentRow(Number(info.lastInsertRowid));
+  return { tournament: serializeTournament(t, adminId), message: 'Tournament created.' };
+}
+
+function validateEntryInput(t: any, userId: number, input: any, opts: { forRetry?: boolean } = {}): any {
+  const user = getUserById(userId);
+  if (!user) throw new HttpError(401, 'Log in to enter.');
+  if (user.suspended) throw new HttpError(403, 'This account is suspended.');
+  if (user.role !== 'creator' && user.role !== 'admin') throw new HttpError(403, 'Only creators can enter the weekend tournament.');
+  if (t.status !== 'upcoming') throw new HttpError(409, t.status === 'live' ? 'This tournament has already started.' : 'This tournament is finished.');
+  const entries = tournamentEntries(t.id);
+  if (entries.some((e) => e.user_id === userId)) throw new HttpError(409, 'You are already in this tournament. One entry per creator.');
+  if (entries.length >= t.max_entries) throw new HttpError(409, 'This tournament is full.');
+  if (t.early_access_until && t.early_access_until > nowIso() && !isPro(user) && user.role !== 'admin') {
+    throw new HttpError(403, 'Early access is open for Creator Pro members. Free creators can enter when early access ends.');
+  }
+  const songId = Number(input?.songId);
+  const song = db.prepare('SELECT * FROM songs WHERE id = ?').get(songId) as any;
+  if (!song || song.status !== 'active') throw new HttpError(404, 'Song not found.');
+  if (song.creator_id !== userId && user.role !== 'admin') throw new HttpError(403, 'You can only enter your own song.');
+  const live = db.prepare("SELECT id FROM battles WHERE status = 'live' AND (song_a_id = ? OR song_b_id = ?) LIMIT 1").get(song.id, song.id);
+  if (live) throw new HttpError(409, 'This song is in a live battle. Wait for it to end before entering the tournament.');
+  const otherEntry = db
+    .prepare(
+      `SELECT te.id, t.name FROM tournament_entries te JOIN tournaments t ON t.id = te.tournament_id
+       WHERE te.song_id = ? AND t.status IN ('upcoming', 'live') AND te.tournament_id != ? LIMIT 1`,
+    )
+    .get(song.id, t.id) as any;
+  if (otherEntry) throw new HttpError(409, `This song is already entered in "${otherEntry.name}". Pick another song.`);
+  const openGenreChoice = ['true', '1', 'on', 'yes'].includes(String(input?.openGenre ?? '').toLowerCase());
+  if (t.genre) {
+    if (song.genre !== t.genre) throw new HttpError(422, `This tournament is ${t.genre} only. Pick a ${t.genre} song. Same genre is the default.`);
+  }
+  // An Open Genre tournament is chosen by the organizer. Entering does not force Open Genre on the song.
+  return { user, song, openGenreChoice, entries };
+}
+
+export function enterTournament(userId: number, tournamentId: number, input: any): any {
+  const t = getTournamentRow(tournamentId);
+  if (!t) throw new HttpError(404, 'Tournament not found.');
+  const { song, openGenreChoice } = validateEntryInput(t, userId, input);
+  const fee = t.entry_fee_cents;
+  const summary = fee > 0 ? `${t.name} · entry fee` : `${t.name} · free entry`;
+  const attempt = payAndFulfill(
+    {
+      userId,
+      purpose: 'tournament_entry',
+      amountCents: fee,
+      platformFeeCents: 0,
+      meta: {
+        tournamentId: t.id,
+        songId: song.id,
+        openGenreChoice,
+        summary,
+      },
+      cardNumber: input?.cardNumber,
+    },
+    (payment) => {
+      // Re-use the same validation inside the transaction, then apply the entry.
+      const fresh = getTournamentRow(t.id);
+      const check = validateEntryInput(fresh, userId, input);
+      if (check.openGenreChoice && !check.song.open_genre) {
+        db.prepare('UPDATE songs SET open_genre = 1 WHERE id = ?').run(check.song.id);
+      }
+      const count = tournamentEntries(t.id).length;
+      const entryInfo = db
+        .prepare('INSERT INTO tournament_entries (tournament_id, user_id, song_id, seed, paid_cents, created_at) VALUES (?, ?, ?, ?, ?, ?)')
+        .run(t.id, userId, check.song.id, count + 1, fee, nowIso());
+      const entryId = Number(entryInfo.lastInsertRowid);
+      const meta: Record<string, any> = { ...parseJson<Record<string, any>>(payment.meta, {}), entryId };
+      db.prepare('UPDATE payments SET meta = ? WHERE id = ?').run(JSON.stringify(meta), payment.id);
+      db.prepare('UPDATE tournaments SET prize_pool_cents = ? WHERE id = ?').run(tournamentPoolCents(t.id), t.id);
+      if (fee > 0) {
+        addLedger(userId, 'entry_fee', -fee, meta.summary || `${t.name} · entry fee`, 'payment', payment.id);
+      }
+      notify(
+        userId,
+        'tournament_entered',
+        'You are in the tournament!',
+        `"${check.song.title}" is entered in ${t.name}. Entry ${count + 1} of ${t.max_entries}.${fee > 0 ? ` Test receipt ${payment.receipt_code}.` : ''}`,
+        `/tournaments/${t.id}`,
+      );
+      broadcast('tournament:update', { tournamentId: t.id, entries: count + 1 });
+      maybeStartTournament(t.id);
+    },
+  );
+  const payment = requirePaid(attempt);
+  const detail = getTournamentDetail(t.id, userId);
+  return {
+    ...detail,
+    payment: serializePayment(payment),
+    receiptCode: payment.receipt_code,
+    message:
+      detail.tournament.status === 'live'
+        ? `You are in! The bracket is live. Test receipt ${payment.receipt_code}.`
+        : `You are in! Entry ${detail.tournament.entriesCount} of ${detail.tournament.maxEntries}. Test receipt ${payment.receipt_code}.`,
+  };
+}
+
+export function maybeStartTournament(tournamentId: number): boolean {
+  const t = getTournamentRow(tournamentId);
+  if (!t || t.status !== 'upcoming') return false;
+  const count = tournamentEntries(t.id).length;
+  if (count < 2) return false;
+  if (count < t.max_entries && t.starts_at > nowIso()) return false;
+  startTournament(t.id);
+  return true;
+}
+
+function startTournament(tournamentId: number): void {
+  const tx = db.transaction(() => {
+    const t = getTournamentRow(tournamentId);
+    if (!t || t.status !== 'upcoming') return;
+    const entries = tournamentEntries(t.id);
+    if (entries.length < 2) return;
+    const slots: Array<number | null> = [];
+    for (let i = 0; i < t.max_entries; i += 1) slots.push(entries[i]?.song_id ?? null);
+    const now = nowIso();
+    db.prepare("UPDATE tournaments SET status = 'live', started_at = ? WHERE id = ?").run(now, t.id);
+    // Create every bracket row up front: quarterfinals (4), semifinals (2), final (1).
+    // Later rounds stay pending until both feeder matches are decided.
+    const insertMatch = db.prepare(
+      "INSERT INTO tournament_matches (tournament_id, round, position, song_a_id, song_b_id, status, created_at) VALUES (?, ?, ?, ?, ?, 'pending', ?)",
+    );
+    for (let round = 1; round <= 3; round += 1) {
+      const positions = t.max_entries / 2 ** round;
+      for (let pos = 0; pos < positions; pos += 1) {
+        if (round === 1) insertMatch.run(t.id, 1, pos, slots[pos * 2], slots[pos * 2 + 1], now);
+        else insertMatch.run(t.id, round, pos, null, null, now);
+      }
+    }
+    advanceTournamentInternal(t.id);
+    for (const e of entries) {
+      notify(
+        e.user_id,
+        'tournament_started',
+        'Weekend tournament is live!',
+        `${t.name} has started. The bracket advances automatically when each battle ends.`,
+        `/tournaments/${t.id}`,
+      );
+    }
+    broadcast('tournament:update', { tournamentId: t.id, status: 'live' });
+  });
+  tx();
+}
+
+function isResolved(status: string): boolean {
+  return status === 'done' || status === 'bye' || status === 'empty';
+}
+
+function createBracketBattle(t: any, match: any, round: number): number {
+  const songA = db.prepare('SELECT * FROM songs WHERE id = ?').get(match.song_a_id) as any;
+  const songB = db.prepare('SELECT * FROM songs WHERE id = ?').get(match.song_b_id) as any;
+  if (!songA || !songB) throw new HttpError(409, 'Both bracket songs must exist.');
+  const sameGenre = songA.genre === songB.genre;
+  const battleGenre = t.genre ? t.genre : sameGenre ? songA.genre : null;
+  const roundName = roundLabel(round);
+  return createBattle({
+    songAId: songA.id,
+    songBId: songB.id,
+    mode: 'weekend',
+    title: `${t.name} · ${roundName} ${match.position + 1}`,
+    endsAt: addMinutesIso(WEEKEND.battleMinutes),
+    tournamentId: t.id,
+    bracketMatchId: match.id,
+    battleGenre,
+    matchReason: t.genre
+      ? `Weekend Tournament · Same genre (${t.genre}) · Bracket ${roundName}`
+      : `Weekend Tournament · Open Genre tournament chosen by organizer · Bracket ${roundName}`,
+    openGenreUsed: !t.genre,
+    notifyCreators: true,
+    notifyKind: 'tournament_match',
+  });
+}
+
+function advanceTournamentInternal(tournamentId: number): void {
+  const t = getTournamentRow(tournamentId);
+  if (!t || t.status !== 'live') return;
+  const finalRound = 3;
+  for (let round = 1; round <= finalRound; round += 1) {
+    const matches = db
+      .prepare('SELECT * FROM tournament_matches WHERE tournament_id = ? AND round = ? ORDER BY position ASC')
+      .all(t.id, round) as any[];
+    for (const m of matches) {
+      if (m.status !== 'pending') continue;
+      let a: number | null = m.song_a_id;
+      let b: number | null = m.song_b_id;
+      if (round > 1) {
+        const feedA = db.prepare('SELECT * FROM tournament_matches WHERE tournament_id = ? AND round = ? AND position = ?').get(t.id, round - 1, m.position * 2) as any;
+        const feedB = db.prepare('SELECT * FROM tournament_matches WHERE tournament_id = ? AND round = ? AND position = ?').get(t.id, round - 1, m.position * 2 + 1) as any;
+        if (!feedA || !feedB || !isResolved(feedA.status) || !isResolved(feedB.status)) continue;
+        a = feedA.winner_song_id || null;
+        b = feedB.winner_song_id || null;
+        db.prepare('UPDATE tournament_matches SET song_a_id = ?, song_b_id = ? WHERE id = ?').run(a, b, m.id);
+      }
+      if (a && b && a !== b) {
+        try {
+          const battleId = createBracketBattle(t, { ...m, song_a_id: a, song_b_id: b }, round);
+          db.prepare("UPDATE tournament_matches SET battle_id = ?, status = 'live' WHERE id = ?").run(battleId, m.id);
+        } catch (err) {
+          // A song may still be busy in another live battle. Keep the match pending; the stage clock retries.
+          console.error(`Bracket battle for tournament ${t.id} round ${round} match ${m.position} delayed:`, (err as Error)?.message || err);
+        }
+      } else if (a || b) {
+        db.prepare("UPDATE tournament_matches SET winner_song_id = ?, status = 'bye' WHERE id = ?").run(a || b, m.id);
+      } else {
+        db.prepare("UPDATE tournament_matches SET status = 'empty' WHERE id = ?").run(m.id);
+      }
+    }
+  }
+  const final = db.prepare('SELECT * FROM tournament_matches WHERE tournament_id = ? AND round = ? AND position = 0').get(t.id, finalRound) as any;
+  if (final && isResolved(final.status)) finishTournament(t, final);
+}
+
+function finishTournament(t: any, final: any): void {
+  if (t.status === 'finished') return;
+  const poolCents = tournamentPoolCents(t.id);
+  const feeCents = Math.round((poolCents * TOURNAMENT_PLATFORM_FEE_PCT) / 100);
+  const netCents = poolCents - feeCents;
+  const winnerSongId: number | null = final.winner_song_id || null;
+  const runnerSongId: number | null = final.song_a_id && final.song_b_id && final.song_a_id !== final.song_b_id
+    ? final.winner_song_id === final.song_a_id
+      ? final.song_b_id
+      : final.song_a_id
+    : null;
+  const now = nowIso();
+  db.prepare(
+    "UPDATE tournaments SET status = 'finished', finished_at = ?, winner_song_id = ?, runner_up_song_id = ?, prize_pool_cents = ?, platform_fee_cents = ? WHERE id = ?",
+  ).run(now, winnerSongId, runnerSongId, poolCents, feeCents, t.id);
+
+  if (feeCents > 0) {
+    addLedger(platformLedgerUserId(), 'platform_fee', feeCents, `Platform cut (${TOURNAMENT_PLATFORM_FEE_PCT}%) · ${t.name} prize pool`, 'tournament', t.id);
+  }
+  if (winnerSongId) {
+    const winnerSong = db.prepare('SELECT * FROM songs WHERE id = ?').get(winnerSongId) as any;
+    const winner = getUserById(winnerSong.creator_id);
+    const firstCents = runnerSongId ? Math.round((netCents * WEEKEND.firstPlacePct) / 100) : netCents;
+    db.prepare('INSERT INTO prize_awards (tournament_id, user_id, song_id, place, label, amount_cents, platform_fee_cents, created_at) VALUES (?, ?, ?, 1, ?, ?, ?, ?)').run(
+      t.id,
+      winnerSong.creator_id,
+      winnerSong.id,
+      'Champion',
+      firstCents,
+      feeCents,
+      now,
+    );
+    if (firstCents > 0) {
+      db.prepare('UPDATE users SET wallet_cents = wallet_cents + ?, total_earnings_cents = total_earnings_cents + ? WHERE id = ?').run(firstCents, firstCents, winnerSong.creator_id);
+      addLedger(winnerSong.creator_id, 'prize', firstCents, `${t.name} · Champion prize`, 'tournament', t.id);
+    }
+    notify(
+      winnerSong.creator_id,
+      'tournament_result',
+      'Weekend tournament champion!',
+      `"${winnerSong.title}" won ${t.name}. Prize payout: ${formatMoney(firstCents)}.`,
+      `/tournaments/${t.id}`,
+    );
+    broadcast('money:update', { event: 'prize', userId: winnerSong.creator_id }, userRoom(winnerSong.creator_id));
+    void winner;
+  }
+  if (runnerSongId) {
+    const runnerSong = db.prepare('SELECT * FROM songs WHERE id = ?').get(runnerSongId) as any;
+    const firstCents = Math.round((netCents * WEEKEND.firstPlacePct) / 100);
+    const secondCents = netCents - firstCents;
+    db.prepare('INSERT INTO prize_awards (tournament_id, user_id, song_id, place, label, amount_cents, platform_fee_cents, created_at) VALUES (?, ?, ?, 2, ?, ?, ?, ?)').run(
+      t.id,
+      runnerSong.creator_id,
+      runnerSong.id,
+      'Runner-up',
+      secondCents,
+      0,
+      now,
+    );
+    if (secondCents > 0) {
+      db.prepare('UPDATE users SET wallet_cents = wallet_cents + ?, total_earnings_cents = total_earnings_cents + ? WHERE id = ?').run(secondCents, secondCents, runnerSong.creator_id);
+      addLedger(runnerSong.creator_id, 'prize', secondCents, `${t.name} · Runner-up prize`, 'tournament', t.id);
+    }
+    notify(
+      runnerSong.creator_id,
+      'tournament_result',
+      'Weekend tournament runner-up',
+      `"${runnerSong.title}" took second place in ${t.name}. Prize payout: ${formatMoney(secondCents)}.`,
+      `/tournaments/${t.id}`,
+    );
+    broadcast('money:update', { event: 'prize', userId: runnerSong.creator_id }, userRoom(runnerSong.creator_id));
+  }
+  broadcast('tournament:update', { tournamentId: t.id, status: 'finished' });
+}
+
+// Called by the engine after any battle finishes. Bracket battles advance the tournament.
+export function handleBattleFinalized(battleId: number): void {
+  const b = db.prepare('SELECT * FROM battles WHERE id = ?').get(battleId) as any;
+  if (!b || !b.tournament_id) return;
+  const tx = db.transaction(() => {
+    const match = db.prepare('SELECT * FROM tournament_matches WHERE battle_id = ?').get(b.id) as any;
+    if (!match) return;
+    if (match.winner_song_id) return;
+    db.prepare("UPDATE tournament_matches SET winner_song_id = ?, status = 'done' WHERE id = ?").run(b.winner_song_id, match.id);
+    advanceTournamentInternal(b.tournament_id);
+  });
+  tx();
+}
+
+setBattleFinalizedHook(handleBattleFinalized);
+
+// Stage clock hook: start due tournaments and retry delayed bracket battles.
+export function runMoneyClock(): void {
+  const due = db.prepare("SELECT * FROM tournaments WHERE status = 'upcoming' AND starts_at <= ?").all(nowIso()) as any[];
+  for (const t of due) {
+    try {
+      const count = tournamentEntries(t.id).length;
+      if (count >= 2) startTournament(t.id);
+      else db.prepare("UPDATE tournaments SET status = 'cancelled', finished_at = ? WHERE id = ? AND status = 'upcoming'").run(nowIso(), t.id);
+    } catch (err) {
+      console.error('Tournament start failed', t.id, err);
+    }
+  }
+  const live = db.prepare("SELECT id FROM tournaments WHERE status = 'live'").all() as any[];
+  for (const t of live) {
+    try {
+      db.transaction(() => advanceTournamentInternal(t.id))();
+    } catch (err) {
+      console.error('Tournament advance failed', t.id, err);
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Wallet, payouts, refunds
+// ---------------------------------------------------------------------------
+function serializePayout(p: any): any {
+  const user = getUserById(p.user_id);
+  return {
+    id: p.id,
+    userId: p.user_id,
+    userName: user?.name || 'Creator',
+    userHandle: user?.handle || '',
+    amountCents: p.amount_cents,
+    method: p.method,
+    methodLabel: PAYOUT_METHOD_LABELS[p.method] || p.method,
+    destination: p.destination,
+    status: p.status,
+    adminNote: p.admin_note || '',
+    disputeReason: p.dispute_reason || '',
+    reference: p.reference || null,
+    createdAt: p.created_at,
+    processedAt: p.processed_at || null,
+  };
+}
+
+function serializeRefund(r: any): any {
+  const user = getUserById(r.user_id);
+  const payment = getPaymentRow(r.payment_id);
+  return {
+    id: r.id,
+    paymentId: r.payment_id,
+    userId: r.user_id,
+    userName: user?.name || 'User',
+    userHandle: user?.handle || '',
+    amountCents: r.amount_cents,
+    reason: r.reason || '',
+    status: r.status,
+    adminNote: r.admin_note || '',
+    createdAt: r.created_at,
+    resolvedAt: r.resolved_at || null,
+    payment: payment ? serializePayment(payment) : null,
+  };
+}
+
+export function getWallet(userId: number): any {
+  const user = getUserById(userId);
+  if (!user) throw new HttpError(401, 'Log in to open your wallet.');
+  const payments = db.prepare('SELECT * FROM payments WHERE user_id = ? ORDER BY id DESC LIMIT 100').all(userId) as any[];
+  const ledger = db.prepare('SELECT * FROM ledger WHERE user_id = ? ORDER BY id DESC LIMIT 100').all(userId) as any[];
+  const payouts = db.prepare('SELECT * FROM payouts WHERE user_id = ? ORDER BY id DESC LIMIT 50').all(userId) as any[];
+  const prizes = db
+    .prepare(
+      `SELECT pa.*, t.name AS tournament_name FROM prize_awards pa JOIN tournaments t ON t.id = pa.tournament_id
+       WHERE pa.user_id = ? ORDER BY pa.id DESC LIMIT 50`,
+    )
+    .all(userId) as any[];
+  const serializedPayments = payments.map(serializePayment);
+  const receipts = serializedPayments.filter((p) => p.status === 'paid' || p.status === 'refunded');
+  const tipsReceivedCents = ledger.filter((l) => l.kind === 'tip').reduce((sum, l) => sum + l.amount_cents, 0);
+  const prizesCents = prizes.reduce((sum, p) => sum + p.amount_cents, 0);
+  const entriesCents = payments.filter((p) => p.purpose === 'tournament_entry' && p.status === 'paid').reduce((sum, p) => sum + p.amount_cents, 0);
+  const tipsSentCents = payments.filter((p) => p.purpose === 'tip' && p.status === 'paid').reduce((sum, p) => sum + p.amount_cents, 0);
+  const battleEntriesCents = payments.filter((p) => p.purpose === 'battle_entry' && p.status === 'paid').reduce((sum, p) => sum + p.amount_cents, 0);
+  const storeSalesCents = (db.prepare('SELECT COALESCE(SUM(artist_net_cents), 0) AS s FROM store_purchases WHERE creator_id = ?').get(userId) as any).s;
+  const holdCents = payoutHoldCents(userId);
+  const walletBalance = user.wallet_cents || 0;
+  return {
+    balanceCents: walletBalance,
+    availableCents: Math.max(0, walletBalance - holdCents),
+    totalEarningsCents: user.total_earnings_cents || 0,
+    isPro: isPro(user),
+    planRenewsAt: user.plan_renews_at || null,
+    summary: {
+      tipsReceivedCents,
+      tipsSentCents,
+      prizesCents,
+      entriesCents,
+      battleEntriesCents,
+      storeSalesCents,
+      minPayoutCents: PRICING.minPayoutCents,
+      pendingHoldCents: holdCents,
+      payoutHoldDays: PRICING.payoutHoldDays,
+      platformFeePct: TIP_PLATFORM_FEE_PCT,
+    },
+    storeActive: isStoreActive(user),
+    fanPassActive: isFanPass(user),
+    fanPassUntil: isFanPass(user) ? user.fan_pass_until : null,
+    payments: serializedPayments,
+    receipts,
+    ledger: ledger.map((l) => ({
+      id: l.id,
+      kind: l.kind,
+      amountCents: l.amount_cents,
+      description: l.description,
+      refType: l.ref_type || null,
+      refId: l.ref_id || null,
+      createdAt: l.created_at,
+    })),
+    payouts: payouts.map(serializePayout),
+    prizes: prizes.map((p) => ({
+      id: p.id,
+      tournamentId: p.tournament_id,
+      tournamentName: p.tournament_name,
+      place: p.place,
+      label: p.label,
+      amountCents: p.amount_cents,
+      songId: p.song_id,
+      createdAt: p.created_at,
+    })),
+    serverNow: nowIso(),
+  };
+}
+
+// New earnings wait a few days before a payout request, so a refund can still take them back.
+export function payoutHoldCents(userId: number): number {
+  const days = PRICING.payoutHoldDays;
+  if (!days || days <= 0) return 0;
+  const since = new Date(Date.now() - days * 86400_000).toISOString();
+  const row = db
+    .prepare("SELECT COALESCE(SUM(amount_cents), 0) AS s FROM ledger WHERE user_id = ? AND amount_cents > 0 AND kind IN ('tip', 'sale', 'prize') AND created_at >= ?")
+    .get(userId, since) as any;
+  return row?.s || 0;
+}
+
+export function requestPayout(userId: number, input: any): any {
+  const user = getUserById(userId);
+  if (!user) throw new HttpError(401, 'Log in to request a payout.');
+  if (user.suspended) throw new HttpError(403, 'This account is suspended.');
+  const amountCents = Math.round(Number(input?.amountCents));
+  const method = String(input?.method || '');
+  const destination = String(input?.destination || '').trim();
+  if (!Number.isFinite(amountCents) || amountCents < PRICING.minPayoutCents) {
+    throw new HttpError(400, `Minimum payout is ${formatMoney(PRICING.minPayoutCents)}.`);
+  }
+  if (!(PAYOUT_METHODS as readonly string[]).includes(method)) {
+    throw new HttpError(400, 'Pick a payout method: test bank transfer, PayPal, or Cash App.');
+  }
+  if (destination.length < 2 || destination.length > 80) throw new HttpError(400, 'Add a payout destination (2 to 80 characters).');
+  const holdCents = payoutHoldCents(userId);
+  const walletCents = user.wallet_cents || 0;
+  const availableCents = Math.max(0, walletCents - holdCents);
+  if (amountCents > availableCents) {
+    if (holdCents > 0) {
+      throw new HttpError(
+        400,
+        `You can take out ${formatMoney(availableCents)} now. ${formatMoney(holdCents)} is on a ${PRICING.payoutHoldDays}-day hold from new tips, sales, and prizes.`,
+      );
+    }
+    throw new HttpError(400, `Payout is more than your wallet balance (${formatMoney(walletCents)}).`);
+  }
+  const tx = db.transaction(() => {
+    db.prepare('UPDATE users SET wallet_cents = wallet_cents - ? WHERE id = ?').run(amountCents, userId);
+    const info = db
+      .prepare("INSERT INTO payouts (user_id, amount_cents, method, destination, status, created_at) VALUES (?, ?, ?, ?, 'requested', ?)")
+      .run(userId, amountCents, method, destination, nowIso());
+    const payoutId = Number(info.lastInsertRowid);
+    addLedger(userId, 'payout_requested', -amountCents, `Payout request · ${PAYOUT_METHOD_LABELS[method]}`, 'payout', payoutId);
+    return payoutId;
+  });
+  const payoutId = tx();
+  notify(
+    userId,
+    'payout_update',
+    'Payout requested',
+    `Your ${formatMoney(amountCents)} payout request is in the admin money queue. Test mode: no real money moves.`,
+    '/wallet',
+  );
+  return {
+    payout: serializePayout(db.prepare('SELECT * FROM payouts WHERE id = ?').get(payoutId)),
+    wallet: getWallet(userId),
+    message: 'Payout requested. The admin money queue will review it. Test mode: no real money moves.',
+  };
+}
+
+export function disputePayout(userId: number, payoutId: number, input: any): any {
+  const payout = db.prepare('SELECT * FROM payouts WHERE id = ?').get(payoutId) as any;
+  if (!payout || payout.user_id !== userId) throw new HttpError(404, 'Payout not found.');
+  if (!['requested', 'paid'].includes(payout.status)) throw new HttpError(409, 'This payout cannot be disputed.');
+  const reason = String(input?.reason || '').trim().slice(0, 300) || 'Payout dispute.';
+  db.prepare("UPDATE payouts SET status = 'disputed', dispute_reason = ? WHERE id = ?").run(reason, payoutId);
+  notify(userId, 'payout_update', 'Payout dispute sent', 'Your dispute is in the admin money queue. A human will review it.', '/wallet');
+  return {
+    payout: serializePayout(db.prepare('SELECT * FROM payouts WHERE id = ?').get(payoutId)),
+    message: 'Dispute sent to the admin money queue.',
+  };
+}
+
+export function requestRefund(userId: number, paymentId: number, input: any): any {
+  const payment = db.prepare('SELECT * FROM payments WHERE id = ?').get(paymentId) as any;
+  if (!payment || payment.user_id !== userId) throw new HttpError(404, 'Payment not found.');
+  if (payment.status !== 'paid') {
+    throw new HttpError(409, payment.status === 'refunded' ? 'This payment was already refunded.' : 'Only a paid test payment can be refunded.');
+  }
+  const existing = db.prepare("SELECT id FROM refunds WHERE payment_id = ? AND status IN ('requested', 'approved') LIMIT 1").get(paymentId);
+  if (existing) throw new HttpError(409, 'A refund request for this payment is already handled or waiting in the admin money queue.');
+  const paymentMeta = parseJson<Record<string, any>>(payment.meta, {});
+  if (payment.purpose === 'battle_entry' && paymentMeta.battleId) {
+    throw new HttpError(409, 'Battle entry cannot be refunded after the battle starts. Leave the queue before a match to get your entry back.');
+  }
+  if (payment.purpose === 'room_entry') {
+    const entry = db.prepare('SELECT * FROM room_entries WHERE payment_id = ?').get(payment.id) as any;
+    if (entry && (entry.night_id || entry.status !== 'waiting')) {
+      throw new HttpError(409, 'Room entry cannot be refunded after the night starts.');
+    }
+  }
+  // Refunds return the full payment amount. The platform absorbs the card fee.
+  const refundCents = payment.amount_cents;
+  const reason = String(input?.reason || '').trim().slice(0, 300) || 'Refund requested by user.';
+  const info = db
+    .prepare("INSERT INTO refunds (payment_id, user_id, amount_cents, reason, status, created_at) VALUES (?, ?, ?, ?, 'requested', ?)")
+    .run(paymentId, userId, refundCents, reason, nowIso());
+  const refund = db.prepare('SELECT * FROM refunds WHERE id = ?').get(info.lastInsertRowid);
+  notify(userId, 'refund_update', 'Refund request sent', `Your refund request for the full ${formatMoney(refundCents)} is in the admin money queue.`, '/wallet');
+  return {
+    refund: serializeRefund(refund),
+    message: `Refund request sent for the full ${formatMoney(refundCents)}. The admin money queue will review it.`,
+  };
+}
+
+// Reverses the purpose effect of a refunded payment and records the refund in the ledger.
+// The refund is the payment minus the card fee, so every reversed share adds up to it.
+function reversePurposeForRefund(payment: any, refund: any): void {
+  const meta = parseJson<Record<string, any>>(payment.meta, {});
+  // Refunds always return the full payment. The platform absorbs the card fee.
+  const amount = refund.amount_cents;
+  const fee = payment.platform_fee_cents || 0;
+  if (payment.purpose === 'tip') {
+    // The artist returns their whole share. If they already took it out, the wallet goes negative
+    // and next earnings pay it back. The platform never covers it.
+    const net = Math.max(0, amount - fee - (payment.processor_fee_cents || 0));
+    const creator = getUserById(payment.creator_id);
+    if (creator) {
+      db.prepare('UPDATE users SET wallet_cents = wallet_cents - ?, total_earnings_cents = MAX(total_earnings_cents - ?, 0) WHERE id = ?').run(net, net, creator.id);
+      addLedger(creator.id, 'tip_refund', -net, `Tip refund clawback · payment #${payment.id}`, 'refund', refund.id);
+    }
+    if (fee > 0) {
+      addLedger(platformLedgerUserId(), 'platform_fee_refund', -fee, `Platform cut reversed · payment #${payment.id}`, 'refund', refund.id);
+    }
+    addLedger(payment.user_id, 'refund', amount, `Refund · ${meta.summary || 'Tip'}`, 'refund', refund.id);
+  } else if (payment.purpose === 'tournament_entry') {
+    const t = getTournamentRow(Number(meta.tournamentId));
+    if (!t) throw new HttpError(404, 'Tournament not found.');
+    if (t.status !== 'upcoming') throw new HttpError(409, 'This entry can no longer be refunded because the tournament has started.');
+    const entry = db.prepare('SELECT * FROM tournament_entries WHERE tournament_id = ? AND user_id = ?').get(t.id, payment.user_id) as any;
+    if (entry) {
+      db.prepare('DELETE FROM tournament_entries WHERE id = ?').run(entry.id);
+      db.prepare('UPDATE tournaments SET prize_pool_cents = ? WHERE id = ?').run(tournamentPoolCents(t.id), t.id);
+    }
+    addLedger(payment.user_id, 'refund', amount, `Refund · ${meta.summary || `${t.name} entry`}`, 'refund', refund.id);
+  } else if (payment.purpose === 'creator_pro') {
+    db.prepare("UPDATE users SET plan = 'free', plan_renews_at = NULL WHERE id = ?").run(payment.user_id);
+    addLedger(payment.user_id, 'refund', amount, `Refund · ${meta.summary || 'Creator Pro'}`, 'refund', refund.id);
+    addLedger(platformLedgerUserId(), 'platform_fee_refund', -fee, `Platform revenue reversed · payment #${payment.id}`, 'refund', refund.id);
+  } else if (payment.purpose === 'featured_slot') {
+    db.prepare("UPDATE sponsors SET status = 'cancelled' WHERE payment_id = ?").run(payment.id);
+    const battleId = Number(meta.battleId);
+    const otherActive = db
+      .prepare("SELECT id FROM sponsors WHERE battle_id = ? AND payment_id != ? AND status = 'active' AND ends_at > ? LIMIT 1")
+      .get(battleId, payment.id, nowIso());
+    if (!otherActive) {
+      db.prepare('UPDATE battles SET is_featured = 0, featured_until = NULL, prime_time = 0 WHERE id = ?').run(battleId);
+      broadcast('lobby:update', { battleId, event: 'featured_removed' });
+    }
+    addLedger(payment.user_id, 'refund', amount, `Refund · ${meta.summary || 'Featured slot'}`, 'refund', refund.id);
+    addLedger(platformLedgerUserId(), 'platform_fee_refund', -fee, `Platform revenue reversed · payment #${payment.id}`, 'refund', refund.id);
+  } else if (payment.purpose === 'battle_entry') {
+    if (meta.battleId) throw new HttpError(409, 'Battle entry cannot be refunded after the battle starts.');
+    addLedger(payment.user_id, 'refund', amount, `Refund · ${meta.summary || 'Battle entry'}`, 'refund', refund.id);
+    addLedger(platformLedgerUserId(), 'platform_fee_refund', -fee, `Battle entry reversed · payment #${payment.id}`, 'refund', refund.id);
+  } else if (payment.purpose === 'artist_store') {
+    db.prepare('UPDATE users SET store_until = NULL WHERE id = ?').run(payment.user_id);
+    db.prepare('UPDATE songs SET store_active = 0 WHERE creator_id = ?').run(payment.user_id);
+    addLedger(payment.user_id, 'refund', amount, `Refund · ${meta.summary || 'Artist Store add-on'}`, 'refund', refund.id);
+    addLedger(platformLedgerUserId(), 'platform_fee_refund', -fee, `Platform revenue reversed · payment #${payment.id}`, 'refund', refund.id);
+  } else if (payment.purpose === 'song_sale') {
+    const purchase = db.prepare('SELECT * FROM store_purchases WHERE payment_id = ?').get(payment.id) as any;
+    if (purchase) {
+      const creator = getUserById(purchase.creator_id);
+      if (creator) {
+        const net = purchase.artist_net_cents || 0;
+        db.prepare('UPDATE users SET wallet_cents = wallet_cents - ?, total_earnings_cents = MAX(total_earnings_cents - ?, 0) WHERE id = ?').run(net, net, creator.id);
+        addLedger(creator.id, 'sale_refund', -net, `Song sale refund clawback · "${meta.songTitle || 'Song'}"`, 'refund', refund.id);
+      }
+      db.prepare('DELETE FROM store_purchases WHERE id = ?').run(purchase.id);
+    }
+    addLedger(payment.user_id, 'refund', amount, `Refund · ${meta.summary || 'Song purchase'}`, 'refund', refund.id);
+  } else if (payment.purpose === 'promotion') {
+    db.prepare("UPDATE sponsors SET status = 'cancelled' WHERE payment_id = ?").run(payment.id);
+    const songId = Number(meta.songId);
+    const otherActive = db
+      .prepare("SELECT id FROM sponsors WHERE song_id = ? AND payment_id != ? AND status = 'active' AND ends_at > ? LIMIT 1")
+      .get(songId, payment.id, nowIso());
+    if (!otherActive) {
+      db.prepare('UPDATE songs SET is_promoted = 0, promoted_until = NULL, prime_time = 0 WHERE id = ?').run(songId);
+      broadcast('lobby:update', { songId, event: 'promotion_removed' });
+    }
+    addLedger(payment.user_id, 'refund', amount, `Refund · ${meta.summary || 'Song promotion'}`, 'refund', refund.id);
+    addLedger(platformLedgerUserId(), 'platform_fee_refund', -fee, `Platform revenue reversed · payment #${payment.id}`, 'refund', refund.id);
+  } else if (payment.purpose === 'fan_pass') {
+    db.prepare('UPDATE users SET fan_pass_until = NULL WHERE id = ?').run(payment.user_id);
+    addLedger(payment.user_id, 'refund', amount, `Refund · ${meta.summary || 'Fan Pass'}`, 'refund', refund.id);
+    addLedger(platformLedgerUserId(), 'platform_fee_refund', -fee, `Platform revenue reversed · payment #${payment.id}`, 'refund', refund.id);
+  } else if (payment.purpose === 'sponsor_slot') {
+    db.prepare("UPDATE sponsors SET status = 'cancelled' WHERE payment_id = ?").run(payment.id);
+    broadcast('lobby:update', { event: 'sponsor_removed' });
+    addLedger(payment.user_id, 'refund', amount, `Refund · ${meta.summary || 'Sponsor slot'}`, 'refund', refund.id);
+    addLedger(platformLedgerUserId(), 'platform_fee_refund', -fee, `Platform revenue reversed · payment #${payment.id}`, 'refund', refund.id);
+  } else if (payment.purpose === 'room_fee') {
+    db.prepare("UPDATE rooms SET status = 'cancelled' WHERE payment_id = ?").run(payment.id);
+    addLedger(payment.user_id, 'refund', amount, `Refund · ${meta.summary || 'White-label room fee'}`, 'refund', refund.id);
+    addLedger(platformLedgerUserId(), 'platform_fee_refund', -fee, `Platform revenue reversed · payment #${payment.id}`, 'refund', refund.id);
+  } else if (payment.purpose === 'room_entry') {
+    const entry = db.prepare('SELECT * FROM room_entries WHERE payment_id = ?').get(payment.id) as any;
+    if (entry && (entry.night_id || entry.status !== 'waiting')) {
+      throw new HttpError(409, 'Room entry cannot be refunded after the night starts.');
+    }
+    db.prepare("UPDATE room_entries SET status = 'refunded' WHERE payment_id = ?").run(payment.id);
+    addLedger(payment.user_id, 'refund', amount, `Refund · ${meta.summary || 'Room battle entry'}`, 'refund', refund.id);
+  } else {
+    addLedger(payment.user_id, 'refund', amount, `Refund · payment #${payment.id}`, 'refund', refund.id);
+  }
+  // The card processor does not return its fee. The platform absorbs it so the fan gets the full refund.
+  const procFee = payment.processor_fee_cents || 0;
+  if (procFee > 0) {
+    addLedger(platformLedgerUserId(), 'processor_fee', -procFee, `Card fee absorbed on refund · payment #${payment.id}`, 'refund', refund.id);
+  }
+}
+
+export function resolveRefund(adminId: number, refundId: number, input: any): any {
+  const admin = getUserById(adminId);
+  if (!admin || admin.role !== 'admin') throw new HttpError(403, 'Admin only.');
+  const refund = db.prepare('SELECT * FROM refunds WHERE id = ?').get(refundId) as any;
+  if (!refund) throw new HttpError(404, 'Refund request not found.');
+  if (refund.status !== 'requested') throw new HttpError(409, 'This refund request is already handled.');
+  const action = String(input?.action || '');
+  if (!['approve', 'deny'].includes(action)) throw new HttpError(400, 'Action must be approve or deny.');
+  const note = String(input?.note || '').trim().slice(0, 400);
+  const payment = getPaymentRow(refund.payment_id);
+  const tx = db.transaction(() => {
+    if (action === 'deny') {
+      db.prepare("UPDATE refunds SET status = 'denied', admin_note = ?, resolved_at = ?, resolved_by = ? WHERE id = ?").run(
+        note || 'Refund denied after review.',
+        nowIso(),
+        adminId,
+        refund.id,
+      );
+      return;
+    }
+    if (!payment || payment.status !== 'paid') throw new HttpError(409, 'This payment can no longer be refunded.');
+    reversePurposeForRefund(payment, refund);
+    db.prepare("UPDATE payments SET status = 'refunded' WHERE id = ?").run(payment.id);
+    db.prepare("UPDATE refunds SET status = 'approved', admin_note = ?, resolved_at = ?, resolved_by = ? WHERE id = ?").run(
+      note || 'Refund approved in test mode.',
+      nowIso(),
+      adminId,
+      refund.id,
+    );
+  });
+  tx();
+  const updated = db.prepare('SELECT * FROM refunds WHERE id = ?').get(refund.id);
+  notify(
+    refund.user_id,
+    'refund_update',
+    action === 'approve' ? 'Refund approved' : 'Refund denied',
+    action === 'approve'
+      ? `Your ${formatMoney(refund.amount_cents)} refund was approved in test mode. No real money moved.`
+      : `Your refund request was denied. ${note || 'See the admin note in your wallet.'}`,
+    '/wallet',
+  );
+  return {
+    refund: serializeRefund(updated),
+    payment: payment ? serializePayment(getPaymentRow(payment.id)) : null,
+    message: action === 'approve' ? 'Refund approved in test mode.' : 'Refund request denied.',
+  };
+}
+
+export function resolvePayout(adminId: number, payoutId: number, input: any): any {
+  const admin = getUserById(adminId);
+  if (!admin || admin.role !== 'admin') throw new HttpError(403, 'Admin only.');
+  const payout = db.prepare('SELECT * FROM payouts WHERE id = ?').get(payoutId) as any;
+  if (!payout) throw new HttpError(404, 'Payout not found.');
+  if (!['requested', 'disputed'].includes(payout.status)) throw new HttpError(409, 'This payout is already resolved.');
+  const action = String(input?.action || '');
+  if (!['paid', 'cancel', 'uphold'].includes(action)) throw new HttpError(400, 'Action must be paid, cancel, or uphold.');
+  const note = String(input?.note || '').trim().slice(0, 400);
+  const now = nowIso();
+  const tx = db.transaction(() => {
+    if (action === 'paid') {
+      const reference = `TEST-PAYOUT-${String(payout.id).padStart(4, '0')}`;
+      db.prepare("UPDATE payouts SET status = 'paid', reference = ?, processed_at = ?, processed_by = ?, admin_note = ?, dispute_reason = CASE WHEN status = 'disputed' THEN dispute_reason ELSE dispute_reason END WHERE id = ?").run(
+        reference,
+        now,
+        adminId,
+        note || 'Marked paid in test mode. No real money moved.',
+        payout.id,
+      );
+    } else if (action === 'cancel') {
+      db.prepare("UPDATE payouts SET status = 'cancelled', processed_at = ?, processed_by = ?, admin_note = ? WHERE id = ?").run(
+        now,
+        adminId,
+        note || 'Payout cancelled. Money returned to wallet.',
+        payout.id,
+      );
+      db.prepare('UPDATE users SET wallet_cents = wallet_cents + ? WHERE id = ?').run(payout.amount_cents, payout.user_id);
+      addLedger(payout.user_id, 'payout_refund', payout.amount_cents, 'Payout cancelled. Money returned to wallet.', 'payout', payout.id);
+    } else {
+      const nextStatus = payout.reference || payout.processed_at ? 'paid' : 'requested';
+      db.prepare('UPDATE payouts SET status = ?, admin_note = ? WHERE id = ?').run(nextStatus, note || 'Dispute reviewed. Payout stands.', payout.id);
+    }
+  });
+  tx();
+  const updated = db.prepare('SELECT * FROM payouts WHERE id = ?').get(payout.id);
+  const message =
+    action === 'paid'
+      ? 'Payout marked paid in test mode.'
+      : action === 'cancel'
+        ? 'Payout cancelled. Money returned to the creator wallet.'
+        : 'Dispute reviewed. Payout stands.';
+  notify(payout.user_id, 'payout_update', 'Payout update', message, '/wallet');
+  return { payout: serializePayout(updated), message };
+}
+
+export function resolveFailedPayment(adminId: number, paymentId: number, input: any): any {
+  const admin = getUserById(adminId);
+  if (!admin || admin.role !== 'admin') throw new HttpError(403, 'Admin only.');
+  const payment = db.prepare('SELECT * FROM payments WHERE id = ?').get(paymentId) as any;
+  if (!payment) throw new HttpError(404, 'Payment not found.');
+  if (payment.status !== 'failed') throw new HttpError(409, 'This payment is not in the failed list.');
+  const action = String(input?.action || '');
+  if (!['retry', 'close'].includes(action)) throw new HttpError(400, 'Action must be retry or close.');
+  if (action === 'close') {
+    db.prepare("UPDATE payments SET status = 'closed', failure_reason = COALESCE(failure_reason, 'Closed after review.') WHERE id = ?").run(payment.id);
+    return { payment: serializePayment(getPaymentRow(payment.id)), message: 'Failed payment closed. No money moved.' };
+  }
+  const tx = db.transaction(() => {
+    const fresh = getPaymentRow(payment.id);
+    if (!fresh || fresh.status !== 'failed') throw new HttpError(409, 'This payment is not in the failed list.');
+    const code = receiptCode();
+    const now = nowIso();
+    db.prepare("UPDATE payments SET status = 'paid', receipt_code = ?, paid_at = ?, failure_reason = NULL WHERE id = ?").run(code, now, fresh.id);
+    const paid = getPaymentRow(fresh.id);
+    const meta = parseJson<Record<string, any>>(fresh.meta, {});
+    if (fresh.purpose === 'tip') applyTip(paid, { notifyUser: true });
+    else if (fresh.purpose === 'creator_pro') applyPro(paid, { notifyUser: true });
+    else if (fresh.purpose === 'featured_slot') applyFeatured(paid, { notifyUser: true });
+    else if (fresh.purpose === 'tournament_entry') {
+      const t = getTournamentRow(Number(meta.tournamentId));
+      if (!t) throw new HttpError(404, 'Tournament not found.');
+      const input2 = { songId: meta.songId, openGenre: meta.openGenreChoice ? 'true' : 'false' };
+      const check = validateEntryInput(t, fresh.user_id, input2, { forRetry: true });
+      if (check.openGenreChoice && !check.song.open_genre) db.prepare('UPDATE songs SET open_genre = 1 WHERE id = ?').run(check.song.id);
+      const count = tournamentEntries(t.id).length;
+      const entryInfo = db
+        .prepare('INSERT INTO tournament_entries (tournament_id, user_id, song_id, seed, paid_cents, created_at) VALUES (?, ?, ?, ?, ?, ?)')
+        .run(t.id, fresh.user_id, check.song.id, count + 1, fresh.amount_cents, nowIso());
+      const meta2 = { ...meta, entryId: Number(entryInfo.lastInsertRowid) };
+      db.prepare('UPDATE payments SET meta = ? WHERE id = ?').run(JSON.stringify(meta2), fresh.id);
+      db.prepare('UPDATE tournaments SET prize_pool_cents = ? WHERE id = ?').run((count + 1) * t.entry_fee_cents, t.id);
+      if (fresh.amount_cents > 0) addLedger(fresh.user_id, 'entry_fee', -fresh.amount_cents, meta.summary || `${t.name} · entry fee`, 'payment', fresh.id);
+      notify(fresh.user_id, 'tournament_entered', 'You are in the tournament!', `"${check.song.title}" is entered in ${t.name}. Receipt ${code}.`, `/tournaments/${t.id}`);
+      broadcast('tournament:update', { tournamentId: t.id, entries: count + 1 });
+      maybeStartTournament(t.id);
+    } else {
+      throw new HttpError(400, 'This payment type cannot be retried.');
+    }
+    notify(fresh.user_id, 'payment_receipt', 'Payment retried and paid', `Your ${formatMoney(fresh.amount_cents)} payment went through in test mode. Receipt ${code}.`, '/wallet');
+  });
+  tx();
+  return {
+    payment: serializePayment(getPaymentRow(payment.id)),
+    receiptCode: getPaymentRow(payment.id).receipt_code,
+    message: `Payment retried and paid in test mode. Receipt ${getPaymentRow(payment.id).receipt_code}.`,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Admin money queue
+// ---------------------------------------------------------------------------
+export function getAdminMoneyQueue(): any {
+  const payouts = (db.prepare("SELECT * FROM payouts WHERE status IN ('requested', 'disputed') ORDER BY CASE status WHEN 'disputed' THEN 0 ELSE 1 END, id DESC LIMIT 100").all() as any[]).map(serializePayout);
+  const refunds = (db.prepare("SELECT * FROM refunds WHERE status = 'requested' ORDER BY id DESC LIMIT 100").all() as any[]).map(serializeRefund);
+  const failedPayments = (db.prepare("SELECT * FROM payments WHERE status = 'failed' ORDER BY id DESC LIMIT 100").all() as any[]).map(serializePayment);
+  const historyPayouts = (db.prepare("SELECT * FROM payouts WHERE status NOT IN ('requested', 'disputed') ORDER BY id DESC LIMIT 15").all() as any[]).map(serializePayout);
+  const historyRefunds = (db.prepare("SELECT * FROM refunds WHERE status != 'requested' ORDER BY id DESC LIMIT 15").all() as any[]).map(serializeRefund);
+  return {
+    payouts,
+    refunds,
+    failedPayments,
+    counts: {
+      payouts: payouts.length,
+      disputes: payouts.filter((p) => p.status === 'disputed').length,
+      refunds: refunds.length,
+      failed: failedPayments.length,
+      total: payouts.length + refunds.length + failedPayments.length,
+    },
+    history: { payouts: historyPayouts, refunds: historyRefunds },
+    platform: {
+      feePctTips: TIP_PLATFORM_FEE_PCT,
+      feePctTournament: TOURNAMENT_PLATFORM_FEE_PCT,
+      mode: paymentsMode(),
+      tipsPlatformCutCents: (db.prepare("SELECT COALESCE(SUM(platform_fee_cents), 0) AS s FROM payments WHERE purpose = 'tip' AND status = 'paid'").get() as any).s,
+    },
+    serverNow: nowIso(),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Creator Pro analytics
+// ---------------------------------------------------------------------------
+export function getCreatorAnalytics(userId: number): any {
+  const user = getUserById(userId);
+  if (!user) throw new HttpError(401, 'Log in to see analytics.');
+  if (!isPro(user) && !isStoreActive(user)) {
+    throw new HttpError(403, 'Creator analytics are a Creator Pro or Artist Store feature. Upgrade to Creator Pro to see plays, votes, tips, and win rates.');
+  }
+  const songs = db.prepare("SELECT * FROM songs WHERE creator_id = ? AND status = 'active' ORDER BY created_at DESC").all(userId) as any[];
+  const tipBySong = new Map<number, number>();
+  const tips = db
+    .prepare("SELECT creator_id, amount_cents, platform_fee_cents, meta FROM payments WHERE purpose = 'tip' AND status = 'paid' AND creator_id = ?")
+    .all(userId) as any[];
+  let tipsCents = 0;
+  for (const tip of tips) {
+    tipsCents += tip.amount_cents - (tip.platform_fee_cents || 0);
+  }
+  const prizeRow = db.prepare('SELECT COALESCE(SUM(amount_cents), 0) AS s FROM prize_awards WHERE user_id = ?').get(userId) as any;
+  const followers = (db.prepare('SELECT COUNT(*) AS c FROM follows WHERE creator_id = ?').get(userId) as any).c;
+
+  // Shares and clicks tracked from every share link for this creator's songs, battles, and profile.
+  const links = db
+    .prepare(
+      `SELECT * FROM share_links WHERE owner_id = ?
+       OR (target_type = 'battle' AND target_id IN (
+         SELECT id FROM battles WHERE song_a_id IN (SELECT id FROM songs WHERE creator_id = ?)
+            OR song_b_id IN (SELECT id FROM songs WHERE creator_id = ?)
+       ))`,
+    )
+    .all(userId, userId, userId) as any[];
+  const byChannel: Record<string, { shares: number; clicks: number }> = {};
+  for (const l of links) {
+    if (!byChannel[l.channel]) byChannel[l.channel] = { shares: 0, clicks: 0 };
+    byChannel[l.channel].shares += l.shares || 0;
+    byChannel[l.channel].clicks += l.clicks || 0;
+  }
+  const totalShares = links.reduce((sum, l) => sum + (l.shares || 0), 0);
+  const totalClicks = links.reduce((sum, l) => sum + (l.clicks || 0), 0);
+  const battleIdsBySong = new Map<number, Set<number>>();
+  for (const s of songs) {
+    const ids = (db.prepare('SELECT id FROM battles WHERE song_a_id = ? OR song_b_id = ?').all(s.id, s.id) as any[]).map((r) => r.id);
+    battleIdsBySong.set(s.id, new Set(ids));
+  }
+  const sharesForSong = (songId: number) => {
+    const battleIds = battleIdsBySong.get(songId) || new Set<number>();
+    const mine = links.filter((l) => (l.target_type === 'song' && l.target_id === songId) || (l.target_type === 'battle' && battleIds.has(l.target_id)));
+    return { shares: mine.reduce((sum, l) => sum + (l.shares || 0), 0), clicks: mine.reduce((sum, l) => sum + (l.clicks || 0), 0) };
+  };
+
+  const sales = db.prepare('SELECT * FROM store_purchases WHERE creator_id = ?').all(userId) as any[];
+  const salesBySong = new Map<number, number>();
+  for (const sale of sales) salesBySong.set(sale.song_id, (salesBySong.get(sale.song_id) || 0) + (sale.artist_net_cents || 0));
+  const storeSalesCents = sales.reduce((sum, s) => sum + (s.artist_net_cents || 0), 0);
+
+  const totals = {
+    songs: songs.length,
+    plays: songs.reduce((sum, s) => sum + (s.plays || 0), 0),
+    votes: songs.reduce((sum, s) => sum + (s.votes_total || 0), 0),
+    wins: songs.reduce((sum, s) => sum + (s.wins || 0), 0),
+    losses: songs.reduce((sum, s) => sum + (s.losses || 0), 0),
+    followers,
+    tipsCents,
+    prizesCents: prizeRow.s,
+    earningsCents: user.total_earnings_cents || 0,
+    storeSalesCents,
+    storeSalesCount: sales.length,
+    shares: totalShares,
+    clicks: totalClicks,
+    platformCutOnSalesCents: 0,
+  };
+  const winRate = totals.wins + totals.losses > 0 ? Math.round((totals.wins / (totals.wins + totals.losses)) * 100) : 0;
+  const tournaments = db
+    .prepare(
+      `SELECT t.id, t.name, t.status, t.starts_at, te.song_id FROM tournament_entries te JOIN tournaments t ON t.id = te.tournament_id
+       WHERE te.user_id = ? ORDER BY t.id DESC LIMIT 10`,
+    )
+    .all(userId) as any[];
+  return {
+    totals: { ...totals, winRate, tournamentsEntered: tournaments.length },
+    songs: songs.map((s) => {
+      const share = sharesForSong(s.id);
+      return {
+        id: s.id,
+        title: s.title,
+        genre: s.genre,
+        category: s.category,
+        plays: s.plays || 0,
+        votes: s.votes_total || 0,
+        wins: s.wins || 0,
+        losses: s.losses || 0,
+        winRate: (s.wins || 0) + (s.losses || 0) > 0 ? Math.round(((s.wins || 0) / ((s.wins || 0) + (s.losses || 0))) * 100) : 0,
+        tipsCents: tipBySong.get(s.id) || 0,
+        salesCents: salesBySong.get(s.id) || 0,
+        shares: share.shares,
+        clicks: share.clicks,
+      };
+    }),
+    shares: { totalShares, totalClicks, byChannel, trackedLinks: links.length },
+    store: { salesCount: sales.length, salesCents: storeSalesCents, platformCutCents: 0 },
+    tournaments: tournaments.map((t) => ({ id: t.id, name: t.name, status: t.status, startsAt: t.starts_at, songId: t.song_id })),
+    serverNow: nowIso(),
+  };
+}

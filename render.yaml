@@ -1,0 +1,38 @@
+# Render Blueprint for Song Battle Stage.
+# In Render: New -> Blueprint -> pick this repo. Render reads this file and makes the service.
+#
+# The disk keeps the SQLite database and uploads across deploys.
+# Render disks need a paid instance type (starter), so this file uses plan: starter.
+# If you switch to the free plan, remove the disk and the SBS_DATA_DIR / SBS_UPLOAD_DIR lines.
+# The free plan wipes its disk on every deploy and sleeps after 15 minutes of no traffic.
+services:
+  - type: web
+    name: song-battle-stage
+    runtime: node
+    region: oregon
+    plan: starter
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: 22.11.0
+      - key: NODE_ENV
+        value: production
+      # Demo quick-login buttons stay off on the public site.
+      - key: SBS_DEMO_LOGIN
+        value: "0"
+      # Keep the database and uploads on the mounted disk.
+      - key: SBS_DATA_DIR
+        value: /var/data
+      - key: SBS_UPLOAD_DIR
+        value: /var/data/uploads
+      # Render makes a random secret for login tokens.
+      - key: JWT_SECRET
+        generateValue: true
+      # Optional: add later in the Render dashboard (Environment tab).
+      # STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, RESEND_API_KEY, APP_URL
+    disk:
+      name: sbs-data
+      mountPath: /var/data
+      sizeGB: 1

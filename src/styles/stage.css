@@ -1,0 +1,740 @@
+/* ============ /stage — automated broadcast host screen ============ */
+.stage-root {
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  background:
+    radial-gradient(900px 600px at 15% 0%, rgba(247, 183, 51, 0.16), transparent 60%),
+    radial-gradient(900px 600px at 85% 100%, rgba(239, 62, 74, 0.18), transparent 60%),
+    #07040b;
+  color: var(--text);
+  font-family: var(--font-body);
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+/* -------- Host bar (hidden in clean screen) -------- */
+.stage-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  padding: 10px 16px;
+  background: rgba(10, 6, 16, 0.92);
+  border-bottom: 1px solid var(--line);
+  position: sticky;
+  top: 0;
+  z-index: 30;
+}
+
+.stage-bar-title {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.2;
+}
+
+.stage-bar-title strong {
+  font-family: var(--font-display);
+  font-size: 22px;
+  letter-spacing: 0.06em;
+  color: var(--gold);
+}
+
+.stage-bar-title span {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.stage-bar-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.stage-ctl {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.stage-ctl select {
+  background: var(--panel);
+  color: var(--text);
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  padding: 7px 10px;
+  font: inherit;
+  max-width: 230px;
+}
+
+.stage-tog,
+.stage-clean-btn {
+  border: 1px solid var(--line-strong);
+  background: var(--panel);
+  color: var(--text);
+  border-radius: 10px;
+  padding: 8px 11px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  line-height: 1.1;
+}
+
+.stage-tog.on {
+  border-color: var(--gold);
+  background: rgba(247, 183, 51, 0.18);
+  color: var(--gold-2);
+}
+
+.stage-tog:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.stage-clean-btn {
+  border-color: transparent;
+  background: linear-gradient(135deg, var(--gold-2), var(--gold));
+  color: var(--ink);
+  font-weight: 800;
+}
+
+/* -------- Main area -------- */
+.stage-main {
+  position: relative;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.stage-footer {
+  text-align: center;
+  font-size: 12px;
+  letter-spacing: 0.18em;
+  color: var(--muted-2);
+  padding: 8px 12px 4px;
+}
+
+/* -------- Live battle screen -------- */
+.stage-battle {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: clamp(12px, 2.2vh, 26px) clamp(14px, 2.6vw, 34px) 56px;
+  max-width: 1500px;
+  width: 100%;
+  margin: 0 auto;
+  box-sizing: border-box;
+}
+
+.stage-battle.is-final .stage-timer.final {
+  animation: stage-pulse 0.9s ease-in-out infinite;
+}
+
+.stage-battle-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.stage-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.stage-pill {
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--line-strong);
+  background: rgba(21, 13, 30, 0.8);
+  font-size: clamp(12px, 1.4vw, 16px);
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.stage-pill-gold {
+  color: var(--ink);
+  background: linear-gradient(135deg, var(--gold-2), var(--gold));
+  border-color: transparent;
+}
+
+.stage-pill-room {
+  color: var(--cyan);
+  border-color: rgba(56, 189, 248, 0.45);
+}
+
+.stage-timer {
+  text-align: right;
+  line-height: 1;
+  padding: 6px 16px;
+  border-radius: 16px;
+  border: 1px solid var(--line-strong);
+  background: rgba(21, 13, 30, 0.85);
+  min-width: 132px;
+}
+
+.stage-timer small {
+  display: block;
+  font-size: 11px;
+  letter-spacing: 0.16em;
+  color: var(--muted);
+  margin-bottom: 2px;
+}
+
+.stage-timer strong {
+  font-family: var(--font-display);
+  font-size: clamp(36px, 5.4vw, 64px);
+  letter-spacing: 0.04em;
+  color: var(--gold-2);
+}
+
+.stage-timer.final {
+  border-color: var(--red);
+  background: rgba(143, 19, 37, 0.55);
+}
+
+.stage-timer.final strong,
+.stage-timer.final small {
+  color: #fff;
+}
+
+@keyframes stage-pulse {
+  0%, 100% { transform: scale(1); box-shadow: 0 0 0 rgba(239, 62, 74, 0); }
+  50% { transform: scale(1.04); box-shadow: 0 0 34px rgba(239, 62, 74, 0.55); }
+}
+
+.stage-cards {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: clamp(10px, 1.6vw, 20px);
+  flex: 1;
+  min-height: 0;
+}
+
+.stage-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 6px;
+  padding: clamp(14px, 2.4vh, 26px) 16px;
+  border-radius: 24px;
+  border: 1px solid var(--line-strong);
+  background: linear-gradient(180deg, rgba(28, 18, 40, 0.92), rgba(14, 8, 20, 0.94));
+  overflow: hidden;
+  min-height: 0;
+}
+
+.stage-card-a {
+  border-color: rgba(247, 183, 51, 0.5);
+  box-shadow: inset 0 0 0 1px rgba(247, 183, 51, 0.1), 0 12px 40px rgba(0, 0, 0, 0.35);
+}
+
+.stage-card-b {
+  border-color: rgba(239, 62, 74, 0.5);
+  box-shadow: inset 0 0 0 1px rgba(239, 62, 74, 0.1), 0 12px 40px rgba(0, 0, 0, 0.35);
+}
+
+.stage-card.playing {
+  outline: 3px solid var(--gold-2);
+  outline-offset: -3px;
+}
+
+.stage-side-letter {
+  font-family: var(--font-display);
+  font-size: clamp(18px, 2.6vw, 30px);
+  letter-spacing: 0.12em;
+  line-height: 1;
+}
+
+.stage-card-a .stage-side-letter { color: var(--gold-2); }
+.stage-card-b .stage-side-letter { color: var(--red-2); }
+
+.stage-cover {
+  width: clamp(72px, 12vh, 140px);
+  height: clamp(72px, 12vh, 140px);
+  border-radius: 18px;
+  object-fit: cover;
+  border: 1px solid var(--line-strong);
+  background: var(--panel-2);
+}
+
+.stage-cover-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-display);
+  font-size: clamp(34px, 5vw, 60px);
+  color: var(--muted-2);
+}
+
+.stage-song-title {
+  margin: 4px 0 0;
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: clamp(30px, 4.8vw, 68px);
+  line-height: 0.98;
+  letter-spacing: 0.01em;
+  overflow-wrap: anywhere;
+}
+
+.stage-song-sub {
+  font-size: clamp(13px, 1.5vw, 19px);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.stage-song-artist {
+  font-size: clamp(14px, 1.7vw, 22px);
+  font-weight: 700;
+  color: var(--text);
+  opacity: 0.9;
+}
+
+.stage-side-result {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-top: 4px;
+}
+
+.stage-side-result strong {
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: clamp(34px, 5.2vw, 74px);
+  line-height: 1;
+}
+
+.stage-card-a .stage-side-result strong { color: var(--gold-2); }
+.stage-card-b .stage-side-result strong { color: var(--red-2); }
+
+.stage-side-result span {
+  font-size: clamp(13px, 1.6vw, 20px);
+  color: var(--muted);
+  font-weight: 700;
+}
+
+.stage-now-playing {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: rgba(247, 183, 51, 0.2);
+  border: 1px solid var(--gold);
+  color: var(--gold-2);
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+
+/* -------- Vote bar -------- */
+.stage-votebar-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.stage-votebar-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  font-family: var(--font-display);
+  font-size: clamp(22px, 3vw, 38px);
+  line-height: 1;
+}
+
+.stage-votebar-head > span:first-child { color: var(--gold-2); }
+.stage-votebar-head > span:last-child { color: var(--red-2); }
+
+.stage-votebar-total {
+  font-family: var(--font-body);
+  font-size: clamp(12px, 1.4vw, 17px);
+  font-weight: 700;
+  color: var(--muted);
+  letter-spacing: 0.04em;
+  text-align: center;
+}
+
+.stage-votebar {
+  display: flex;
+  height: clamp(20px, 3.4vh, 38px);
+  border-radius: 999px;
+  overflow: hidden;
+  border: 1px solid var(--line-strong);
+  background: var(--panel);
+}
+
+.stage-fill-a {
+  background: linear-gradient(90deg, var(--gold-deep), var(--gold), var(--gold-2));
+  transition: width 0.5s ease;
+}
+
+.stage-fill-b {
+  background: linear-gradient(90deg, var(--red-2), var(--red), var(--crimson));
+  transition: width 0.5s ease;
+}
+
+.stage-votebar-foot {
+  text-align: center;
+  font-size: clamp(12px, 1.4vw, 17px);
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  color: var(--text);
+  opacity: 0.85;
+}
+
+/* -------- Winner reveal -------- */
+.stage-reveal {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 10px;
+  padding: 24px 24px 56px;
+  animation: stage-reveal-in 0.45s ease;
+}
+
+@keyframes stage-reveal-in {
+  from { opacity: 0; transform: scale(0.94); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+.stage-reveal-kicker {
+  font-family: var(--font-display);
+  font-size: clamp(20px, 3vw, 36px);
+  letter-spacing: 0.4em;
+  color: var(--gold);
+}
+
+.stage-reveal-trophy {
+  font-size: clamp(48px, 10vh, 110px);
+  line-height: 1;
+}
+
+.stage-reveal-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: clamp(46px, 9vw, 130px);
+  line-height: 0.95;
+  color: var(--gold-2);
+  text-shadow: 0 0 46px rgba(247, 183, 51, 0.45);
+  overflow-wrap: anywhere;
+}
+
+.stage-reveal-artist {
+  font-size: clamp(18px, 2.6vw, 32px);
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+
+.stage-reveal-score {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 14px;
+  font-family: var(--font-display);
+  font-size: clamp(24px, 3.4vw, 44px);
+  margin-top: 6px;
+}
+
+.stage-score-a { color: var(--gold-2); }
+.stage-score-b { color: var(--red-2); }
+.stage-score-dash { color: var(--muted-2); }
+
+.stage-reveal-note {
+  margin: 0;
+  color: var(--muted);
+  font-weight: 700;
+}
+
+.stage-reveal-next {
+  margin: 14px 0 0;
+  font-size: clamp(13px, 1.5vw, 18px);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--muted);
+  animation: stage-blink 1.4s ease-in-out infinite;
+}
+
+@keyframes stage-blink {
+  0%, 100% { opacity: 0.45; }
+  50% { opacity: 1; }
+}
+
+/* -------- Idle / error -------- */
+.stage-idle {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 12px;
+  padding: 24px;
+}
+
+.stage-brand {
+  font-family: var(--font-display);
+  font-size: clamp(20px, 2.6vw, 32px);
+  letter-spacing: 0.3em;
+  color: var(--gold);
+}
+
+.stage-idle-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: clamp(48px, 9vw, 120px);
+  line-height: 1;
+  color: var(--text);
+}
+
+.stage-idle-sub {
+  margin: 0;
+  max-width: 680px;
+  font-size: clamp(16px, 2.2vw, 26px);
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.stage-idle-small {
+  margin: 0;
+  max-width: 640px;
+  font-size: clamp(13px, 1.5vw, 16px);
+  color: var(--muted-2);
+}
+
+.stage-login-link {
+  margin-top: 8px;
+}
+
+/* -------- Chat ticker (bottom bar, like a broadcast lower third) -------- */
+.stage-chat {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 46px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 22px;
+  padding: 0 18px;
+  background: rgba(8, 5, 12, 0.94);
+  border-top: 1px solid var(--line-strong);
+  z-index: 20;
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+.stage-chat-title {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-display);
+  font-size: 18px;
+  letter-spacing: 0.14em;
+  color: var(--red-2);
+}
+
+.stage-chat-title::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--red);
+  box-shadow: 0 0 10px var(--red);
+}
+
+.stage-chat-empty {
+  flex: none;
+  font-size: 14px;
+  color: var(--muted-2);
+}
+
+.stage-chat-line {
+  flex: none;
+  max-width: 70vw;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: clamp(13px, 1.4vw, 17px);
+  line-height: 1.3;
+  color: var(--text);
+}
+
+.stage-chat-line strong {
+  margin-right: 4px;
+}
+
+/* -------- Clean screen helpers -------- */
+.stage-clean-exit {
+  position: fixed;
+  right: 14px;
+  bottom: 14px;
+  z-index: 40;
+  border: 1px solid var(--line-strong);
+  background: rgba(8, 5, 12, 0.8);
+  color: var(--text);
+  border-radius: 999px;
+  padding: 9px 14px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.stage-clean-exit.subtle {
+  opacity: 0.35;
+}
+
+/* -------- Wide / landscape screens (YouTube, Twitch, desktop sharing) -------- */
+@media (min-width: 820px) and (min-aspect-ratio: 4/3) {
+  .stage-cards {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+/* Portrait / phone-width screens: compact single column so the whole battle fits on one screen. */
+@media (max-width: 819px) {
+  .stage-cover {
+    display: none;
+  }
+
+  .stage-battle {
+    gap: 8px;
+    padding-top: 10px;
+    padding-bottom: 48px;
+  }
+
+  .stage-card {
+    padding: 9px 12px;
+    gap: 2px;
+    border-radius: 18px;
+  }
+
+  .stage-side-letter {
+    font-size: clamp(15px, 4.4vw, 22px);
+  }
+
+  .stage-song-title {
+    font-size: clamp(26px, 8.4vw, 50px);
+    margin-top: 2px;
+  }
+
+  .stage-song-sub {
+    font-size: clamp(11px, 3.2vw, 15px);
+  }
+
+  .stage-song-artist {
+    font-size: clamp(12px, 3.6vw, 17px);
+  }
+
+  .stage-side-result {
+    margin-top: 0;
+    gap: 6px;
+  }
+
+  .stage-side-result strong {
+    font-size: clamp(28px, 9vw, 54px);
+  }
+
+  .stage-side-result span {
+    font-size: 12px;
+  }
+
+  .stage-timer {
+    padding: 4px 12px;
+    min-width: 104px;
+    border-radius: 12px;
+  }
+
+  .stage-timer strong {
+    font-size: clamp(28px, 8vw, 44px);
+  }
+
+  .stage-timer small {
+    font-size: 9px;
+    margin-bottom: 2px;
+  }
+
+  .stage-pills {
+    gap: 5px;
+  }
+
+  .stage-pill {
+    padding: 5px 9px;
+    font-size: 11px;
+  }
+
+  .stage-votebar-wrap {
+    gap: 4px;
+  }
+
+  .stage-votebar-head {
+    font-size: clamp(20px, 6vw, 30px);
+  }
+
+  .stage-votebar {
+    height: 18px;
+  }
+
+  .stage-votebar-foot {
+    font-size: 12px;
+  }
+
+  .stage-footer {
+    font-size: 10px;
+    padding: 2px 12px 4px;
+  }
+
+  .stage-reveal {
+    padding: 14px 16px 50px;
+    gap: 6px;
+  }
+
+  .stage-reveal-title {
+    font-size: clamp(40px, 12vw, 76px);
+  }
+
+  .stage-chat {
+    height: 40px;
+    gap: 12px;
+    padding: 0 12px;
+  }
+
+  .stage-chat-line {
+    max-width: 52vw;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stage-timer.final,
+  .stage-reveal,
+  .stage-reveal-next {
+    animation: none;
+  }
+}
