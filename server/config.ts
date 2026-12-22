@@ -20,6 +20,8 @@ export const IS_PROD = process.env.NODE_ENV === 'production';
 // Demo quick-login accounts (with passwords shown) are for local use and staging only.
 // They are off in production unless SBS_DEMO_LOGIN=1 is set on purpose.
 export const DEMO_LOGIN = process.env.SBS_DEMO_LOGIN ? process.env.SBS_DEMO_LOGIN === '1' : !IS_PROD;
+// The first account that signs up with this email becomes the site admin.
+export const ADMIN_EMAIL = (process.env.SBS_ADMIN_EMAIL || '').trim().toLowerCase();
 
 export const STRIPE_SECRET_KEY = process.env.STRIPE_SECRET_KEY || '';
 export const STRIPE_WEBHOOK_SECRET = process.env.STRIPE_WEBHOOK_SECRET || '';

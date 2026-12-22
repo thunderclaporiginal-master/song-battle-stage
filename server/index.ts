@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import multer from 'multer';
 import { Server } from 'socket.io';
-import { PORT, ROOT, UPLOAD_DIR, IS_PROD } from './config.ts';
+import { PORT, ROOT, UPLOAD_DIR, IS_PROD, ADMIN_EMAIL } from './config.ts';
 import { db } from './db.ts';
 import { api } from './routes.ts';
 import { attachSocket } from './socket.ts';
@@ -204,6 +204,14 @@ setInterval(() => {
     console.error('Stage clock error:', err);
   }
 }, 2000);
+
+// If an admin email is set and that user already exists (for example after a restart), make sure it has the admin role.
+if (ADMIN_EMAIL) {
+  const changed = db
+    .prepare("UPDATE users SET role = 'admin' WHERE lower(email) = ? AND role <> 'admin'")
+    .run(ADMIN_EMAIL);
+  if (changed.changes) console.log('Admin role set for the account with SBS_ADMIN_EMAIL.');
+}
 
 server.listen(PORT, '0.0.0.0', () => {
   const users = (db.prepare('SELECT COUNT(*) AS c FROM users').get() as any).c;

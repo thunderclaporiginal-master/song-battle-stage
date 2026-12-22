@@ -4,7 +4,7 @@ import bcrypt from 'bcryptjs';
 import crypto from 'node:crypto';
 import { parseBuffer } from 'music-metadata';
 import { db, nowIso } from './db.ts';
-import { AUDIO_MAX_BYTES, CATEGORIES, GENRES, UPLOAD_LIMITS, AUDIO_MIN_SECONDS, AUDIO_MAX_SECONDS } from './config.ts';
+import { AUDIO_MAX_BYTES, ADMIN_EMAIL, CATEGORIES, GENRES, UPLOAD_LIMITS, AUDIO_MIN_SECONDS, AUDIO_MAX_SECONDS } from './config.ts';
 import { attachUser, requireAuth, requireRole, signToken, type AuthedRequest } from './auth.ts';
 import { HttpError } from './errors.ts';
 import {
@@ -133,6 +133,7 @@ api.post(
     const password = String(req.body?.password || '');
     const name = String(req.body?.name || '').trim();
     const requestedRole = req.body?.role === 'creator' ? 'creator' : 'fan';
+    const role = ADMIN_EMAIL && email === ADMIN_EMAIL ? 'admin' : requestedRole;
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new HttpError(400, 'Enter a valid email address.');
     if (password.length < 8) throw new HttpError(400, 'Password must be at least 8 characters.');
     if (password.length > 72) throw new HttpError(400, 'Password is too long.');
@@ -163,7 +164,7 @@ api.post(
       .prepare(
         'INSERT INTO users (email, password_hash, name, handle, role, accent_color, last_ip_hash, last_active_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
       )
-      .run(email, hash, name, handle, requestedRole, '#f5b942', req.ipHash || null, now, now);
+      .run(email, hash, name, handle, role, '#f5b942', req.ipHash || null, now, now);
     const userId = Number(info.lastInsertRowid);
 
     // Duplicate-account heuristic: several new accounts from one network in a day.
