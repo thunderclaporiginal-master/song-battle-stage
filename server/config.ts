@@ -25,7 +25,7 @@ export const ADMIN_EMAIL = (process.env.SBS_ADMIN_EMAIL || '').trim().toLowerCas
 
 export const STRIPE_SECRET_KEY = process.env.STRIPE_SECRET_KEY || '';
 export const STRIPE_WEBHOOK_SECRET = process.env.STRIPE_WEBHOOK_SECRET || '';
-export const STRIPE_ENABLED = STRIPE_SECRET_KEY.startsWith('sk_test_') || STRIPE_SECRET_KEY.startsWith('sk_live_');
+export const STRIPE_ENABLED = /^(sk|rk)_(test|live)_/.test(STRIPE_SECRET_KEY);
 
 export const TIP_PLATFORM_FEE_PCT = Number(process.env.TIP_PLATFORM_FEE_PCT || 10);
 export const TOURNAMENT_PLATFORM_FEE_PCT = Number(process.env.TOURNAMENT_PLATFORM_FEE_PCT || 15);

@@ -15,8 +15,9 @@ import { HttpError } from './errors.ts';
 
 let stripeInstance: Stripe | null = null;
 
+// Stripe uses sk_ keys for full access and rk_ keys for secret keys with chosen permissions.
 export function stripeConfigured(): boolean {
-  return STRIPE_SECRET_KEY.startsWith('sk_test_') || STRIPE_SECRET_KEY.startsWith('sk_live_');
+  return /^(sk|rk)_(test|live)_/.test(STRIPE_SECRET_KEY);
 }
 
 export function stripeClient(): Stripe | null {
@@ -26,8 +27,8 @@ export function stripeClient(): Stripe | null {
 }
 
 export function stripePaymentMode(): 'test' | 'stripe-test' | 'live' {
-  if (STRIPE_SECRET_KEY.startsWith('sk_live_')) return 'live';
-  if (STRIPE_SECRET_KEY.startsWith('sk_test_')) return 'stripe-test';
+  if (/^(sk|rk)_live_/.test(STRIPE_SECRET_KEY)) return 'live';
+  if (/^(sk|rk)_test_/.test(STRIPE_SECRET_KEY)) return 'stripe-test';
   return 'test';
 }
 
