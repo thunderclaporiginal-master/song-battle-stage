@@ -34,7 +34,7 @@ const DOCS: Record<LegalDoc, Doc> = {
           'Your vote unlocks after 20 seconds of listening to either song. One vote per account per battle.',
           'After you vote, the labels drop: AI, Hybrid, AI-Assisted, or Organic. Then you see who made each song and who won.',
           'You can also call the winner for points, send an optional tip, and use chat. A tip never counts as a vote.',
-          'Some extra features are paid passes, such as Fan Pass. They are in test mode now.',
+          'Some extra features are paid passes, such as Fan Pass.',
         ],
       },
       {
@@ -66,9 +66,9 @@ const DOCS: Record<LegalDoc, Doc> = {
         ],
       },
       {
-        title: 'Payments right now',
+        title: 'Payments',
         paragraphs: [
-          'All payments are in test mode. Test cards are used and no real money moves. When live payments start, this page and the price pages will show it.',
+          "Card payments are handled by Stripe on Stripe's secure checkout page. We never see or store your full card number. Apple Pay and Google Pay show at checkout when available on your device. Monthly plans renew each month until you cancel.",
         ],
       },
     ],
@@ -110,12 +110,12 @@ const DOCS: Record<LegalDoc, Doc> = {
         ],
       },
       {
-        title: '4. Payments, prices, and test mode',
+        title: '4. Payments, prices, and billing',
         bullets: [
-          'Prices show on the site before you pay. Current test prices are: battle entry $5.00 per battle (new creators get 1 free first battle), Creator Pro $9.99 per month, Artist Store $4.99 per month, Fan Pass $4.99 per month, battle room $9.99 for 30 days, Featured slot $4.99 for 24 hours or $9.99 for 72 hours, Prime Time $14.99 for 72 hours, and sponsor slots as shown on the sponsor page.',
-          'All payments are in test mode until we say otherwise in writing on the site. Test payments use test cards. No real money moves.',
-          'When live payments start, card payments are handled by Stripe. Subscriptions renew each month until you cancel.',
-          'You can request a refund from your wallet page. Approved refunds return the full payment amount. We absorb the card fee.',
+          'Prices show on the site before you pay. Current prices are: battle entry $5.00 per battle (new creators get 1 free first battle), Creator Pro $9.99 per month, Artist Store $4.99 per month, Fan Pass $4.99 per month, battle room $9.99 for 30 days, Featured slot $4.99 for 24 hours or $9.99 for 72 hours, Prime Time $14.99 for 72 hours, and sponsor slots as shown on the sponsor page.',
+          "Card payments are handled by Stripe on Stripe's secure checkout page. We never see or store your full card number. Apple Pay and Google Pay show at checkout when available.",
+          'Subscriptions renew each month until you cancel. You can manage or cancel a subscription with the Manage / Cancel Subscription button, which opens the Stripe Customer Portal.',
+          'You can request a refund from your wallet page. Approved refunds return the full payment amount. We absorb the card fee. Approved refunds return to your card in 5 to 10 business days after approval.',
           'Fans join free to chat and vote. Creators pay to enter battles after one free first battle.',
         ],
       },
@@ -301,7 +301,11 @@ const DOCS: Record<LegalDoc, Doc> = {
         title: '1. DMCA agent',
         paragraphs: [
           'Send copyright complaints to thunderclapmaster@mail.grokbot.com, or use the Report button in the app and write "Copyright notice" in the details.',
-          'Before live money starts, our DMCA agent details (agent name, street address, phone, and e-mail) must be listed here and registered with the U.S. Copyright Office. Registration costs $6 and must be renewed every 3 years.',
+        ],
+        bullets: [
+          "Before live payments start, we must complete our DMCA designated agent listing. The listing needs: (1) the designated agent's full legal name, (2) a street address, (3) a phone number, and (4) an e-mail address.",
+          'These same four details must show on this page and be registered in the U.S. Copyright Office DMCA Designated Agent Directory. Registration costs $6 and must be renewed every 3 years.',
+          'Current status: those four agent details are not yet filled in. Copyright contact now goes to thunderclapmaster@mail.grokbot.com. Add the full agent details here and register them with the U.S. Copyright Office before live payments start.',
         ],
       },
       {
@@ -341,7 +345,7 @@ const DOCS: Record<LegalDoc, Doc> = {
     kicker: 'Legal',
     title: 'REFUNDS AND BILLING',
     updated: UPDATED,
-    intro: 'This page explains prices, renewals, and refunds. All payments are in test mode now. No real money moves.',
+    intro: 'This page explains prices, renewals, and refunds. Card payments are handled by Stripe.',
     sections: [
       {
         title: '1. Prices',
@@ -360,7 +364,8 @@ const DOCS: Record<LegalDoc, Doc> = {
         title: '2. Renewals and cancellation',
         bullets: [
           'Monthly passes renew each month until you cancel.',
-          'You can cancel before the next renewal date. You keep the pass until it ends.',
+          'You can cancel before the next renewal date with the Manage / Cancel Subscription button, which opens the Stripe Customer Portal.',
+          'You keep the pass until the paid period ends.',
           'One-time items, such as battle entry or a room fee, do not renew.',
         ],
       },
@@ -369,7 +374,8 @@ const DOCS: Record<LegalDoc, Doc> = {
         bullets: [
           'You can request a refund from the payment receipt in your wallet.',
           'Approved refunds return the full payment amount. We absorb the card fee. No card fee is taken from your refund.',
-          'If you leave a battle queue before a match, your test battle entry is refunded automatically. A free first battle comes back instead.',
+          'Approved refunds return to your card in 5 to 10 business days after approval. Your bank may add a short extra time.',
+          'If you leave a battle queue before a match, your battle entry is refunded automatically. A free first battle comes back instead.',
           'An admin reviews each refund request. You get a message with the decision.',
           'We may deny a refund in a case of clear abuse or fraud.',
         ],
@@ -406,7 +412,7 @@ const DOCS: Record<LegalDoc, Doc> = {
         bullets: [
           'Fans listen and vote in blind battles. The song with the most valid votes wins that battle.',
           'In an 8-song bracket, winners move forward until one champion is left. The champion gets the top prize and the runner-up gets the second prize.',
-          'No random draw, coin flip, or lottery is used to pick a winner.',
+          'No random draw or lottery is used to pick a winner. Left and right song sides are placed at random, and placement never changes the result.',
           'Votes from fake accounts, bots, or vote buying are removed. A result may be corrected if these changed it.',
           'The stage team\'s decisions on eligibility and results are final, but you can send an appeal through the Report button in the app and write "Appeal" in the details.',
         ],
@@ -434,8 +440,8 @@ const DOCS: Record<LegalDoc, Doc> = {
         paragraphs: ['Featured slots and sponsor slots can show a song or brand on the site. They never add votes or change a result.'],
       },
       {
-        title: '6. Test mode',
-        paragraphs: ['All contests and prizes are in test mode now. No real money is paid until the site says live payments are on.'],
+        title: '6. Payments',
+        paragraphs: ['Card payments are handled by Stripe. Paid entries, prizes, and payouts follow these rules and the Terms of Service.'],
       },
     ],
   },

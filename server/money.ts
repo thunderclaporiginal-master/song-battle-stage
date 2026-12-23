@@ -12,6 +12,15 @@ import {
   STRIPE_SECRET_KEY,
 } from './config.ts';
 import { HttpError } from './errors.ts';
+import {
+  CheckoutCapture,
+  getFulfillPaymentId,
+  isCapturing,
+  registerPurpose,
+  registerSubscriptionHandlers,
+  refundStripePayment,
+  stripePaymentMode,
+} from './checkout.ts';
 import { broadcast, userRoom } from './bus.ts';
 import { createBattle, finalizeExpiredBattles, getUserById, isFanPass, isPro, isStoreActive, notify, serializeSong } from './engine.ts';
 import { setBattleFinalizedHook } from './hooks.ts';
@@ -26,14 +35,15 @@ export function formatMoney(cents: number): string {
   return `$${(Number(cents || 0) / 100).toFixed(2)}`;
 }
 
-export function paymentsMode(): 'test' | 'live' {
-  if (STRIPE_SECRET_KEY.startsWith('sk_live_') && process.env.SBS_LIVE_PAYMENTS_APPROVED === '1') return 'live';
-  return 'test';
+export function paymentsMode(): 'test' | 'stripe-test' | 'live' {
+  return stripePaymentMode();
 }
 
-function assertTestMode(): void {
-  if (STRIPE_SECRET_KEY.startsWith('sk_live_') && process.env.SBS_LIVE_PAYMENTS_APPROVED !== '1') {
-    throw new HttpError(503, 'Live payments are turned off. Test mode only until the stage owner approves live money.');
+// Local test mode (no Stripe key) is the only mode that takes a test card number.
+// With a Stripe key, every charge goes through Stripe Checkout.
+function assertLocalTestMode(): void {
+  if (STRIPE_SECRET_KEY && !getFulfillPaymentId()) {
+    throw new HttpError(409, 'Use the secure Stripe Checkout page to pay. Card numbers are never sent to this server.');
   }
 }
 
@@ -118,7 +128,7 @@ function createPaymentAttempt(input: {
   meta?: Record<string, any>;
   cardNumber?: unknown;
 }): PaymentAttempt {
-  assertTestMode();
+  assertLocalTestMode();
   const user = getUserById(input.userId);
   if (!user) throw new HttpError(401, 'Log in to continue.');
   if (user.suspended) throw new HttpError(403, 'This account is suspended.');
@@ -155,6 +165,36 @@ export function payAndFulfill(
   input: Parameters<typeof createPaymentAttempt>[0],
   fulfill: (payment: any) => void,
 ): PaymentAttempt {
+  // Stripe Checkout return path: use the pending payment row that was paid on Stripe.
+  const fulfillId = getFulfillPaymentId();
+  if (fulfillId) {
+    const tx = db.transaction(() => {
+      const row = getPaymentRow(fulfillId);
+      if (!row) throw new HttpError(404, 'Payment not found.');
+      if (row.status === 'paid' || row.status === 'refunded') return { paid: row.status === 'paid', payment: row };
+      if (row.status !== 'pending') throw new HttpError(409, 'This payment is no longer pending.');
+      const now = nowIso();
+      const code = row.receipt_code || receiptCode();
+      db.prepare("UPDATE payments SET status = 'paid', receipt_code = ?, paid_at = ?, failure_reason = NULL WHERE id = ?").run(code, now, row.id);
+      const paid = getPaymentRow(row.id);
+      fulfill(paid);
+      return { paid: true, payment: paid };
+    });
+    return tx();
+  }
+  // Real Stripe mode: stop before any charge and hand the validated payment to Checkout.
+  if (isCapturing() && input.amountCents > 0) {
+    throw new CheckoutCapture({
+      userId: input.userId,
+      purpose: input.purpose,
+      amountCents: input.amountCents,
+      platformFeeCents: input.platformFeeCents ?? input.amountCents,
+      processorFeeCents: input.processorFeeCents,
+      creatorId: input.creatorId ?? null,
+      meta: input.meta || {},
+      subscription: ['creator_pro', 'artist_store', 'fan_pass'].includes(input.purpose),
+    });
+  }
   const tx = db.transaction(() => {
     const attempt = createPaymentAttempt(input);
     if (attempt.paid) fulfill(attempt.payment);
@@ -165,7 +205,7 @@ export function payAndFulfill(
 
 export function requirePaid(attempt: PaymentAttempt): any {
   if (!attempt.paid) {
-    throw new HttpError(402, 'Payment failed in test mode. The test card was declined. No money moved.', {
+    throw new HttpError(402, 'Payment failed. The card was declined. No money moved.', {
       paymentId: attempt.payment.id,
       paymentStatus: 'failed',
     });
@@ -257,7 +297,7 @@ function applyTip(payment: any, opts: { notifyUser?: boolean } = {}): void {
       payment.user_id,
       'payment_receipt',
       'Payment complete',
-      `Your tip of ${formatMoney(payment.amount_cents)} was paid in test mode. Receipt ${payment.receipt_code}.`,
+      `Your tip of ${formatMoney(payment.amount_cents)} was paid. Receipt ${payment.receipt_code}.`,
       '/wallet',
     );
   }
@@ -319,7 +359,7 @@ export function sendTip(userId: number, battleId: number, input: any): any {
     processorFeeCents,
     platformFeeCents,
     netCents,
-    message: `Tip sent to the artist behind Song ${side} in test mode. The artist gets ${formatMoney(netCents)} after the card fee (${formatMoney(processorFeeCents)}) and the platform cut. A tip is not a vote. Test receipt ${payment.receipt_code}.`,
+    message: `Tip sent to the artist behind Song ${side}. The artist gets ${formatMoney(netCents)} after the card fee (${formatMoney(processorFeeCents)}) and the platform cut. A tip is not a vote. Receipt ${payment.receipt_code}.`,
   };
 }
 
@@ -339,7 +379,7 @@ function applyPro(payment: any, opts: { notifyUser?: boolean } = {}): void {
     '/pro',
   );
   if (opts.notifyUser) {
-    notify(user.id, 'payment_receipt', 'Payment complete', `Creator Pro paid in test mode. Receipt ${payment.receipt_code}.`, '/wallet');
+    notify(user.id, 'payment_receipt', 'Payment complete', `Creator Pro paid. Receipt ${payment.receipt_code}.`, '/wallet');
   }
 }
 
@@ -366,7 +406,7 @@ export function subscribeCreatorPro(userId: number, input: any): any {
     receiptCode: payment.receipt_code,
     plan: 'pro',
     planRenewsAt: updated.plan_renews_at,
-    message: `Creator Pro is active. Test receipt ${payment.receipt_code}.`,
+    message: `Creator Pro is active. Receipt ${payment.receipt_code}.`,
   };
 }
 
@@ -393,7 +433,6 @@ export function hasFreeFirstBattle(userId: number): boolean {
 
 // A free first battle is a paid test receipt with a $0.00 amount and no card charge.
 function createFreeBattleEntry(userId: number, song: any, mode: string): any {
-  assertTestMode();
   const now = nowIso();
   const summary = `Free first battle · "${song.title}"`;
   const meta = { songId: song.id, mode, songTitle: song.title, stage: 'queued', summary, freeBattle: true };
@@ -413,7 +452,8 @@ export function chargeBattleEntry(userId: number, songId: number, mode: string, 
   const song = db.prepare('SELECT * FROM songs WHERE id = ?').get(songId) as any;
   if (!song) throw new HttpError(404, 'Song not found.');
   // Free first battle: no card is needed and no money moves.
-  if (hasFreeFirstBattle(userId)) return createFreeBattleEntry(userId, song, mode);
+  // When a Stripe payment is being completed, use the paid row instead.
+  if (!getFulfillPaymentId() && hasFreeFirstBattle(userId)) return createFreeBattleEntry(userId, song, mode);
   const price = PRICING.battleEntryCents;
   const summary = `Battle entry · "${song.title}"`;
   const attempt = payAndFulfill(
@@ -471,7 +511,7 @@ export function refundBattleEntryPayment(paymentId: number | null | undefined, r
     if (refundCents <= 0) return 0;
     const info = db
       .prepare("INSERT INTO refunds (payment_id, user_id, amount_cents, reason, status, admin_note, created_at, resolved_at, resolved_by) VALUES (?, ?, ?, ?, 'approved', ?, ?, ?, NULL)")
-      .run(payment.id, payment.user_id, refundCents, reason, 'Automatic refund in test mode. No money moved.', now, now);
+      .run(payment.id, payment.user_id, refundCents, reason, 'Automatic refund.', now, now);
     const refundId = Number(info.lastInsertRowid);
     db.prepare("UPDATE payments SET status = 'refunded' WHERE id = ?").run(payment.id);
     addLedger(payment.user_id, 'refund', refundCents, `Refund · ${meta.summary || 'Battle entry'} (${reason})`, 'refund', refundId);
@@ -485,9 +525,10 @@ export function refundBattleEntryPayment(paymentId: number | null | undefined, r
       payment.user_id,
       'refund_update',
       'Battle entry refunded',
-      `Your full ${formatMoney(refundCents)} test battle entry refund is on its way because ${reason.toLowerCase()} Receipt ${payment.receipt_code || payment.id}.`,
+      `Your full ${formatMoney(refundCents)} battle entry refund is on its way because ${reason.toLowerCase()} Receipt ${payment.receipt_code || payment.id}.`,
       '/wallet',
     );
+    if (payment.provider === 'stripe') refundStripePayment(payment, refundCents);
     return refundCents;
   });
   return tx();
@@ -551,7 +592,7 @@ function applyFeatured(payment: any, opts: { notifyUser?: boolean } = {}): void 
     `/battle/${battle.id}`,
   );
   if (opts.notifyUser) {
-    notify(payment.user_id, 'payment_receipt', 'Payment complete', `Featured slot paid in test mode. Receipt ${payment.receipt_code}.`, '/wallet');
+    notify(payment.user_id, 'payment_receipt', 'Payment complete', `Featured slot paid. Receipt ${payment.receipt_code}.`, '/wallet');
   }
   broadcast('lobby:update', { battleId: battle.id, event: 'featured' });
 }
@@ -599,8 +640,8 @@ export function bookFeaturedSlot(userId: number, input: any): any {
     primeTime: pkg.primeTime,
     featuredUntil: updated.featured_until,
     message: pkg.primeTime
-      ? `Prime time slot booked. This battle is on the homepage in Prime Time. Test receipt ${payment.receipt_code}.`
-      : `Featured slot booked. This battle is on the homepage. Test receipt ${payment.receipt_code}.`,
+      ? `Prime time slot booked. This battle is on the homepage in Prime Time. Receipt ${payment.receipt_code}.`
+      : `Featured slot booked. This battle is on the homepage. Receipt ${payment.receipt_code}.`,
   };
 }
 
@@ -686,8 +727,8 @@ export function promoteTarget(userId: number, input: any): any {
     primeTime: pkg.primeTime,
     promotedUntil: updated.promoted_until,
     message: pkg.primeTime
-      ? `Song Prime Time booked. This song is promoted on the stage in Prime Time. Test receipt ${payment.receipt_code}.`
-      : `Song promotion booked. This song is promoted on the stage. Test receipt ${payment.receipt_code}.`,
+      ? `Song Prime Time booked. This song is promoted on the stage in Prime Time. Receipt ${payment.receipt_code}.`
+      : `Song promotion booked. This song is promoted on the stage. Receipt ${payment.receipt_code}.`,
   };
 }
 
@@ -707,7 +748,7 @@ export function getPromotedSongs(): any[] {
 // Payout setup uses a hosted payment processor page. No bank details are stored here.
 // ---------------------------------------------------------------------------
 const payoutSessions = new Map<string, { userId: number; createdAt: number }>();
-const PROCESSOR_NAME = 'Secure payment processor (test mode)';
+const PROCESSOR_NAME = 'Secure payment processor';
 
 export function processorFeeFor(amountCents: number): number {
   return Math.round((amountCents * PRICING.processorFeePct) / 100) + PRICING.processorFeeFixedCents;
@@ -729,7 +770,7 @@ function applyArtistStore(payment: any, opts: { notifyUser?: boolean } = {}): vo
     '/me',
   );
   if (opts.notifyUser) {
-    notify(user.id, 'payment_receipt', 'Payment complete', `Artist Store add-on paid in test mode. Receipt ${payment.receipt_code}.`, '/wallet');
+    notify(user.id, 'payment_receipt', 'Payment complete', `Artist Store add-on paid. Receipt ${payment.receipt_code}.`, '/wallet');
   }
 }
 
@@ -757,7 +798,7 @@ export function subscribeArtistStore(userId: number, input: any): any {
     storeActive: isStoreActive(updated),
     storeUntil: updated.store_until,
     priceCents: PRICING.artistStoreCents,
-    message: `Artist Store is active. List your songs on your profile. Test receipt ${payment.receipt_code}.`,
+    message: `Artist Store is active. List your songs on your profile. Receipt ${payment.receipt_code}.`,
   };
 }
 
@@ -867,7 +908,7 @@ export function buyStoreSong(userId: number, songId: number, input: any): any {
         userId,
         'purchase_receipt',
         'Purchase complete',
-        `You bought "${song.title}" for ${formatMoney(priceCents)} in test mode. Receipt ${payment.receipt_code}.`,
+        `You bought "${song.title}" for ${formatMoney(priceCents)}. Receipt ${payment.receipt_code}.`,
         `/song/${song.id}`,
       );
       // Automatic payout when the artist has connected payouts on the secure processor page.
@@ -883,7 +924,7 @@ export function buyStoreSong(userId: number, songId: number, input: any): any {
             freshCreator.id,
             artistNet,
             freshCreator.processor_account_id,
-            `Automatic payout for sale of "${song.title}". Processor fee ${formatMoney(procFee)}. No platform cut. Test mode: no real money moved.`,
+            `Automatic payout for sale of "${song.title}". Processor fee ${formatMoney(procFee)}. No platform cut.`,
             `TEST-AUTO-${String(payment.id).padStart(5, '0')}`,
             nowIso(),
             nowIso(),
@@ -924,7 +965,7 @@ export function buyStoreSong(userId: number, songId: number, input: any): any {
     artistNetCents: artistNet,
     platformFeeCents: 0,
     owned: true,
-    message: `You bought "${song.title}". Test receipt ${row.receipt_code}. No platform cut. The artist keeps ${formatMoney(artistNet)} after the ${formatMoney(procFee)} processor fee.`,
+    message: `You bought "${song.title}". Receipt ${row.receipt_code}. No platform cut. The artist keeps ${formatMoney(artistNet)} after the ${formatMoney(procFee)} processor fee.`,
   };
 }
 
@@ -1030,7 +1071,7 @@ export function getStorePayoutSession(userId: number, token: string): any {
     payoutsEnabled: !!user.payouts_enabled,
     accountId: user.processor_account_id || null,
     bankDetailsStored: false,
-    message: 'This is the secure payment processor page. Enter payout details only on the processor page, never in the stage app. Test mode: no real money moves.',
+    message: 'This is the secure payment processor page. Enter payout details only on the processor page, never in the stage app.',
   };
 }
 
@@ -1048,7 +1089,7 @@ export function completeStorePayoutSetup(userId: number, input: any): any {
     userId,
     'payout_update',
     'Payouts connected',
-    `Payout setup is complete on the secure payment processor page (test mode). Automatic payouts and receipts are on for song sales. Only processor account ${accountId} is stored in the app. No bank details are stored.`,
+    `Payout setup is complete on the secure payment processor page. Automatic payouts and receipts are on for song sales. Only processor account ${accountId} is stored in the app. No bank details are stored.`,
     '/me',
   );
   return {
@@ -1359,7 +1400,7 @@ export function enterTournament(userId: number, tournamentId: number, input: any
         userId,
         'tournament_entered',
         'You are in the tournament!',
-        `"${check.song.title}" is entered in ${t.name}. Entry ${count + 1} of ${t.max_entries}.${fee > 0 ? ` Test receipt ${payment.receipt_code}.` : ''}`,
+        `"${check.song.title}" is entered in ${t.name}. Entry ${count + 1} of ${t.max_entries}.${fee > 0 ? ` Receipt ${payment.receipt_code}.` : ''}`,
         `/tournaments/${t.id}`,
       );
       broadcast('tournament:update', { tournamentId: t.id, entries: count + 1 });
@@ -1374,8 +1415,8 @@ export function enterTournament(userId: number, tournamentId: number, input: any
     receiptCode: payment.receipt_code,
     message:
       detail.tournament.status === 'live'
-        ? `You are in! The bracket is live. Test receipt ${payment.receipt_code}.`
-        : `You are in! Entry ${detail.tournament.entriesCount} of ${detail.tournament.maxEntries}. Test receipt ${payment.receipt_code}.`,
+        ? `You are in! The bracket is live. Receipt ${payment.receipt_code}.`
+        : `You are in! Entry ${detail.tournament.entriesCount} of ${detail.tournament.maxEntries}. Receipt ${payment.receipt_code}.`,
   };
 }
 
@@ -1769,13 +1810,13 @@ export function requestPayout(userId: number, input: any): any {
     userId,
     'payout_update',
     'Payout requested',
-    `Your ${formatMoney(amountCents)} payout request is in the admin money queue. Test mode: no real money moves.`,
+    `Your ${formatMoney(amountCents)} payout request is in the admin money queue.`,
     '/wallet',
   );
   return {
     payout: serializePayout(db.prepare('SELECT * FROM payouts WHERE id = ?').get(payoutId)),
     wallet: getWallet(userId),
-    message: 'Payout requested. The admin money queue will review it. Test mode: no real money moves.',
+    message: 'Payout requested. The admin money queue will review it.',
   };
 }
 
@@ -1796,7 +1837,7 @@ export function requestRefund(userId: number, paymentId: number, input: any): an
   const payment = db.prepare('SELECT * FROM payments WHERE id = ?').get(paymentId) as any;
   if (!payment || payment.user_id !== userId) throw new HttpError(404, 'Payment not found.');
   if (payment.status !== 'paid') {
-    throw new HttpError(409, payment.status === 'refunded' ? 'This payment was already refunded.' : 'Only a paid test payment can be refunded.');
+    throw new HttpError(409, payment.status === 'refunded' ? 'This payment was already refunded.' : 'Only a paid payment can be refunded.');
   }
   const existing = db.prepare("SELECT id FROM refunds WHERE payment_id = ? AND status IN ('requested', 'approved') LIMIT 1").get(paymentId);
   if (existing) throw new HttpError(409, 'A refund request for this payment is already handled or waiting in the admin money queue.');
@@ -1957,27 +1998,28 @@ export function resolveRefund(adminId: number, refundId: number, input: any): an
     reversePurposeForRefund(payment, refund);
     db.prepare("UPDATE payments SET status = 'refunded' WHERE id = ?").run(payment.id);
     db.prepare("UPDATE refunds SET status = 'approved', admin_note = ?, resolved_at = ?, resolved_by = ? WHERE id = ?").run(
-      note || 'Refund approved in test mode.',
+      note || 'Refund approved.',
       nowIso(),
       adminId,
       refund.id,
     );
   });
   tx();
+  if (action === 'approve' && payment) refundStripePayment(payment, refund.amount_cents);
   const updated = db.prepare('SELECT * FROM refunds WHERE id = ?').get(refund.id);
   notify(
     refund.user_id,
     'refund_update',
     action === 'approve' ? 'Refund approved' : 'Refund denied',
     action === 'approve'
-      ? `Your ${formatMoney(refund.amount_cents)} refund was approved in test mode. No real money moved.`
+      ? `Your ${formatMoney(refund.amount_cents)} refund was approved. It returns to your card in 5 to 10 business days.`
       : `Your refund request was denied. ${note || 'See the admin note in your wallet.'}`,
     '/wallet',
   );
   return {
     refund: serializeRefund(updated),
     payment: payment ? serializePayment(getPaymentRow(payment.id)) : null,
-    message: action === 'approve' ? 'Refund approved in test mode.' : 'Refund request denied.',
+    message: action === 'approve' ? 'Refund approved.' : 'Refund request denied.',
   };
 }
 
@@ -1998,7 +2040,7 @@ export function resolvePayout(adminId: number, payoutId: number, input: any): an
         reference,
         now,
         adminId,
-        note || 'Marked paid in test mode. No real money moved.',
+        note || 'Marked paid.',
         payout.id,
       );
     } else if (action === 'cancel') {
@@ -2019,7 +2061,7 @@ export function resolvePayout(adminId: number, payoutId: number, input: any): an
   const updated = db.prepare('SELECT * FROM payouts WHERE id = ?').get(payout.id);
   const message =
     action === 'paid'
-      ? 'Payout marked paid in test mode.'
+      ? 'Payout marked paid.'
       : action === 'cancel'
         ? 'Payout cancelled. Money returned to the creator wallet.'
         : 'Dispute reviewed. Payout stands.';
@@ -2070,13 +2112,13 @@ export function resolveFailedPayment(adminId: number, paymentId: number, input: 
     } else {
       throw new HttpError(400, 'This payment type cannot be retried.');
     }
-    notify(fresh.user_id, 'payment_receipt', 'Payment retried and paid', `Your ${formatMoney(fresh.amount_cents)} payment went through in test mode. Receipt ${code}.`, '/wallet');
+    notify(fresh.user_id, 'payment_receipt', 'Payment retried and paid', `Your ${formatMoney(fresh.amount_cents)} payment went through. Receipt ${code}.`, '/wallet');
   });
   tx();
   return {
     payment: serializePayment(getPaymentRow(payment.id)),
     receiptCode: getPaymentRow(payment.id).receipt_code,
-    message: `Payment retried and paid in test mode. Receipt ${getPaymentRow(payment.id).receipt_code}.`,
+    message: `Payment retried and paid. Receipt ${getPaymentRow(payment.id).receipt_code}.`,
   };
 }
 
@@ -2214,4 +2256,78 @@ export function getCreatorAnalytics(userId: number): any {
     tournaments: tournaments.map((t) => ({ id: t.id, name: t.name, status: t.status, startsAt: t.starts_at, songId: t.song_id })),
     serverNow: nowIso(),
   };
+}
+
+// ---------------------------------------------------------------------------
+// Stripe Checkout replay registry and monthly subscription renewals.
+// ---------------------------------------------------------------------------
+registerPurpose('tip', (userId, input) => sendTip(userId, Number(input.battleId), input));
+registerPurpose('creator_pro', (userId, input) => subscribeCreatorPro(userId, input));
+registerPurpose('featured_slot', (userId, input) => bookFeaturedSlot(userId, input));
+registerPurpose('promotion', (userId, input) => promoteTarget(userId, input));
+registerPurpose('artist_store', (userId, input) => subscribeArtistStore(userId, input));
+registerPurpose('song_sale', (userId, input) => buyStoreSong(userId, Number(input.songId), input));
+registerPurpose('tournament_entry', (userId, input) => enterTournament(userId, Number(input.tournamentId), input));
+
+const SUB_SUMMARY: Record<string, string> = {
+  creator_pro: 'Creator Pro monthly plan',
+  artist_store: 'Artist Store add-on monthly plan',
+  fan_pass: 'Fan Pass monthly plan',
+};
+
+// Stripe charges the monthly plan again. Extend access by 30 days and record the payment.
+function renewSubscriptionAccess(purpose: string, userId: number, amountCents: number, ref: string): void {
+  const user = getUserById(userId);
+  if (!user) return;
+  const now = nowIso();
+  const procFee = processorFeeFor(amountCents);
+  const platformFee = Math.max(0, amountCents - procFee);
+  const summary = `${SUB_SUMMARY[purpose] || 'Monthly plan'} · renewal`;
+  const code = receiptCode();
+  if (purpose === 'creator_pro') {
+    const base = user.plan_renews_at && user.plan_renews_at > now ? new Date(user.plan_renews_at) : new Date();
+    db.prepare("UPDATE users SET plan = 'pro', plan_renews_at = ? WHERE id = ?").run(addDaysIso(PRICING.proDays, base), user.id);
+  } else if (purpose === 'artist_store') {
+    const base = user.store_until && user.store_until > now ? new Date(user.store_until) : new Date();
+    db.prepare('UPDATE users SET store_until = ? WHERE id = ?').run(addDaysIso(PRICING.store.days, base), user.id);
+  } else if (purpose === 'fan_pass') {
+    const base = user.fan_pass_until && user.fan_pass_until > now ? new Date(user.fan_pass_until) : new Date();
+    db.prepare('UPDATE users SET fan_pass_until = ? WHERE id = ?').run(addDaysIso(PRICING.fanPassDays, base), user.id);
+  }
+  const info = db
+    .prepare(
+      `INSERT INTO payments (user_id, purpose, amount_cents, platform_fee_cents, processor_fee_cents, creator_id, status, provider, meta, receipt_code, created_at, paid_at)
+       VALUES (?, ?, ?, ?, ?, NULL, 'paid', 'stripe', ?, ?, ?, ?)`,
+    )
+    .run(user.id, purpose, amountCents, platformFee, procFee, JSON.stringify({ summary, renewal: true, stripeRef: ref }), code, now, now);
+  const renewalPaymentId = Number(info.lastInsertRowid);
+  addLedger(user.id, 'plan_renewal', -amountCents, summary, 'payment', renewalPaymentId);
+  addLedger(platformLedgerUserId(), 'platform_fee', platformFee, `Plan renewal payment #${renewalPaymentId} (after card fee)`, 'payment', renewalPaymentId);
+  notify(user.id, 'payment_receipt', 'Payment complete', `Your ${summary} was paid. Receipt ${code}.`, '/wallet');
+  broadcast('money:update', { event: 'renewal', purpose }, userRoom(user.id));
+}
+
+// The Stripe subscription ended (cancelled or not renewed). Turn off the plan.
+function cancelSubscriptionAccess(purpose: string, userId: number): void {
+  const user = getUserById(userId);
+  if (!user) return;
+  if (purpose === 'creator_pro') {
+    db.prepare("UPDATE users SET plan = 'free', plan_renews_at = NULL, stripe_sub_pro = NULL WHERE id = ?").run(userId);
+  } else if (purpose === 'artist_store') {
+    db.prepare('UPDATE users SET store_until = NULL, store_active = 0 WHERE id = ?').run(userId);
+    db.prepare('UPDATE songs SET store_active = 0 WHERE creator_id = ?').run(userId);
+    db.prepare('UPDATE users SET stripe_sub_store = NULL WHERE id = ?').run(userId);
+  } else if (purpose === 'fan_pass') {
+    db.prepare('UPDATE users SET fan_pass_until = NULL, stripe_sub_fan = NULL WHERE id = ?').run(userId);
+  }
+  const label = SUB_SUMMARY[purpose] || 'Monthly plan';
+  notify(userId, 'plan_ended', 'Subscription ended', `Your ${label} ended. You can subscribe again any time from the site.`, '/wallet');
+}
+
+for (const purpose of ['creator_pro', 'artist_store', 'fan_pass']) {
+  registerSubscriptionHandlers(
+    purpose,
+    (userId, amountCents, ref) => renewSubscriptionAccess(purpose, userId, amountCents, ref),
+    (userId) => cancelSubscriptionAccess(purpose, userId),
+  );
 }

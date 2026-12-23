@@ -29,6 +29,7 @@ import {
 } from 'lucide-react';
 import { api, errorMessage, formatCents } from '../api';
 import { useAuth } from '../auth';
+import { goToCheckout, isLocalTestMode, ManageSubscriptionButton, PayLegalLinks, usePaymentMode } from '../payments';
 import ShareMenu from '../components/ShareMenu';
 import SongCover from '../components/SongCover';
 import type { Profile, Song } from '../types';
@@ -65,6 +66,8 @@ export default function ProfilePage() {
   const [challengeError, setChallengeError] = useState('');
   const [challengeResult, setChallengeResult] = useState('');
   const [storeData, setStoreData] = useState<any>(null);
+  const paymentMode = usePaymentMode();
+  const localTest = isLocalTestMode(paymentMode);
   const [storeCard, setStoreCard] = useState(TEST_CARD);
   const [storeBusy, setStoreBusy] = useState('');
   const [storeError, setStoreError] = useState('');
@@ -87,7 +90,10 @@ export default function ProfilePage() {
     setStoreError('');
     setStoreNotice('');
     try {
-      const res = await api<{ message: string }>('/api/store/subscribe', { body: { cardNumber: storeCard } });
+      const res = await api<{ message: string; checkoutUrl?: string }>('/api/store/subscribe', {
+        body: { ...(isLocalTestMode(paymentMode) ? { cardNumber: storeCard } : {}) },
+      });
+      if (goToCheckout(res)) return;
       setStoreNotice(res.message);
       await refresh();
       await loadStore();
@@ -561,7 +567,7 @@ export default function ProfilePage() {
                   <ShoppingBag size={14} /> Artist Store
                 </span>
                 <h2 className="display">SONGS FOR SALE</h2>
-                <p className="muted small">Buy a song direct from the artist. The artist keeps the sale minus payment processor fees. No platform cut. Test mode only.</p>
+                <p className="muted small">Buy a song direct from the artist. The artist keeps the sale minus payment processor fees. No platform cut.</p>
                 <div className="m3-store-items">
                   {p.store.items.map((item) => (
                     <Link key={item.songId} to={`/song/${item.songId}`} className="m3-store-item">
@@ -585,7 +591,7 @@ export default function ProfilePage() {
                 </span>
                 <h2 className="display">YOUR ARTIST STORE</h2>
                 <p className="muted small">
-                  Sell your own songs on your profile for {formatCents(storeData?.priceCents ?? 499)} a month. You keep the sale money minus payment processor fees. No platform cut. You own your songs. Payouts and receipts are automatic. No bank details are stored in this app. Test mode only: no real money moves.
+                  Sell your own songs on your profile for {formatCents(storeData?.priceCents ?? 499)} a month. You keep the sale money minus payment processor fees. No platform cut. You own your songs. Payouts and receipts are automatic. No bank details are stored in this app.{localTest ? ' Test mode only: no real money moves.' : ''}
                 </p>
                 {storeNotice && (
                   <div className="notice notice-good" role="status">
@@ -599,19 +605,29 @@ export default function ProfilePage() {
                 )}
                 {!storeData?.active ? (
                   <div className="m3-store-subscribe">
-                    <label className="field">
-                      <span>Test card for {formatCents(storeData?.priceCents ?? 499)} / month</span>
-                      <input value={storeCard} onChange={(e) => setStoreCard(e.target.value)} inputMode="numeric" autoComplete="off" />
-                    </label>
-                    <p className="field-hint">4242 4242 4242 4242 pays. 4000 0000 0000 0002 tests a failed payment.</p>
+                    {localTest ? (
+                      <>
+                        <label className="field">
+                          <span>Test card for {formatCents(storeData?.priceCents ?? 499)} / month</span>
+                          <input value={storeCard} onChange={(e) => setStoreCard(e.target.value)} inputMode="numeric" autoComplete="off" />
+                        </label>
+                        <p className="field-hint">4242 4242 4242 4242 pays. 4000 0000 0000 0002 tests a failed payment.</p>
+                      </>
+                    ) : (
+                      <p className="field-hint">Secure card checkout by Stripe. Apple Pay and Google Pay show at checkout when available.</p>
+                    )}
                     <button type="button" className="btn btn-gold btn-block" onClick={subscribeStore} disabled={!!storeBusy}>
                       <CreditCard size={16} /> {storeBusy === 'subscribe' ? 'Processing…' : `Add Artist Store · ${formatCents(storeData?.priceCents ?? 499)} / month`}
                     </button>
+                    <PayLegalLinks />
                   </div>
                 ) : (
                   <>
                     <div className="notice notice-good">
                       <Check size={15} /> Artist Store is active{storeData.until ? ` until ${new Date(storeData.until).toLocaleDateString()}` : ''}. Receipt is in your wallet.
+                    </div>
+                    <div className="m3-plan-actions">
+                      <ManageSubscriptionButton returnTo="/me" />
                     </div>
                     <div className="m3-payout-box">
                       <strong>Payouts</strong>
@@ -811,7 +827,7 @@ export default function ProfilePage() {
                 <Link to="/tournaments" className="text-link">
                   Weekend tournament <ArrowRight size={14} />
                 </Link>
-                <small className="muted">Test mode only. Money never buys votes or wins.</small>
+                <small className="muted">Money never buys votes or wins.</small>
               </div>
             )}
           </aside>

@@ -361,7 +361,7 @@ export function respondToChallenge(challengeId: number, userId: number, rawActio
     paymentId: payment.id,
     message:
       payment.amount_cents > 0
-        ? `Battle entry paid: $${(payment.amount_cents / 100).toFixed(2)}. Test receipt ${payment.receipt_code}. Battle is live.`
+        ? `Battle entry paid: $${(payment.amount_cents / 100).toFixed(2)}. Receipt ${payment.receipt_code}. Battle is live.`
         : `Your free first battle is used. Receipt ${payment.receipt_code}. Battle is live.`,
   };
 }

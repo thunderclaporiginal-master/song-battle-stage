@@ -151,7 +151,7 @@ export function enterMatchmaking(userId: number, songId: number, rawMode: string
       paymentId: payment.id,
       message:
         payment.amount_cents > 0
-          ? `Match found! Your $${(payment.amount_cents / 100).toFixed(2)} battle entry was paid. Test receipt ${payment.receipt_code}. Your battle is live.`
+          ? `Match found! Your $${(payment.amount_cents / 100).toFixed(2)} battle entry was paid. Receipt ${payment.receipt_code}. Your battle is live.`
           : `Match found! Your free first battle is used. Receipt ${payment.receipt_code}. Your battle is live.`,
     };
   }
@@ -163,7 +163,7 @@ export function enterMatchmaking(userId: number, songId: number, rawMode: string
       receiptCode: payment.receipt_code,
       message:
         payment.amount_cents > 0
-          ? 'No opponent is available right now. Your test battle entry was refunded.'
+          ? 'No opponent is available right now. Your battle entry was refunded.'
           : 'No opponent is available right now. Your free first battle is back.',
     };
   }
@@ -175,7 +175,7 @@ export function enterMatchmaking(userId: number, songId: number, rawMode: string
     paymentId: payment.id,
     message:
       payment.amount_cents > 0
-        ? `You are in the queue. Entry paid: $${(payment.amount_cents / 100).toFixed(2)}. Test receipt ${payment.receipt_code}. We match you by genre, category, win record, and recent activity. Leaving the queue refunds your entry before a match.`
+        ? `You are in the queue. Entry paid: $${(payment.amount_cents / 100).toFixed(2)}. Receipt ${payment.receipt_code}. We match you by genre, category, win record, and recent activity. Leaving the queue refunds your entry before a match.`
         : `You are in the queue with your free first battle. Receipt ${payment.receipt_code}. We match you by genre, category, win record, and recent activity. Leaving the queue before a match gives the free battle back.`,
   };
 }
@@ -382,7 +382,7 @@ export function enterQuickBattle(userId: number, songId: number, rawMode: string
     paymentId: payment.id,
     message:
       payment.amount_cents > 0
-        ? `Match found! Your $${(payment.amount_cents / 100).toFixed(2)} battle entry was paid. Test receipt ${payment.receipt_code}. Your battle is live.`
+        ? `Match found! Your $${(payment.amount_cents / 100).toFixed(2)} battle entry was paid. Receipt ${payment.receipt_code}. Your battle is live.`
         : `Match found! Your free first battle is used. Receipt ${payment.receipt_code}. Your battle is live.`,
   };
 }

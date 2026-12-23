@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { ArrowRight, BarChart3, Check, CreditCard, Headphones, Image as ImageIcon, Megaphone, ShieldCheck, Sparkles } from 'lucide-react';
 import { api, errorMessage, formatCents } from '../api';
 import { useAuth } from '../auth';
+import { goToCheckout, isLocalTestMode, PayLegalLinks, usePaymentMode } from '../payments';
 import { GENRES } from '../types';
 import { SponsorAdCard } from '../components/SponsorSlot';
 
@@ -108,6 +109,8 @@ function slotPlaceText(key: string): string {
 
 export default function Sponsors() {
   const { user } = useAuth();
+  const paymentMode = usePaymentMode();
+  const localTest = isLocalTestMode(paymentMode);
   const fileRef = useRef<HTMLInputElement | null>(null);
   const bannerRef = useRef<HTMLInputElement | null>(null);
   const [packages, setPackages] = useState<PackageItem[]>([]);
@@ -207,14 +210,15 @@ export default function Sponsors() {
       form.append('logoText', logoText.trim());
       form.append('ctaLabel', ctaLabel.trim());
       form.append('linkUrl', linkUrl.trim());
-      form.append('cardNumber', cardNumber);
+      if (isLocalTestMode(paymentMode)) form.append('cardNumber', cardNumber);
       if (slotType === 'genre_night') form.append('genre', genre);
       if (slotType === 'battle_slot') form.append('battleId', battleId);
       if (logoFile) form.append('logo', logoFile);
       if (bannerFile) form.append('banner', bannerFile);
-      const res = await api<{ message: string; receiptCode: string }>('/api/sponsors/bookings', { body: form });
+      const res = await api<{ message: string; receiptCode?: string; checkoutUrl?: string }>('/api/sponsors/bookings', { body: form });
+      if (goToCheckout(res)) return;
       setNotice(res.message);
-      setReceiptCode(res.receiptCode);
+      setReceiptCode(res.receiptCode || '');
       setName('');
       setTagline('');
       setLogoText('');
@@ -280,7 +284,7 @@ export default function Sponsors() {
         <div className="notice notice-gold">
           <ShieldCheck size={15} />
           <span>
-            <strong>Test mode only.</strong> No real money moves. Sponsor slots buy stage and reach only. They never buy votes or wins. Sponsor strips
+            {localTest && <strong>Test mode only. No real money moves. </strong>}Sponsor slots buy stage and reach only. They never buy votes or wins. Sponsor strips
             show to every visitor, including Fan Pass holders.
           </span>
         </div>
@@ -433,16 +437,21 @@ export default function Sponsors() {
                     </div>
                     <p className="field-hint">This is how your sponsor card looks on the stage. The banner sits on top and crops to a wide 3:1 strip.</p>
                   </div>
-                  <label className="field">
-                    <span>Test card number</span>
-                    <input value={cardNumber} onChange={(e) => setCardNumber(e.target.value)} inputMode="numeric" autoComplete="cc-number" placeholder={TEST_CARD} />
-                  </label>
+                  {localTest ? (
+                    <label className="field">
+                      <span>Test card number</span>
+                      <input value={cardNumber} onChange={(e) => setCardNumber(e.target.value)} inputMode="numeric" autoComplete="cc-number" placeholder={TEST_CARD} />
+                    </label>
+                  ) : (
+                    <p className="field-hint">Secure card checkout by Stripe. Apple Pay and Google Pay show at checkout when available.</p>
+                  )}
                   <button type="submit" className="btn btn-gold btn-block" disabled={busy || (slotType === 'battle_slot' && !liveBattles.length)}>
                     <CreditCard size={16} />{' '}
-                    {busy ? 'Booking sponsor slot…' : `Book this slot · ${selected ? formatCents(selected.cents) : ''} (test mode)`}
+                    {busy ? 'Booking sponsor slot…' : `Book this slot · ${selected ? formatCents(selected.cents) : ''}${localTest ? ' (test mode)' : ''}`}
                   </button>
+                  <PayLegalLinks />
                   <p className="field-hint">
-                    Test mode only. 4242 4242 4242 4242 pays. 4000 0000 0000 0002 tests a failed payment. Your slot goes to the admin approval queue, then
+                    {localTest ? 'Test mode only. 4242 4242 4242 4242 pays. 4000 0000 0000 0002 tests a failed payment. ' : ''}Your slot goes to the admin approval queue, then
                     starts when approved and runs for {selected?.days || 7} days. No raw HTML is shown; names, lines, labels, and button text are plain
                     text. Images are checked as PNG, JPG, or WebP files.
                   </p>

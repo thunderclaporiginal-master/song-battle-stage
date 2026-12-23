@@ -59,12 +59,10 @@ export default function Genres() {
             <div key={g.genre} className="card genre-card">
               <div className="genre-card-head">
                 <h3 className="display">{g.genre}</h3>
-                {g.dailyBattleId ? (
+                {g.dailyBattleId && (
                   <span className="live-pill">
                     <span className="live-dot" /> Live
                   </span>
-                ) : (
-                  <span className="meta-chip">Pending</span>
                 )}
               </div>
               <p className="genre-blurb">{g.blurb}</p>

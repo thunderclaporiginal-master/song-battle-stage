@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { ArrowRight, BarChart3, Check, CreditCard, Image as ImageIcon, Radio, ShieldCheck, Sparkles } from 'lucide-react';
 import { api, errorMessage, formatCents } from '../api';
 import { useAuth } from '../auth';
+import { goToCheckout, isLocalTestMode, PayLegalLinks, usePaymentMode } from '../payments';
 import { GENRES } from '../types';
 
 const TEST_CARD = '4242 4242 4242 4242';
@@ -91,6 +92,8 @@ function RoomStats({ analytics }: { analytics: RoomAnalytics }) {
 
 export default function Rooms() {
   const { user } = useAuth();
+  const paymentMode = usePaymentMode();
+  const localTest = isLocalTestMode(paymentMode);
   const fileRef = useRef<HTMLInputElement | null>(null);
   const [data, setData] = useState<RoomsRes | null>(null);
   const [loading, setLoading] = useState(true);
@@ -151,11 +154,12 @@ export default function Rooms() {
       form.append('openGenre', openGenre ? 'true' : 'false');
       if (!openGenre) form.append('genre', genre);
       form.append('entryPriceCents', String(cents));
-      form.append('cardNumber', cardNumber);
+      if (isLocalTestMode(paymentMode)) form.append('cardNumber', cardNumber);
       if (logoFile) form.append('logo', logoFile);
-      const res = await api<{ message: string; receiptCode: string; room: RoomInfo }>('/api/rooms', { body: form });
+      const res = await api<{ message: string; receiptCode?: string; room?: RoomInfo; checkoutUrl?: string }>('/api/rooms', { body: form });
+      if (goToCheckout(res)) return;
       setNotice(res.message);
-      setReceiptCode(res.receiptCode);
+      setReceiptCode(res.receiptCode || '');
       setName('');
       setHostName('');
       setTagline('');
@@ -194,9 +198,9 @@ export default function Rooms() {
         <div className="notice notice-gold">
           <ShieldCheck size={15} />
           <span>
-            <strong>How the money works (test mode):</strong> Platform room fee {fee} for {data?.days ?? 30} days. Entry fees set by the host go to the host
-            wallet minus card fees. The host can request a payout from the wallet. Platform keeps the room fee. Hosts must be approved by an admin. No real money
-            moves yet.
+            <strong>How the money works{localTest ? ' (test mode)' : ''}:</strong> Platform room fee {fee} for {data?.days ?? 30} days. Entry fees set by the host go to the host
+            wallet minus card fees. The host can request a payout from the wallet. Platform keeps the room fee. Hosts must be approved by an admin.
+            {localTest ? ' No real money moves yet.' : ''}
           </span>
         </div>
 
@@ -288,17 +292,21 @@ export default function Rooms() {
                         <span>Accent color</span>
                         <input value={accentColor} onChange={(e) => setAccentColor(e.target.value)} maxLength={7} placeholder="#f5b942" />
                       </label>
-                      <label className="field">
-                        <span>Test card number</span>
-                        <input value={cardNumber} onChange={(e) => setCardNumber(e.target.value)} inputMode="numeric" autoComplete="cc-number" placeholder={TEST_CARD} />
-                      </label>
+                      {localTest && (
+                        <label className="field">
+                          <span>Test card number</span>
+                          <input value={cardNumber} onChange={(e) => setCardNumber(e.target.value)} inputMode="numeric" autoComplete="cc-number" placeholder={TEST_CARD} />
+                        </label>
+                      )}
                     </div>
+                    {!localTest && <p className="field-hint">Secure card checkout by Stripe. Apple Pay and Google Pay show at checkout when available.</p>}
                     <button type="submit" className="btn btn-gold btn-block" disabled={busy}>
-                      <CreditCard size={16} /> {busy ? 'Booking room…' : `Book room · ${fee} platform fee (test mode)`}
+                      <CreditCard size={16} /> {busy ? 'Booking room…' : `Book room · ${fee} platform fee${localTest ? ' (test mode)' : ''}`}
                     </button>
+                    <PayLegalLinks />
                     <p className="field-hint">
-                      Test mode only. 4242 4242 4242 4242 pays. 4000 0000 0000 0002 tests a failed payment. Your room goes to the admin approval queue, then
-                      runs for {data?.days ?? 30} days. The platform keeps the room fee. Entry fees minus card fees go to the host wallet in test mode.
+                      {localTest ? 'Test mode only. 4242 4242 4242 4242 pays. 4000 0000 0000 0002 tests a failed payment. ' : ''}Your room goes to the admin approval queue, then
+                      runs for {data?.days ?? 30} days. The platform keeps the room fee. Entry fees minus card fees go to the host wallet.
                     </p>
                   </form>
                 ) : (

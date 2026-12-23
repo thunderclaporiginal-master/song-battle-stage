@@ -50,7 +50,7 @@ const LEDGER_LABELS: Record<string, string> = {
 
 const PAYOUT_STATUS_LABEL: Record<string, string> = {
   requested: 'Waiting for admin review',
-  paid: 'Paid (test mode)',
+  paid: 'Paid',
   cancelled: 'Cancelled · money returned',
   rejected: 'Rejected',
   disputed: 'Disputed · in admin queue',
@@ -83,7 +83,7 @@ function ReceiptCard({ p, onRefund, busy }: { p: WalletPayment; onRefund: (p: Wa
         <div className="m3-receipt-amount">
           <strong>{formatCents(p.amountCents)}</strong>
           <span className={`meta-chip ${p.status === 'refunded' ? 'refunded' : p.status === 'paid' ? 'gold-chip' : ''}`}>
-            {p.status === 'refunded' ? 'Refunded' : p.status === 'paid' ? 'Paid · test mode' : p.status === 'failed' ? 'Failed' : 'Closed'}
+            {p.status === 'refunded' ? 'Refunded' : p.status === 'paid' ? 'Paid' : p.status === 'failed' ? 'Failed' : 'Closed'}
           </span>
         </div>
       </div>
@@ -94,14 +94,14 @@ function ReceiptCard({ p, onRefund, busy }: { p: WalletPayment; onRefund: (p: Wa
       )}
       {p.purpose === 'song_sale' && p.status === 'paid' && (
         <p className="muted small m3-receipt-note">
-          No platform cut. Payment processor fee: {formatCents(p.processorFeeCents || 0)}. The artist keeps {formatCents(p.amountCents - (p.processorFeeCents || 0))}. Receipt and automatic payout are automatic in test mode.
+          No platform cut. Payment processor fee: {formatCents(p.processorFeeCents || 0)}. The artist keeps {formatCents(p.amountCents - (p.processorFeeCents || 0))}. Receipt and automatic payout are automatic.
         </p>
       )}
       {p.purpose === 'battle_entry' && p.status === 'paid' && (
         <p className="muted small m3-receipt-note">
           {p.amountCents === 0
             ? 'Free first battle. No card was charged. Leaving the queue before a match gives the free battle back.'
-            : 'Creator battle entry paid in test mode. Leaving the queue before a match refunds this entry.'}
+            : 'Creator battle entry paid. Leaving the queue before a match refunds this entry.'}
         </p>
       )}
       {p.purpose === 'artist_store' && p.status === 'paid' && (
@@ -111,16 +111,16 @@ function ReceiptCard({ p, onRefund, busy }: { p: WalletPayment; onRefund: (p: Wa
         <p className="muted small m3-receipt-note">Featured placement buys stage and reach only. It never buys votes or wins.</p>
       )}
       {p.purpose === 'fan_pass' && p.status === 'paid' && (
-        <p className="muted small m3-receipt-note">Fan Pass monthly plan in test mode. Badge, private Fan Lounge, Finals Night access, and the prediction game. Fan Pass never buys votes or wins.</p>
+        <p className="muted small m3-receipt-note">Fan Pass monthly plan. Badge, private Fan Lounge, Finals Night access, and the prediction game. Fan Pass never buys votes or wins.</p>
       )}
       {p.purpose === 'sponsor_slot' && p.status === 'paid' && (
-        <p className="muted small m3-receipt-note">Sponsor slot paid in test mode. Admin approval is needed before it shows on stage. Sponsor slots buy stage and reach only. They never buy votes or wins.</p>
+        <p className="muted small m3-receipt-note">Sponsor slot paid. Admin approval is needed before it shows on stage. Sponsor slots buy stage and reach only. They never buy votes or wins.</p>
       )}
       {p.purpose === 'room_fee' && p.status === 'paid' && (
-        <p className="muted small m3-receipt-note">White-label battle room fee in test mode. Covers 30 days after admin approval. The platform keeps this room fee. Entry fees go to the host minus card fees.</p>
+        <p className="muted small m3-receipt-note">White-label battle room fee. Covers 30 days after admin approval. The platform keeps this room fee. Entry fees go to the host minus card fees.</p>
       )}
       {p.purpose === 'room_entry' && p.status === 'paid' && (
-        <p className="muted small m3-receipt-note">White-label room battle entry in test mode. This entry fee goes to the room host minus the card fee when the night finishes. It never buys votes or wins.</p>
+        <p className="muted small m3-receipt-note">White-label room battle entry. This entry fee goes to the room host minus the card fee when the night finishes. It never buys votes or wins.</p>
       )}
       {refund && (
         <p className={`m3-refund-state ${refund.status}`}>
@@ -128,7 +128,7 @@ function ReceiptCard({ p, onRefund, busy }: { p: WalletPayment; onRefund: (p: Wa
           {refund.adminNote ? ` · ${refund.adminNote}` : ''}
         </p>
       )}
-      {refund && <p className="muted small m3-receipt-note">Refunds return the full payment amount. No card fee is taken from your refund.</p>}
+      {refund && <p className="muted small m3-receipt-note">Refunds return the full payment amount. No card fee is taken from your refund. Approved refunds return to your card in 5 to 10 business days after approval.</p>}
       {p.refundable && (
         <div className="m3-receipt-actions">
           <button type="button" className="btn btn-ghost btn-sm" disabled={busy} onClick={() => onRefund(p)}>
@@ -295,7 +295,7 @@ export default function Wallet() {
           </span>
           <span className="section-kicker">Wallet</span>
           <h1 className="display">YOUR MONEY ON THE STAGE</h1>
-          <p>Log in to see your balance, tournament entries, tips, payouts, and receipts. All payments are in test mode only.</p>
+          <p>Log in to see your balance, tournament entries, tips, payouts, and receipts.</p>
           <Link to="/login?next=/wallet" className="btn btn-gold btn-lg">
             Log in <ArrowRight size={17} />
           </Link>
@@ -316,7 +316,7 @@ export default function Wallet() {
           <h2 className="display section-title">BALANCE, TIPS, PAYOUTS, RECEIPTS</h2>
         </div>
         <p className="section-sub">
-          Test mode only. No real money moves. Money buys stage, status, and access. It never buys votes or wins.
+          Money buys stage, status, and access. It never buys votes or wins.
         </p>
       </div>
 
@@ -370,7 +370,7 @@ export default function Wallet() {
           <div className="notice notice-info">
             <CreditCard size={15} />
             <span>
-              <strong>Test mode.</strong> Receipts show test payment codes. Minimum payout is {formatCents(s?.minPayoutCents || 1000)}. Payout requests go
+              <strong>Receipts.</strong> Every card payment shows a receipt code. Minimum payout is {formatCents(s?.minPayoutCents || 1000)}. Payout requests go
               to the admin money queue.
             </span>
           </div>
@@ -426,7 +426,7 @@ export default function Wallet() {
 
           {tab === 'payouts' && (
             <section className="m3-list">
-              <h3 className="display m3-block-title">REQUEST A PAYOUT (TEST MODE)</h3>
+              <h3 className="display m3-block-title">REQUEST A PAYOUT</h3>
               <form className="card m3-payout-form" onSubmit={submitPayout} noValidate>
                 <label className="field">
                   <span>Amount in dollars</span>

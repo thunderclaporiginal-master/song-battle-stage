@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { api, cleanErrorMessage, errorMessage, formatCents } from '../api';
 import { useAuth } from '../auth';
+import { goToCheckout, isLocalTestMode, ManageSubscriptionButton, PayLegalLinks, usePaymentMode } from '../payments';
 
 const TEST_CARD = '4242 4242 4242 4242';
 
@@ -54,6 +55,8 @@ const BENEFITS = [
 
 export default function CreatorPro() {
   const { user, loading: authLoading, refresh } = useAuth();
+  const paymentMode = usePaymentMode();
+  const localTest = isLocalTestMode(paymentMode);
   const [cardNumber, setCardNumber] = useState(TEST_CARD);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
@@ -92,9 +95,12 @@ export default function CreatorPro() {
     setNotice('');
     setReceiptCode('');
     try {
-      const res = await api<{ message: string; receiptCode: string }>('/api/pro/checkout', { body: { cardNumber } });
+      const res = await api<{ message: string; receiptCode?: string; checkoutUrl?: string }>('/api/pro/checkout', {
+        body: { ...(isLocalTestMode(paymentMode) ? { cardNumber } : {}) },
+      });
+      if (goToCheckout(res)) return;
       setNotice(res.message);
-      setReceiptCode(res.receiptCode);
+      setReceiptCode(res.receiptCode || '');
       await refresh();
     } catch (err) {
       setError(errorMessage(err));
@@ -114,26 +120,8 @@ export default function CreatorPro() {
     );
   }
 
-  if (!user) {
-    return (
-      <div className="container page-narrow upload-gate">
-        <div className="card gate-card">
-          <span className="gate-icon">
-            <Lock size={26} />
-          </span>
-          <span className="section-kicker">Creator Pro</span>
-          <h1 className="display">MORE STAGE FOR YOUR SONGS</h1>
-          <p>Log in to see Creator Pro: more uploads, analytics, a custom profile, a verified badge, and early tournament access.</p>
-          <Link to="/login?next=/pro" className="btn btn-gold btn-lg">
-            Log in <ArrowRight size={17} />
-          </Link>
-        </div>
-      </div>
-    );
-  }
-
-  const isPro = !!user.isPro;
-  const active = isPro || !!user.storeActive;
+  const isPro = !!user?.isPro;
+  const active = isPro || !!user?.storeActive;
 
   return (
     <div className="container section stage2-page m3-page">
@@ -145,7 +133,7 @@ export default function CreatorPro() {
           <h2 className="display section-title">MORE STAGE. SAME FAIR VOTES.</h2>
         </div>
         <p className="section-sub">
-          $9.99 per month in test mode. Money buys stage, status, and access. It never buys votes or wins. Join free to chat and vote.
+          $9.99 per month{localTest ? ' in test mode' : ''}. Money buys stage, status, and access. It never buys votes or wins. Join free to chat and vote.
           New creators get 1 free first battle. After that, creators pay $5.00 per battle.
         </p>
       </div>
@@ -157,7 +145,7 @@ export default function CreatorPro() {
             <h3 className="display m3-plan-title">{isPro ? 'CREATOR PRO' : 'FREE PLAN'}</h3>
             <p className="muted small">
               {isPro
-                ? `Active${user.planRenewsAt ? ` until ${new Date(user.planRenewsAt).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' })}` : ''}.`
+                ? `Active${user?.planRenewsAt ? ` until ${new Date(user.planRenewsAt).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' })}` : ''}.`
                 : 'Free creators hold 5 active songs and enter tournaments after early access. New creators get 1 free first battle, then battles cost $5.00, and Creator Pro is $9.99 a month.'}
             </p>
           </div>
@@ -183,7 +171,17 @@ export default function CreatorPro() {
         </ul>
 
         {!isPro ? (
-          user.role === 'fan' ? (
+          !user ? (
+            <div className="m3-plan-actions">
+              <Link to="/register" className="btn btn-gold btn-lg">
+                Create an account <ArrowRight size={17} />
+              </Link>
+              <Link to="/login?next=/pro" className="btn btn-outline btn-lg">
+                Log in to subscribe
+              </Link>
+              <p className="field-hint">$9.99 per month. Monthly passes renew each month until you cancel. Cancel any time before the next renewal date.</p>
+            </div>
+          ) : user.role === 'fan' ? (
             <div className="notice notice-gold">
               <Sparkles size={15} /> Creator Pro is for creator accounts. Switch to a creator account on{' '}
               <Link to="/me" className="text-link">
@@ -193,26 +191,31 @@ export default function CreatorPro() {
             </div>
           ) : (
             <form className="m3-pro-form" onSubmit={subscribe} noValidate>
-              <label className="field">
-                <span>
-                  <CreditCard size={14} /> Test card number
-                </span>
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  value={cardNumber}
-                  onChange={(e) => setCardNumber(e.target.value)}
-                  placeholder={TEST_CARD}
-                  autoComplete="off"
-                  aria-label="Test card number"
-                />
-                <small className="field-hint">
-                  Test mode only. 4242 4242 4242 4242 pays. 4000 0000 0000 0002 tests a failed payment. No real money moves.
-                </small>
-              </label>
+              {localTest ? (
+                <label className="field">
+                  <span>
+                    <CreditCard size={14} /> Test card number
+                  </span>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={cardNumber}
+                    onChange={(e) => setCardNumber(e.target.value)}
+                    placeholder={TEST_CARD}
+                    autoComplete="off"
+                    aria-label="Test card number"
+                  />
+                  <small className="field-hint">
+                    Test mode only. 4242 4242 4242 4242 pays. 4000 0000 0000 0002 tests a failed payment. No real money moves.
+                  </small>
+                </label>
+              ) : (
+                <p className="field-hint">Secure card checkout by Stripe. Apple Pay and Google Pay show at checkout when available.</p>
+              )}
               <button type="submit" className="btn btn-gold btn-lg" disabled={busy}>
-                <BadgeCheck size={18} /> {busy ? 'Starting Creator Pro…' : 'Subscribe for $9.99 (test mode)'}
+                <BadgeCheck size={18} /> {busy ? 'Starting Creator Pro…' : `Subscribe for $9.99${localTest ? ' (test mode)' : ''}`}
               </button>
+              <PayLegalLinks />
             </form>
           )
         ) : (
@@ -226,6 +229,7 @@ export default function CreatorPro() {
             <Link to="/wallet" className="btn btn-ghost">
               <WalletIcon size={15} /> Wallet
             </Link>
+            <ManageSubscriptionButton returnTo="/pro" />
           </div>
         )}
 

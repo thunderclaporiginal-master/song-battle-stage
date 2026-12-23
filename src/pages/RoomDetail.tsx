@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { api, countdown, errorMessage, formatCents, timeAgo } from '../api';
 import { useAuth } from '../auth';
+import { goToCheckout, isLocalTestMode, PayLegalLinks, usePaymentMode } from '../payments';
 import { socket } from '../socket';
 import ShareMenu from '../components/ShareMenu';
 import ChatPanel from '../components/ChatPanel';
@@ -151,6 +152,8 @@ function SongMini({ song, winner }: { song: MiniSong | null; winner: boolean }) 
 export default function RoomDetail() {
   const { slug = '' } = useParams();
   const { user } = useAuth();
+  const paymentMode = usePaymentMode();
+  const localTest = isLocalTestMode(paymentMode);
   const [data, setData] = useState<RoomDetailData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -224,11 +227,12 @@ export default function RoomDetail() {
     setNotice('');
     setReceiptCode('');
     try {
-      const res = await api<{ message: string; receiptCode: string }>(`/api/rooms/${slug}/entries`, {
-        body: { songId: Number(songId), cardNumber },
+      const res = await api<{ message: string; receiptCode?: string; checkoutUrl?: string }>(`/api/rooms/${slug}/entries`, {
+        body: { songId: Number(songId), ...(isLocalTestMode(paymentMode) ? { cardNumber } : {}) },
       });
+      if (goToCheckout(res)) return;
       setNotice(res.message);
-      setReceiptCode(res.receiptCode);
+      setReceiptCode(res.receiptCode || '');
       await load(true);
     } catch (err) {
       setError(errorMessage(err));
@@ -369,7 +373,7 @@ export default function RoomDetail() {
         )}
         {room.status === 'rejected' && (
           <div className="notice notice-bad">
-            This room was rejected. {room.rejectionReason || 'See the note from admin.'} The room fee can be refunded from your wallet in test mode.
+            This room was rejected. {room.rejectionReason || 'See the note from admin.'} The room fee can be refunded from your wallet.
           </div>
         )}
 
@@ -395,7 +399,7 @@ export default function RoomDetail() {
           </div>
           <p className="field-hint room-rule">
             <ShieldCheck size={14} /> {room.rules} Blind vote, reveal after vote, listen 20 seconds to unlock a vote. Joining to chat and vote is free.
-            Entry fees go to the host minus card fees. Platform keeps the room fee. Host earnings use test mode.
+            Entry fees go to the host minus card fees. Platform keeps the room fee.
           </p>
         </section>
 
@@ -424,7 +428,7 @@ export default function RoomDetail() {
             </div>
             <p className="field-hint">
               Revenue = room fee {formatCents(analytics.roomFeeCents)} (platform) + entry gross {formatCents(analytics.entryGrossCents)} (host). Host payout
-              records: {formatCents(analytics.hostPayoutCents)}. Test mode only.
+              records: {formatCents(analytics.hostPayoutCents)}.{localTest ? ' Test mode only.' : ''}
             </p>
             <div className="room-payouts">
               <div className="section-kicker">
@@ -551,12 +555,14 @@ export default function RoomDetail() {
                         : `Same genre only: this room takes ${room.genre} songs.`}{' '}
                       {selectedSong && !room.openGenre && selectedSong.genre !== room.genre ? `"${selectedSong.title}" is ${selectedSong.genre}, so it cannot enter this room.` : ''}
                     </p>
-                    {room.entryPriceCents > 0 && (
+                    {room.entryPriceCents > 0 && (localTest ? (
                       <label className="field">
                         <span>Test card number for {formatCents(room.entryPriceCents)} entry</span>
                         <input value={cardNumber} onChange={(e) => setCardNumber(e.target.value)} inputMode="numeric" autoComplete="cc-number" placeholder={TEST_CARD} />
                       </label>
-                    )}
+                    ) : (
+                      <p className="field-hint">Secure card checkout by Stripe. Apple Pay and Google Pay show at checkout when available.</p>
+                    ))}
                     <button
                       type="submit"
                       className="btn btn-gold btn-block"
@@ -566,11 +572,12 @@ export default function RoomDetail() {
                       {busy === 'enter'
                         ? 'Entering room…'
                         : room.entryPriceCents > 0
-                          ? `Enter battle · ${formatCents(room.entryPriceCents)} (test mode)`
+                          ? `Enter battle · ${formatCents(room.entryPriceCents)}${localTest ? ' (test mode)' : ''}`
                           : 'Enter battle · free entry'}
                     </button>
+                    {room.entryPriceCents > 0 && <PayLegalLinks />}
                     <p className="field-hint">
-                      Test mode only. 4242 4242 4242 4242 pays. Your song waits for the host to start the night. Entry fees go to the host minus card fees; the platform keeps
+                      {localTest ? 'Test mode only. 4242 4242 4242 4242 pays. ' : ''}Your song waits for the host to start the night. Entry fees go to the host minus card fees; the platform keeps
                       only the room fee. Money never buys votes or wins.
                     </p>
                   </form>

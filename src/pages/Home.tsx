@@ -336,7 +336,7 @@ export default function Home() {
             </span>
             <h2 className="display section-title">MORE STAGE. SAME FAIR VOTES.</h2>
           </div>
-          <p className="section-sub">Payments are in test mode only. Money buys stage, status, and access. It never buys votes or wins.</p>
+          <p className="section-sub">Money buys stage, status, and access. It never buys votes or wins.</p>
         </div>
         <div className="m3-home-grid">
           <Link to="/tournaments" className="card card-hover m3-home-card">
@@ -368,7 +368,7 @@ export default function Home() {
             </span>
             <h2 className="display section-title">YOUR NIGHT. YOUR ROOM. YOUR FANS.</h2>
           </div>
-          <p className="section-sub">Money buys stage, status, and access in test mode. It never buys votes or wins. Fan Pass never buys votes or wins.</p>
+          <p className="section-sub">Money buys stage, status, and access. It never buys votes or wins. Fan Pass never buys votes or wins.</p>
         </div>
         <div className="m3-home-grid stage4-home-grid">
           <Link to="/sponsors" className="card card-hover m3-home-card">
@@ -392,7 +392,7 @@ export default function Home() {
           <Link to="/wallet" className="card card-hover m3-home-card">
             <ReceiptText size={22} />
             <strong>Analytics & receipts</strong>
-            <small>Sponsor and room analytics: views, votes, shares, clicks, entries, revenue. All payments show test receipts in your wallet.</small>
+            <small>Sponsor and room analytics: views, votes, shares, clicks, entries, revenue. All payments show receipts in your wallet.</small>
             <span className="card-go">Open wallet <ArrowRight size={15} /></span>
           </Link>
         </div>
@@ -453,10 +453,14 @@ export default function Home() {
                   })}
               </ul>
             ) : (
-              <p className="muted small">Daily Champion battles are live now. Each genre crowns its winner when its 24-hour battle ends.</p>
+              <p className="muted small">
+                {genres.some((g) => g.dailyBattleId)
+                  ? 'Daily Champion battles are live now. Each genre crowns its winner when its 24-hour battle ends.'
+                  : 'No Daily Champion battle is live right now. The stage is opening soon: upload a song to start a battle. Each genre crowns its winner when its 24-hour battle ends.'}
+              </p>
             )}
             <Link to="/genres" className="text-link">
-              See all 13 Daily Champion battles <ArrowRight size={14} />
+              See all 13 genre pages <ArrowRight size={14} />
             </Link>
           </div>
           <div className="card daily-strip-card">
@@ -584,7 +588,7 @@ export default function Home() {
               <Upload size={14} /> For creators
             </span>
             <h2 className="display cta-title">THINK YOUR SONG CAN BEAT THE ROOM?</h2>
-            <p>Upload an MP3, WAV, or M4A. Declare your category honestly. We handle the loudness, duplicate scan, and the blind coin flip for left or right.</p>
+            <p>Upload an MP3, WAV, or M4A. Declare your category honestly. We handle the loudness, duplicate scan, and the random side placement for left and right.</p>
           </div>
           <Link to="/upload" className="btn btn-gold btn-lg">
             <Upload size={19} /> Put it on stage

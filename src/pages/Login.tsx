@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowRight, Eye, EyeOff, Lock, Mic2, ShieldCheck, Sparkles, User as UserIcon } from 'lucide-react';
 import { useAuth } from '../auth';
@@ -7,12 +7,6 @@ import { ApiError, errorMessage } from '../api';
 interface Props {
   mode: 'login' | 'register';
 }
-
-const DEMOS = [
-  { label: 'Fan · Fan Pass', sub: 'fan1@stage.test', email: 'fan1@stage.test', password: 'Fan12345!', tone: 'cyan' },
-  { label: 'Creator · Pro', sub: 'nova@stage.test', email: 'nova@stage.test', password: 'Creator12345!', tone: 'gold' },
-  { label: 'Admin', sub: 'admin@stage.test', email: 'admin@stage.test', password: 'Admin123!', tone: 'red' },
-];
 
 export default function Login({ mode }: Props) {
   const { login, register, user } = useAuth();
@@ -31,25 +25,8 @@ export default function Login({ mode }: Props) {
   const [agree, setAgree] = useState(false);
   const [showPw, setShowPw] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [demoBusy, setDemoBusy] = useState('');
-  const [demoOn, setDemoOn] = useState(false);
   const [error, setError] = useState('');
   const [needsReload, setNeedsReload] = useState(false);
-
-  // Demo accounts and their passwords show only when the server allows demo login.
-  // Production turns them off; local use and staging turn them on.
-  useEffect(() => {
-    let active = true;
-    fetch('/api/health')
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => {
-        if (active) setDemoOn(!!d?.demoLogin);
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, []);
 
   const showError = (err: unknown) => {
     setError(errorMessage(err));
@@ -97,20 +74,6 @@ export default function Login({ mode }: Props) {
       showError(err);
     } finally {
       setBusy(false);
-    }
-  };
-
-  const demoLogin = async (demo: (typeof DEMOS)[number]) => {
-    setError('');
-    setNeedsReload(false);
-    setDemoBusy(demo.email);
-    try {
-      await login(demo.email, demo.password);
-      navigate(next, { replace: true });
-    } catch (err) {
-      showError(err);
-    } finally {
-      setDemoBusy('');
     }
   };
 
@@ -334,36 +297,8 @@ export default function Login({ mode }: Props) {
           </form>
 
           <p className="auth-fineprint">
-            <Lock size={13} /> Email and password accounts. Demo payments later use Stripe test mode only.
+            <Lock size={13} /> Email and password accounts. Card payments are processed securely by Stripe.
           </p>
-
-          {/* Demo accounts sit below the form so Email, Password, and Log in stay in the first half of the phone screen. */}
-          {demoOn && (
-          <div className="demo-box demo-box-bottom">
-            <div className="demo-title">
-              <span>Demo quick login · one tap, no typing</span>
-              <small>Test accounts with seeded songs and battles</small>
-            </div>
-            <div className="demo-buttons">
-              {DEMOS.map((d) => (
-                <button
-                  key={d.email}
-                  type="button"
-                  className={`demo-btn demo-${d.tone}`}
-                  onClick={() => demoLogin(d)}
-                  disabled={!!demoBusy}
-                  aria-label={`Log in as ${d.label} (${d.sub})`}
-                >
-                  <span className="demo-label">{demoBusy === d.email ? 'Logging in…' : d.label}</span>
-                  <span className="demo-email">{d.sub}</span>
-                </button>
-              ))}
-            </div>
-            <p className="demo-note">
-              Passwords: fan <code>Fan12345!</code> · creator <code>Creator12345!</code> · admin <code>Admin123!</code>
-            </p>
-          </div>
-          )}
           </>
           )}
         </section>

@@ -30,6 +30,7 @@ import {
 } from 'lucide-react';
 import { ApiError, api, cleanErrorMessage, clockTime, countdown, errorMessage, formatCents } from '../api';
 import { useAuth } from '../auth';
+import { goToCheckout, isLocalTestMode, PayLegalLinks, usePaymentMode } from '../payments';
 import { socket } from '../socket';
 import SongCover from '../components/SongCover';
 import AudioPlayer from '../components/AudioPlayer';
@@ -272,6 +273,8 @@ export default function BattleRoom() {
   const battleId = Number(id);
   const navigate = useNavigate();
   const { user, refresh } = useAuth();
+  const paymentMode = usePaymentMode();
+  const localTest = isLocalTestMode(paymentMode);
 
   const [battle, setBattle] = useState<Battle | null>(null);
   const [loading, setLoading] = useState(true);
@@ -577,9 +580,10 @@ export default function BattleRoom() {
     setTipBusy(true);
     try {
       const song = tipSide === 'A' ? battle.songA : battle.songB;
-      const res = await api<{ message: string; receiptCode: string; platformFeeCents: number }>(`/api/battles/${battleId}/tips`, {
-        body: { songId: song.id, amountCents: cents, cardNumber: tipCard },
+      const res = await api<{ message: string; receiptCode?: string; platformFeeCents?: number; checkoutUrl?: string }>(`/api/battles/${battleId}/tips`, {
+        body: { songId: song.id, amountCents: cents, ...(isLocalTestMode(paymentMode) ? { cardNumber: tipCard } : {}) },
       });
+      if (goToCheckout(res)) return;
       setTipNotice(res.message);
       refresh();
     } catch (err) {
@@ -595,9 +599,10 @@ export default function BattleRoom() {
     setFeatureNotice('');
     setFeatureBusy(true);
     try {
-      const res = await api<{ message: string; receiptCode: string }>('/api/featured/bookings', {
-        body: { battleId, package: featurePkg, cardNumber: featureCard },
+      const res = await api<{ message: string; receiptCode?: string; checkoutUrl?: string }>('/api/featured/bookings', {
+        body: { battleId, package: featurePkg, ...(isLocalTestMode(paymentMode) ? { cardNumber: featureCard } : {}) },
       });
+      if (goToCheckout(res)) return;
       setFeatureNotice(res.message);
       await loadBattle(true);
       refresh();
@@ -629,9 +634,10 @@ export default function BattleRoom() {
     setRematchError('');
     setRematchNotice('');
     try {
-      const res = await api<{ battle: { id: number } | null; message: string }>(`/api/challenges/${battle.rematchRequest.id}/respond`, {
+      const res = await api<{ battle: { id: number } | null; message: string; checkoutUrl?: string }>(`/api/challenges/${battle.rematchRequest.id}/respond`, {
         body: { action },
       });
+      if (goToCheckout(res)) return;
       if (res.battle) {
         navigate(`/battle/${res.battle.id}`);
         return;
@@ -965,7 +971,7 @@ export default function BattleRoom() {
                     {battle.featuredUntil ? ` until ${new Date(battle.featuredUntil).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}` : ''}
                   </span>
                 ) : (
-                  <span className="muted small">Book the homepage spotlight for this battle. Test mode only.</span>
+                  <span className="muted small">Book the homepage spotlight for this battle.{localTest ? ' Test mode only.' : ''}</span>
                 )}
               </div>
               <div className="m3-feature-pkgs">
@@ -984,24 +990,30 @@ export default function BattleRoom() {
                 ))}
               </div>
               <div className="m3-pay-row">
-                <label className="field m3-card-field">
-                  <span>
-                    <CreditCard size={14} /> Test card number
-                  </span>
-                  <input
-                    type="text"
-                    inputMode="numeric"
-                    value={featureCard}
-                    onChange={(e) => setFeatureCard(e.target.value)}
-                    autoComplete="off"
-                    aria-label="Featured slot test card number"
-                  />
-                </label>
+                {localTest && (
+                  <label className="field m3-card-field">
+                    <span>
+                      <CreditCard size={14} /> Test card number
+                    </span>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      value={featureCard}
+                      onChange={(e) => setFeatureCard(e.target.value)}
+                      autoComplete="off"
+                      aria-label="Featured slot test card number"
+                    />
+                  </label>
+                )}
                 <button type="button" className="btn btn-gold" onClick={bookFeature} disabled={featureBusy}>
-                  <Sparkles size={16} /> {featureBusy ? 'Booking…' : `Book for ${formatCents(featurePrice)} (test mode)`}
+                  <Sparkles size={16} /> {featureBusy ? 'Booking…' : `Book for ${formatCents(featurePrice)}${localTest ? ' (test mode)' : ''}`}
                 </button>
               </div>
-              <p className="field-hint">Test card 4242 4242 4242 4242 pays. 4000 0000 0000 0002 tests a failed payment. No real money moves. Promotion buys stage and reach, never votes or wins.</p>
+              <PayLegalLinks />
+              <p className="field-hint">
+                {localTest ? 'Test card 4242 4242 4242 4242 pays. 4000 0000 0000 0002 tests a failed payment. No real money moves. ' : ''}
+                {localTest ? 'Promotion' : 'Secure card checkout by Stripe. Apple Pay and Google Pay show at checkout when available. Promotion'} buys stage and reach, never votes or wins.
+              </p>
               {featureError && (
                 <div className="form-error" role="alert">
                   {featureError}
@@ -1073,28 +1085,32 @@ export default function BattleRoom() {
                 />
               </div>
               <div className="m3-pay-row">
-                <label className="field m3-card-field">
-                  <span>
-                    <CreditCard size={14} /> Test card number (no real charge)
-                  </span>
-                  <input
-                    type="text"
-                    inputMode="numeric"
-                    value={tipCard}
-                    onChange={(e) => setTipCard(e.target.value)}
-                    autoComplete="off"
-                    aria-label="Tip test card number"
-                  />
-                </label>
+                {localTest && (
+                  <label className="field m3-card-field">
+                    <span>
+                      <CreditCard size={14} /> Test card number (no real charge)
+                    </span>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      value={tipCard}
+                      onChange={(e) => setTipCard(e.target.value)}
+                      autoComplete="off"
+                      aria-label="Tip test card number"
+                    />
+                  </label>
+                )}
                 <button type="button" className="btn btn-gold" onClick={sendTip} disabled={tipBusy}>
                   <HandCoins size={16} />{' '}
                   {tipBusy
                     ? 'Sending tip…'
-                    : `Send ${Number.isFinite(tipAmountCents) && tipAmountCents >= 0 ? formatCents(tipAmountCents) : '$0.00'} tip to Song ${tipSide} artist (test mode)`}
+                    : `Send ${Number.isFinite(tipAmountCents) && tipAmountCents >= 0 ? formatCents(tipAmountCents) : '$0.00'} tip to Song ${tipSide} artist${localTest ? ' (test mode)' : ''}`}
                 </button>
               </div>
+              <PayLegalLinks />
               <p className="field-hint">
-                Test mode only: no real money moves. The card fee (2.9% + 30¢) comes off first. Then the artist receives 90% and the platform 10% of the rest. Tips never buy votes or wins. You cannot tip your own song.
+                {localTest ? 'Test mode only: no real money moves. ' : 'Secure card checkout by Stripe. Apple Pay and Google Pay show at checkout when available. '}
+                The card fee (2.9% + 30¢) comes off first. Then the artist receives 90% and the platform 10% of the rest. Tips never buy votes or wins. You cannot tip your own song.
               </p>
                 </div>
               )}

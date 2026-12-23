@@ -410,6 +410,12 @@ ensureColumn('songs', 'prime_time', 'INTEGER NOT NULL DEFAULT 0');
 ensureColumn('sponsors', 'song_id', 'INTEGER');
 ensureColumn('queue', 'payment_id', 'INTEGER');
 ensureColumn('queue', 'paid_cents', 'INTEGER NOT NULL DEFAULT 0');
+// Stripe Checkout, subscriptions, and the Stripe Customer Portal.
+ensureColumn('users', 'stripe_customer_id', 'TEXT');
+ensureColumn('users', 'stripe_sub_pro', 'TEXT');
+ensureColumn('users', 'stripe_sub_store', 'TEXT');
+ensureColumn('users', 'stripe_sub_fan', 'TEXT');
+ensureColumn('payments', 'provider_ref', 'TEXT');
 db.exec('CREATE INDEX IF NOT EXISTS idx_sponsors_battle ON sponsors(battle_id);');
 db.exec('CREATE INDEX IF NOT EXISTS idx_sponsors_song ON sponsors(song_id);');
 

@@ -84,6 +84,7 @@ import {
 } from './money.ts';
 import { createShareLink } from './share.ts';
 import { DEMO_LOGIN } from './config.ts';
+import { captureCheckoutSpec, confirmCheckoutSession, createPortalSession, createStripeCheckout, registerPurpose, stripeConfigured } from './checkout.ts';
 import { getNoticeStatus, getTonightCalendar, listEmailOutbox, queueAdminTestEmail, queueEmail, sendTestNotice, setNoticePrefs, subscribeThisDevice, unsubscribeThisDevice } from './stage5.ts';
 import { PRICING } from './config.ts';
 import {
@@ -119,6 +120,59 @@ const ah = (fn: Handler): RequestHandler => (req, res, next) => {
 };
 
 api.use(attachUser);
+
+// Stripe Checkout replay handlers for battle entry payments (matchmaking and challenges).
+registerPurpose('battle_entry_matchmaking', (userId, input) => enterMatchmaking(userId, Number(input.songId), String(input.mode || 'quick'), undefined));
+registerPurpose('battle_entry_quick', (userId, input) => enterQuickBattle(userId, Number(input.songId), String(input.mode || 'quick'), undefined));
+registerPurpose('battle_entry_challenge', (userId, input) => respondToChallenge(Number(input.challengeId), userId, 'accept', undefined));
+
+function plainInput(value: any): Record<string, any> {
+  const out: Record<string, any> = {};
+  if (!value || typeof value !== 'object') return out;
+  for (const [key, val] of Object.entries(value)) {
+    if (key === 'cardNumber' || key === 'extra') continue;
+    if (typeof val === 'string' || typeof val === 'number' || typeof val === 'boolean') out[key] = val;
+  }
+  return out;
+}
+
+// Runs a money action. With a Stripe key, the action validates first, then opens
+// Stripe Checkout. Card numbers are typed on Stripe, never sent to this server.
+// Without a Stripe key (local use), the local test flow runs as before.
+async function payRoute(
+  req: AuthedRequest,
+  res: Response,
+  opts: {
+    run: (input: any) => any;
+    input?: Record<string, any>;
+    extra?: Record<string, any>;
+    replayPurpose?: string;
+    returnTo?: string;
+    status?: number | ((result: any) => number);
+  },
+): Promise<void> {
+  const input = { ...(opts.input ?? (req.body || {})) };
+  const statusFor = (result: any) => (typeof opts.status === 'function' ? opts.status(result) : opts.status ?? 201);
+  if (stripeConfigured()) {
+    const runInput = { ...input };
+    delete runInput.cardNumber;
+    const captured = captureCheckoutSpec(() => opts.run(runInput));
+    if (!captured.spec) {
+      res.status(statusFor(captured.result)).json({ ...((captured.result as any) || {}), paymentMode: paymentsMode() });
+      return;
+    }
+    const out = await createStripeCheckout({
+      user: req.user,
+      spec: captured.spec,
+      replay: { purpose: opts.replayPurpose || captured.spec.purpose, userId: req.user.id, input: plainInput(input), extra: opts.extra || {} },
+      returnTo: opts.returnTo,
+    });
+    res.status(201).json({ ...out, paymentMode: paymentsMode() });
+    return;
+  }
+  const result = opts.run(input);
+  res.status(statusFor(result)).json({ ...result, paymentMode: paymentsMode() });
+}
 
 const loginAttempts = new Map<string, { count: number; resetAt: number }>();
 
@@ -582,20 +636,27 @@ api.get(
 api.post(
   '/battles/enter',
   requireRole('creator', 'admin'),
-  ah((req, res) => {
+  ah(async (req, res) => {
     finalizeExpiredBattles();
-    const result = enterQuickBattle(req.user.id, Number(req.body?.songId), String(req.body?.mode || 'quick'), req.body?.cardNumber);
-    res.status(201).json({ ...result, paymentMode: paymentsMode() });
+    await payRoute(req, res, {
+      input: { songId: req.body?.songId, mode: req.body?.mode || 'quick' },
+      replayPurpose: 'battle_entry_quick',
+      run: (body) => enterQuickBattle(req.user.id, Number(body?.songId), String(body?.mode || 'quick'), body?.cardNumber),
+    });
   }),
 );
 
 api.post(
   '/matchmaking/enter',
   requireRole('creator', 'admin'),
-  ah((req, res) => {
+  ah(async (req, res) => {
     finalizeExpiredBattles();
-    const result = enterMatchmaking(req.user.id, Number(req.body?.songId), String(req.body?.mode || 'quick'), req.body?.cardNumber);
-    res.status(result.status === 'matched' ? 201 : 200).json({ ...result, paymentMode: paymentsMode() });
+    await payRoute(req, res, {
+      input: { songId: req.body?.songId, mode: req.body?.mode || 'quick' },
+      replayPurpose: 'battle_entry_matchmaking',
+      status: (result) => (result?.status === 'matched' ? 201 : 200),
+      run: (body) => enterMatchmaking(req.user.id, Number(body?.songId), String(body?.mode || 'quick'), body?.cardNumber),
+    });
   }),
 );
 
@@ -618,7 +679,7 @@ api.post(
       ...getQueueStatus(req.user.id),
       message:
         result.refundedCents > 0
-          ? `You left the queue. Your $${(result.refundedCents / 100).toFixed(2)} test battle entry was refunded.`
+          ? `You left the queue. Your $${(result.refundedCents / 100).toFixed(2)} battle entry was refunded.`
           : result.freeBattleRestored > 0
             ? 'You left the queue. Your free first battle is back.'
             : result.cancelled > 0
@@ -791,9 +852,16 @@ api.post(
 api.post(
   '/challenges/:id/respond',
   requireAuth,
-  ah((req, res) => {
-    const result = respondToChallenge(Number(req.params.id), req.user.id, String(req.body?.action || ''), req.body?.cardNumber);
-    res.json({ ...result, message: result.message || (result.battle ? 'Battle is live.' : 'Request declined.') });
+  ah(async (req, res) => {
+    await payRoute(req, res, {
+      input: { ...(req.body || {}), challengeId: Number(req.params.id) },
+      replayPurpose: 'battle_entry_challenge',
+      status: 200,
+      run: (body) => {
+        const result = respondToChallenge(Number(req.params.id), req.user.id, String(body?.action || ''), body?.cardNumber);
+        return { ...result, message: result.message || (result.battle ? 'Battle is live.' : 'Request declined.') };
+      },
+    });
   }),
 );
 
@@ -868,8 +936,12 @@ api.get(
 api.post(
   '/tournaments/:id/enter',
   requireAuth,
-  ah((req, res) => {
-    res.status(201).json({ ...enterTournament(req.user.id, Number(req.params.id), req.body), paymentMode: paymentsMode() });
+  ah(async (req, res) => {
+    await payRoute(req, res, {
+      input: { ...(req.body || {}), tournamentId: Number(req.params.id) },
+      returnTo: `/tournaments/${Number(req.params.id)}`,
+      run: (body) => enterTournament(req.user.id, Number(body?.tournamentId), body),
+    });
   }),
 );
 
@@ -915,16 +987,16 @@ api.get(
 api.post(
   '/featured/bookings',
   requireAuth,
-  ah((req, res) => {
-    res.status(201).json({ ...bookFeaturedSlot(req.user.id, req.body), paymentMode: paymentsMode() });
+  ah(async (req, res) => {
+    await payRoute(req, res, { run: (body) => bookFeaturedSlot(req.user.id, body), returnTo: '/wallet' });
   }),
 );
 
 api.post(
   '/pro/checkout',
   requireAuth,
-  ah((req, res) => {
-    res.status(201).json({ ...subscribeCreatorPro(req.user.id, req.body), paymentMode: paymentsMode() });
+  ah(async (req, res) => {
+    await payRoute(req, res, { run: (body) => subscribeCreatorPro(req.user.id, body), returnTo: '/pro' });
   }),
 );
 
@@ -939,8 +1011,12 @@ api.get(
 api.post(
   '/battles/:id/tips',
   requireAuth,
-  ah((req, res) => {
-    res.status(201).json({ ...sendTip(req.user.id, Number(req.params.id), req.body), paymentMode: paymentsMode() });
+  ah(async (req, res) => {
+    await payRoute(req, res, {
+      input: { ...(req.body || {}), battleId: Number(req.params.id) },
+      run: (body) => sendTip(req.user.id, Number(req.params.id), body),
+      returnTo: `/battle/${Number(req.params.id)}`,
+    });
   }),
 );
 
@@ -1001,7 +1077,8 @@ api.get('/pricing', ah((req, res) => {
     storeSongMinCents: PRICING.store.songMinCents,
     storeSongMaxCents: PRICING.store.songMaxCents,
     paymentMode: paymentsMode(),
-    note: 'Test prices only. Change them before live money is approved. Joining to chat and vote is free. Each new creator gets one free first battle.',
+    stripeEnabled: stripeConfigured(),
+    note: 'Joining to chat and vote is free. Each new creator gets one free first battle.',
   });
 }));
 
@@ -1037,8 +1114,8 @@ api.get('/promotions/featured', ah((_req, res) => {
 api.post(
   '/promotions',
   requireAuth,
-  ah((req, res) => {
-    res.status(201).json({ ...promoteTarget(req.user.id, req.body), paymentMode: paymentsMode() });
+  ah(async (req, res) => {
+    await payRoute(req, res, { run: (body) => promoteTarget(req.user.id, body), returnTo: '/wallet' });
   }),
 );
 
@@ -1053,8 +1130,8 @@ api.get(
 api.post(
   '/store/subscribe',
   requireAuth,
-  ah((req, res) => {
-    res.status(201).json({ ...subscribeArtistStore(req.user.id, req.body), paymentMode: paymentsMode() });
+  ah(async (req, res) => {
+    await payRoute(req, res, { run: (body) => subscribeArtistStore(req.user.id, body), returnTo: '/me' });
   }),
 );
 
@@ -1069,8 +1146,13 @@ api.post(
 api.post(
   '/store/songs/:id/buy',
   requireAuth,
-  ah((req, res) => {
-    res.status(201).json({ ...buyStoreSong(req.user.id, Number(req.params.id), req.body), paymentMode: paymentsMode() });
+  ah(async (req, res) => {
+    const id = Number(req.params.id);
+    await payRoute(req, res, {
+      input: { ...(req.body || {}), songId: id },
+      run: (body) => buyStoreSong(req.user.id, id, body),
+      returnTo: `/song/${id}`,
+    });
   }),
 );
 
@@ -1138,8 +1220,8 @@ api.get(
 api.post(
   '/fan-pass/subscribe',
   requireAuth,
-  ah((req, res) => {
-    res.status(201).json(subscribeFanPass(req.user.id, req.body));
+  ah(async (req, res) => {
+    await payRoute(req, res, { run: (body) => subscribeFanPass(req.user.id, body), returnTo: '/fan-pass' });
   }),
 );
 
@@ -1172,10 +1254,14 @@ api.post(
   '/sponsors/bookings',
   requireAuth,
   uploadLogo,
-  ah((req, res) => {
+  ah(async (req, res) => {
     const logo = storeLogo(req, 'sponsor');
     const banner = storeLogo(req, 'sponsor-banner', 'banner');
-    res.status(201).json(bookSponsor(req.user.id, req.body, logo, banner));
+    await payRoute(req, res, {
+      run: (body) => bookSponsor(req.user.id, body, logo, banner),
+      extra: { logo, banner },
+      returnTo: '/sponsors',
+    });
   }),
 );
 
@@ -1214,17 +1300,26 @@ api.post(
   '/rooms',
   requireAuth,
   uploadLogo,
-  ah((req, res) => {
+  ah(async (req, res) => {
     const logo = storeLogo(req, 'room');
-    res.status(201).json(createRoom(req.user.id, req.body, logo));
+    await payRoute(req, res, {
+      run: (body) => createRoom(req.user.id, body, logo),
+      extra: { logo },
+      returnTo: '/rooms',
+    });
   }),
 );
 
 api.post(
   '/rooms/:slug/entries',
   requireAuth,
-  ah((req, res) => {
-    res.status(201).json(enterRoom(req.user.id, String(req.params.slug), req.body));
+  ah(async (req, res) => {
+    const slug = String(req.params.slug);
+    await payRoute(req, res, {
+      input: { ...(req.body || {}), slug },
+      run: (body) => enterRoom(req.user.id, slug, body),
+      returnTo: `/rooms/${encodeURIComponent(slug)}`,
+    });
   }),
 );
 
@@ -1362,12 +1457,30 @@ api.post(
   }),
 );
 
+// Stripe Customer Portal: manage or cancel Fan Pass, Creator Pro, and Artist Store subscriptions.
+api.post(
+  '/stripe/portal',
+  requireAuth,
+  ah(async (req, res) => {
+    res.json(await createPortalSession(req.user.id, req.body?.returnTo));
+  }),
+);
+
+// Success page confirm: applies a paid Checkout session even if the webhook is slow.
+api.post(
+  '/stripe/confirm',
+  requireAuth,
+  ah(async (req, res) => {
+    res.json(await confirmCheckoutSession(req.user.id, String(req.body?.sessionId || '')));
+  }),
+);
+
 api.get('/health', (_req, res) => {
   res.json({
     ok: true,
     time: nowIso(),
     demoLogin: DEMO_LOGIN,
     paymentMode: paymentsMode(),
-    stripeMode: process.env.STRIPE_SECRET_KEY?.startsWith('sk_test_') ? 'stripe-test' : 'local-test',
+    stripeMode: stripeConfigured() ? (paymentsMode() === 'live' ? 'stripe-live' : 'stripe-test') : 'local-test',
   });
 });

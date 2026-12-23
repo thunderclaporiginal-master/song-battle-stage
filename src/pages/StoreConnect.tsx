@@ -74,7 +74,7 @@ export default function StoreConnect() {
               <p><strong>Payouts enabled:</strong> {done.payoutsEnabled ? 'Yes' : 'No'}</p>
               <p><strong>Bank details stored in the app:</strong> No</p>
             </div>
-            <p className="field-hint">Automatic payouts are on. Each Artist Store sale sends the artist net (sale minus processor fees) to this connected processor account. Test mode only: no real money moves.</p>
+            <p className="field-hint">Automatic payouts are on. Each Artist Store sale sends the artist net (sale minus processor fees) to this connected processor account.</p>
             <Link to="/me" className="btn btn-gold btn-block">
               Back to your profile
             </Link>
@@ -110,7 +110,7 @@ export default function StoreConnect() {
                   </label>
                 </div>
                 <button type="button" className="btn btn-gold btn-block btn-lg" onClick={complete} disabled={busy}>
-                  <Lock size={16} /> {busy ? 'Connecting…' : 'Connect payouts in test mode'}
+                  <Lock size={16} /> {busy ? 'Connecting…' : 'Connect payouts'}
                 </button>
                 <p className="field-hint">When you connect, the app receives only a test processor account id (acct_test_…). Payouts and receipts are automatic after that.</p>
               </>

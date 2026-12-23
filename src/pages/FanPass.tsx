@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { ArrowRight, BadgeCheck, Check, CreditCard, Sparkles, Target, Trophy } from 'lucide-react';
 import { api, errorMessage, formatCents } from '../api';
 import { useAuth } from '../auth';
+import { goToCheckout, isLocalTestMode, ManageSubscriptionButton, PayLegalLinks, usePaymentMode } from '../payments';
 import ChatPanel from '../components/ChatPanel';
 
 const TEST_CARD = '4242 4242 4242 4242';
@@ -77,6 +78,8 @@ function songTitle(b: PredictionBattle | FinalsBattle, songId: number | null | u
 
 export default function FanPass() {
   const { user, refresh } = useAuth();
+  const paymentMode = usePaymentMode();
+  const localTest = isLocalTestMode(paymentMode);
   const [data, setData] = useState<FanPassData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -112,9 +115,12 @@ export default function FanPass() {
     setNotice('');
     setReceiptCode('');
     try {
-      const res = await api<{ message: string; receiptCode: string }>('/api/fan-pass/subscribe', { body: { cardNumber } });
+      const res = await api<{ message: string; receiptCode?: string; checkoutUrl?: string }>('/api/fan-pass/subscribe', {
+        body: { ...(isLocalTestMode(paymentMode) ? { cardNumber } : {}) },
+      });
+      if (goToCheckout(res)) return;
       setNotice(res.message);
-      setReceiptCode(res.receiptCode);
+      setReceiptCode(res.receiptCode || '');
       await refresh();
       await load();
     } catch (err) {
@@ -172,7 +178,7 @@ export default function FanPass() {
             <h1 className="display section-title">FAN PASS</h1>
           </div>
           <p className="section-sub">
-            {price}/month in test mode. Status and access for real fans. <strong>Fan Pass never buys votes or wins.</strong>
+            {price}/month{localTest ? ' in test mode' : ''}. Status and access for real fans. <strong>Fan Pass never buys votes or wins.</strong>
           </p>
         </div>
 
@@ -219,26 +225,36 @@ export default function FanPass() {
               ))}
             </ul>
             {user && data.active ? (
-              <div className="notice notice-gold">
-                <BadgeCheck size={15} /> Your PASS badge is on. Private Fan Lounge is open. Finals Night is open for you.
-              </div>
+              <>
+                <div className="notice notice-gold">
+                  <BadgeCheck size={15} /> Your PASS badge is on. Private Fan Lounge is open. Finals Night is open for you.
+                </div>
+                <div className="m3-plan-actions">
+                  <ManageSubscriptionButton returnTo="/fan-pass" />
+                </div>
+              </>
             ) : user ? (
               <form className="m3-pro-form" onSubmit={subscribe} noValidate>
-                <label className="field">
-                  <span>Test card number</span>
-                  <input
-                    value={cardNumber}
-                    onChange={(e) => setCardNumber(e.target.value)}
-                    inputMode="numeric"
-                    autoComplete="cc-number"
-                    placeholder={TEST_CARD}
-                  />
-                </label>
+                {localTest ? (
+                  <label className="field">
+                    <span>Test card number</span>
+                    <input
+                      value={cardNumber}
+                      onChange={(e) => setCardNumber(e.target.value)}
+                      inputMode="numeric"
+                      autoComplete="cc-number"
+                      placeholder={TEST_CARD}
+                    />
+                  </label>
+                ) : (
+                  <p className="field-hint">Secure card checkout by Stripe. Apple Pay and Google Pay show at checkout when available.</p>
+                )}
                 <button type="submit" className="btn btn-gold btn-block" disabled={busy}>
-                  <CreditCard size={16} /> {busy ? 'Starting Fan Pass…' : `Get Fan Pass · ${price}/month (test mode)`}
+                  <CreditCard size={16} /> {busy ? 'Starting Fan Pass…' : `Get Fan Pass · ${price}/month${localTest ? ' (test mode)' : ''}`}
                 </button>
+                <PayLegalLinks />
                 <p className="field-hint">
-                  Test mode only. 4242 4242 4242 4242 pays. 4000 0000 0000 0002 tests a failed payment. No real money moves. Your pass lasts{' '}
+                  {localTest ? 'Test mode only. 4242 4242 4242 4242 pays. 4000 0000 0000 0002 tests a failed payment. No real money moves. ' : ''}Your pass lasts{' '}
                   {data.days} days. Fan Pass never buys votes or wins.
                 </p>
               </form>

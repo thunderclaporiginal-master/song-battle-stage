@@ -14,6 +14,7 @@ import {
   requirePaid,
   serializePayment,
 } from './money.ts';
+import { registerPurpose } from './checkout.ts';
 
 // ---------------------------------------------------------------------------
 // Stage 4: sponsors, Fan Pass, white-label battle rooms, analytics, admin queue.
@@ -80,7 +81,7 @@ function applyFanPass(payment: any): void {
     `Your Fan Pass is active until ${new Date(until).toLocaleDateString()}. Badge, private Fan Lounge, Finals Night access, prediction game, and no ads. Fan Pass never buys votes or wins. Receipt ${payment.receipt_code}.`,
     '/fan-pass',
   );
-  notify(user.id, 'payment_receipt', 'Payment complete', `Fan Pass paid in test mode. Receipt ${payment.receipt_code}.`, '/wallet');
+  notify(user.id, 'payment_receipt', 'Payment complete', `Fan Pass paid. Receipt ${payment.receipt_code}.`, '/wallet');
 }
 
 export function subscribeFanPass(userId: number, input: any): any {
@@ -108,7 +109,7 @@ export function subscribeFanPass(userId: number, input: any): any {
     fanPassUntil: updated.fan_pass_until,
     priceCents: PRICING.fanPassCents,
     days: PRICING.fanPassDays,
-    message: `Fan Pass is active until ${new Date(updated.fan_pass_until).toLocaleDateString()}. Test receipt ${payment.receipt_code}.`,
+    message: `Fan Pass is active until ${new Date(updated.fan_pass_until).toLocaleDateString()}. Receipt ${payment.receipt_code}.`,
   };
 }
 
@@ -351,7 +352,7 @@ export function bookSponsor(userId: number, input: any, logo?: { url: string } |
     payment: serializePayment(payment),
     receiptCode: payment.receipt_code,
     paymentMode: paymentsMode(),
-    message: `Sponsor slot booked and sent for admin approval. Test receipt ${payment.receipt_code}.`,
+    message: `Sponsor slot booked and sent for admin approval. Receipt ${payment.receipt_code}.`,
   };
 }
 
@@ -750,7 +751,7 @@ export function createRoom(userId: number, input: any, logo?: { url: string } | 
     payment: serializePayment(payment),
     receiptCode: payment.receipt_code,
     paymentMode: paymentsMode(),
-    message: `Room booked and sent for admin approval. Platform room fee ${formatMoney(PRICING.whiteLabel.cents)} paid in test mode. Test receipt ${payment.receipt_code}.`,
+    message: `Room booked and sent for admin approval. Platform room fee ${formatMoney(PRICING.whiteLabel.cents)} paid. Receipt ${payment.receipt_code}.`,
   };
 }
 
@@ -884,7 +885,7 @@ export function enterRoom(userId: number, slug: string, input: any): any {
     receiptCode: payment.receipt_code,
     message:
       fee > 0
-        ? `You are in ${room.name}. Entry ${formatMoney(fee)} paid in test mode. Test receipt ${payment.receipt_code}.`
+        ? `You are in ${room.name}. Entry ${formatMoney(fee)} paid. Receipt ${payment.receipt_code}.`
         : `You are in ${room.name}. Free entry. Receipt ${payment.receipt_code}.`,
   };
 }
@@ -955,7 +956,7 @@ function finishRoomNight(night: any, room: any, championSongId: number): void {
       room.owner_id,
       hostNet,
       `Room host earnings · ${room.name}`,
-      `Room night earnings record. Entry fees ${formatMoney(gross)} minus card fees ${formatMoney(cardFees)} = ${formatMoney(hostNet)}. The money is in the host wallet. Request a payout from the wallet. Platform keeps the room fee. Test mode: no real money moved.`,
+      `Room night earnings record. Entry fees ${formatMoney(gross)} minus card fees ${formatMoney(cardFees)} = ${formatMoney(hostNet)}. The money is in the host wallet. Request a payout from the wallet. Platform keeps the room fee.`,
       reference,
       now,
     );
@@ -976,7 +977,7 @@ function finishRoomNight(night: any, room: any, championSongId: number): void {
     room.owner_id,
     'room_night_finished',
     'Room night finished',
-    `${room.name} Night #${night.number} is finished.${gross > 0 ? ` Host earnings ${formatMoney(hostNet)} after card fees are in your wallet (test mode).` : ''}`,
+    `${room.name} Night #${night.number} is finished.${gross > 0 ? ` Host earnings ${formatMoney(hostNet)} after card fees are in your wallet.` : ''}`,
     `/rooms/${room.slug}`,
   );
   broadcast('room:update', { roomId: room.id, event: 'night_finished', nightId: night.id });
@@ -1190,7 +1191,7 @@ export function reviewRoom(adminId: number, roomId: number, input: any): any {
   const now = nowIso();
   if (action === 'reject') {
     db.prepare("UPDATE rooms SET status = 'rejected', rejection_reason = ?, approved_by = ?, approved_at = ? WHERE id = ?").run(note || 'Rejected by admin.', adminId, now, room.id);
-    notify(room.owner_id, 'room_review', 'Battle room rejected', `Your room "${room.name}" was rejected. ${note || 'See the note in My rooms.'} The room fee can be refunded from your wallet in test mode.`, '/rooms');
+    notify(room.owner_id, 'room_review', 'Battle room rejected', `Your room "${room.name}" was rejected. ${note || 'See the note in My rooms.'} The room fee can be refunded from your wallet.`, '/rooms');
     return { room: serializeRoom(db.prepare('SELECT * FROM rooms WHERE id = ?').get(room.id)), message: 'Room rejected.' };
   }
   const expires = addDaysIso(PRICING.whiteLabel.days);
@@ -1287,3 +1288,9 @@ export function runStage4Clock(): void {
 }
 
 void crypto;
+
+// Stripe Checkout replay registry for Stage 4 payments.
+registerPurpose('fan_pass', (userId, input) => subscribeFanPass(userId, input));
+registerPurpose('sponsor_slot', (userId, input) => bookSponsor(userId, input, input.extra?.logo || null, input.extra?.banner || null));
+registerPurpose('room_fee', (userId, input) => createRoom(userId, input, input.extra?.logo || null));
+registerPurpose('room_entry', (userId, input) => enterRoom(userId, String(input.slug || ''), input));

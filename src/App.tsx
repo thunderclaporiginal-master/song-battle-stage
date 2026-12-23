@@ -25,6 +25,8 @@ import Stage from './pages/Stage';
 import Tonight from './pages/Tonight';
 import Legal from './pages/Legal';
 import PasswordReset from './pages/PasswordReset';
+import PaymentComplete from './pages/PaymentComplete';
+import StoreLanding from './pages/StoreLanding';
 
 export default function App() {
   return (
@@ -34,6 +36,7 @@ export default function App() {
         <Route path="/" element={<Home />} />
         <Route path="/login" element={<Login mode="login" />} />
         <Route path="/register" element={<Login mode="register" />} />
+        <Route path="/signup" element={<Navigate to="/register" replace />} />
         <Route path="/forgot-password" element={<PasswordReset mode="request" />} />
         <Route path="/reset-password" element={<PasswordReset mode="reset" />} />
         <Route path="/battle/:id" element={<BattleRoom />} />
@@ -50,8 +53,9 @@ export default function App() {
         <Route path="/wallet" element={<Wallet />} />
         <Route path="/pro" element={<CreatorPro />} />
         <Route path="/store/payouts/connect" element={<StoreConnect />} />
-        <Route path="/store" element={<Navigate to="/me" replace />} />
-        <Route path="/artist-store" element={<Navigate to="/me" replace />} />
+        <Route path="/store" element={<StoreLanding />} />
+        <Route path="/artist-store" element={<StoreLanding />} />
+        <Route path="/payment/complete" element={<PaymentComplete />} />
         <Route path="/fan-pass" element={<FanPass />} />
         <Route path="/sponsors" element={<Sponsors />} />
         <Route path="/rooms" element={<Rooms />} />

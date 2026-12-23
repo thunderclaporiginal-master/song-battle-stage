@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { api, cleanErrorMessage, errorMessage, formatCents } from '../api';
 import { useAuth } from '../auth';
+import { goToCheckout, isLocalTestMode, PayLegalLinks, usePaymentMode } from '../payments';
 import SongCover from '../components/SongCover';
 import type { Song, Tournament, TournamentMatch, TournamentSong } from '../types';
 
@@ -78,6 +79,8 @@ function MatchCard({ match, roundLabel }: { match: TournamentMatch; roundLabel: 
 export default function TournamentDetail() {
   const { id } = useParams();
   const { user, refresh } = useAuth();
+  const paymentMode = usePaymentMode();
+  const localTest = isLocalTestMode(paymentMode);
   const [tournament, setTournament] = useState<Tournament | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -147,9 +150,10 @@ export default function TournamentDetail() {
     }
     setBusy(true);
     try {
-      const res = await api<{ message: string; receiptCode?: string; tournament: Tournament }>(`/api/tournaments/${id}/enter`, {
-        body: { songId: Number(songId), openGenre: isOpenGenreWeekend ? openGenreChoice : false, cardNumber },
+      const res = await api<{ message: string; receiptCode?: string; tournament?: Tournament; checkoutUrl?: string }>(`/api/tournaments/${id}/enter`, {
+        body: { songId: Number(songId), openGenre: isOpenGenreWeekend ? openGenreChoice : false, ...(isLocalTestMode(paymentMode) ? { cardNumber } : {}) },
       });
+      if (goToCheckout(res)) return;
       setEntryNotice(res.message);
       setReceiptCode(res.receiptCode || '');
       const fresh = await api<{ tournament: Tournament }>(`/api/tournaments/${id}`);
@@ -302,7 +306,7 @@ export default function TournamentDetail() {
                 </div>
               ))}
               <p className="muted small">
-                Prize pool {formatCents(t.prizePoolCents)} minus platform cut {formatCents(t.platformFeeCents)}. Paid into creator wallets in test mode.
+                Prize pool {formatCents(t.prizePoolCents)} minus platform cut {formatCents(t.platformFeeCents)}. Paid into creator wallets.
                 Votes decided every battle.
               </p>
             </div>
@@ -354,29 +358,40 @@ export default function TournamentDetail() {
                   {t.genre} only. Pick a {t.genre} song. Same genre is the default, and Open Genre only happens when a tournament is created as an Open Genre tournament on purpose.
                 </p>
               )}
-              <label className="field">
-                <span>
-                  <CreditCard size={14} /> Test card number
-                </span>
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  value={cardNumber}
-                  onChange={(e) => setCardNumber(e.target.value)}
-                  placeholder={TEST_CARD}
-                  autoComplete="off"
-                  aria-label="Test card number"
-                />
-                <small className="field-hint">
-                  Test mode only. 4242 4242 4242 4242 pays. 4000 0000 0000 0002 tests a failed payment. No real money moves.
-                </small>
-              </label>
+              {localTest ? (
+                <label className="field">
+                  <span>
+                    <CreditCard size={14} /> Test card number
+                  </span>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={cardNumber}
+                    onChange={(e) => setCardNumber(e.target.value)}
+                    placeholder={TEST_CARD}
+                    autoComplete="off"
+                    aria-label="Test card number"
+                  />
+                  <small className="field-hint">
+                    Test mode only. 4242 4242 4242 4242 pays. 4000 0000 0000 0002 tests a failed payment. No real money moves.
+                  </small>
+                </label>
+              ) : (
+                t.entryFeeCents > 0 && <p className="field-hint">Secure card checkout by Stripe. Apple Pay and Google Pay show at checkout when available.</p>
+              )}
               <div className="m3-entry-actions">
                 <button type="submit" className="btn btn-gold btn-lg" disabled={busy || !songId}>
                   <Ticket size={18} />{' '}
-                  {busy ? 'Sending test payment…' : t.entryFeeCents > 0 ? `Enter for ${formatCents(t.entryFeeCents)} (test mode)` : 'Enter free'}
+                  {busy
+                    ? localTest
+                      ? 'Sending test payment…'
+                      : 'Opening secure checkout…'
+                    : t.entryFeeCents > 0
+                      ? `Enter for ${formatCents(t.entryFeeCents)}${localTest ? ' (test mode)' : ''}`
+                      : 'Enter free'}
                 </button>
               </div>
+              {t.entryFeeCents > 0 && <PayLegalLinks />}
               {entryError && (
                 <div className="form-error" role="alert">
                   {entryError}

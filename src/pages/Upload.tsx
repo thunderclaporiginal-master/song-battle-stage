@@ -459,7 +459,7 @@ export default function Upload() {
               )}
             </button>
             <p>
-              <Info size={14} /> After upload you can enter a blind battle right away. Left/right side is decided by a random coin flip.
+              <Info size={14} /> After upload you can enter a blind battle right away. Left/right side is decided by random side placement.
             </p>
           </div>
         </form>
@@ -488,7 +488,7 @@ export default function Upload() {
               You are using {user.songsCount} of {songLimit} slots.{' '}
               {user.isPro
                 ? 'Creator Pro gives you 50 active songs, analytics, a custom profile, a verified badge, and early tournament access.'
-                : 'Creator Pro adds 50 active songs, analytics, a custom profile, a verified badge, and early tournament access. Test mode only.'}
+                : 'Creator Pro adds 50 active songs, analytics, a custom profile, a verified badge, and early tournament access.'}
             </p>
             <Link to={user.isPro ? '/pro' : '/pro'} className="text-link">
               {user.isPro ? 'Open Creator Pro and analytics' : 'See Creator Pro'} <ArrowRight size={14} />

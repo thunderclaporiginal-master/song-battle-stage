@@ -25,6 +25,7 @@ import {
 import { api, errorMessage } from '../api';
 import { useAuth } from '../auth';
 import { formatCents } from '../api';
+import { goToCheckout, isLocalTestMode, PayLegalLinks, usePaymentMode } from '../payments';
 import AudioPlayer from '../components/AudioPlayer';
 import ShareMenu from '../components/ShareMenu';
 import SongCover from '../components/SongCover';
@@ -54,6 +55,8 @@ export default function SongPage() {
   const uploaded = params.get('uploaded') === '1';
   const navigate = useNavigate();
   const { user } = useAuth();
+  const paymentMode = usePaymentMode();
+  const localTest = isLocalTestMode(paymentMode);
 
   const [detail, setDetail] = useState<SongDetail | null>(null);
   const [loading, setLoading] = useState(true);
@@ -143,9 +146,10 @@ export default function SongPage() {
     setEnterError('');
     setEnterNotice('');
     try {
-      const res = await api<{ status: string; battleId?: number; battle?: Battle; message?: string; receiptCode?: string }>('/api/matchmaking/enter', {
-        body: { songId, mode, cardNumber: entryCard },
+      const res = await api<{ status: string; battleId?: number; battle?: Battle; message?: string; receiptCode?: string; checkoutUrl?: string }>('/api/matchmaking/enter', {
+        body: { songId, mode, ...(isLocalTestMode(paymentMode) ? { cardNumber: entryCard } : {}) },
       });
+      if (goToCheckout(res)) return;
       const battleId = res.battle?.id || res.battleId;
       if (battleId) {
         navigate(`/battle/${battleId}`);
@@ -200,7 +204,10 @@ export default function SongPage() {
     setStoreBuyError('');
     setStoreBuyNotice('');
     try {
-      const res = await api<{ message: string }>(`/api/store/songs/${songId}/buy`, { body: { cardNumber: storeBuyCard } });
+      const res = await api<{ message: string; checkoutUrl?: string }>(`/api/store/songs/${songId}/buy`, {
+        body: { ...(isLocalTestMode(paymentMode) ? { cardNumber: storeBuyCard } : {}) },
+      });
+      if (goToCheckout(res)) return;
       setStoreBuyNotice(res.message);
       await load();
     } catch (err) {
@@ -215,9 +222,10 @@ export default function SongPage() {
     setPromoError('');
     setPromoNotice('');
     try {
-      const res = await api<{ message: string }>('/api/promotions', {
-        body: { targetType: 'song', songId, package: promoPkg, cardNumber: promoCard },
+      const res = await api<{ message: string; checkoutUrl?: string }>('/api/promotions', {
+        body: { targetType: 'song', songId, package: promoPkg, ...(isLocalTestMode(paymentMode) ? { cardNumber: promoCard } : {}) },
       });
+      if (goToCheckout(res)) return;
       setPromoNotice(res.message);
       await load();
     } catch (err) {
@@ -396,7 +404,7 @@ export default function SongPage() {
                     Own this song for {formatCents(detail.store.priceCents || 0)}
                   </strong>
                   <p className="field-hint">
-                    The artist keeps the sale money minus payment processor fees. No platform cut. Payment is test mode only. No real money moves.
+                    The artist keeps the sale money minus payment processor fees. No platform cut.{localTest ? ' Payment is test mode only. No real money moves.' : ''}
                   </p>
                   {storeBuyNotice && (
                     <div className="notice notice-good" role="status">
@@ -410,14 +418,21 @@ export default function SongPage() {
                   )}
                   {!storeBuyNotice && (
                     <>
-                      <label className="field">
-                        <span>Test card</span>
-                        <input value={storeBuyCard} onChange={(e) => setStoreBuyCard(e.target.value)} inputMode="numeric" autoComplete="off" />
-                      </label>
-                      <p className="field-hint">4242 4242 4242 4242 pays. 4000 0000 0000 0002 tests a failed payment.</p>
+                      {localTest ? (
+                        <>
+                          <label className="field">
+                            <span>Test card</span>
+                            <input value={storeBuyCard} onChange={(e) => setStoreBuyCard(e.target.value)} inputMode="numeric" autoComplete="off" />
+                          </label>
+                          <p className="field-hint">4242 4242 4242 4242 pays. 4000 0000 0000 0002 tests a failed payment.</p>
+                        </>
+                      ) : (
+                        <p className="field-hint">Secure card checkout by Stripe. Apple Pay and Google Pay show at checkout when available.</p>
+                      )}
                       <button type="button" className="btn btn-gold btn-block" onClick={buyStoreSong} disabled={storeBuyBusy}>
-                        <CreditCard size={16} /> {storeBuyBusy ? 'Processing…' : `Pay ${formatCents(detail.store.priceCents || 0)} in test mode`}
+                        <CreditCard size={16} /> {storeBuyBusy ? 'Processing…' : `Pay ${formatCents(detail.store.priceCents || 0)}${localTest ? ' in test mode' : ''}`}
                       </button>
+                      <PayLegalLinks />
                     </>
                   )}
                 </div>
@@ -594,7 +609,7 @@ export default function SongPage() {
                       <>
                         <p>
                           <strong>Your first battle is free.</strong> No card is needed for this battle. After it, creators pay{' '}
-                          {formatCents(pricing.battleEntryCents)} per battle. Fans join free to chat and vote. Test mode only: no real money moves.
+                          {formatCents(pricing.battleEntryCents)} per battle. Fans join free to chat and vote.{localTest ? ' Test mode only: no real money moves.' : ''}
                         </p>
                         <p className="field-hint">
                           Leaving the queue before a match gives your free first battle back. A free battle never buys votes or wins.
@@ -603,16 +618,22 @@ export default function SongPage() {
                     ) : (
                       <>
                         <p>
-                          <strong>Creators pay {formatCents(pricing.battleEntryCents)} per battle.</strong> Fans join free to chat and vote. Test mode only:
-                          no real money moves.
+                          <strong>Creators pay {formatCents(pricing.battleEntryCents)} per battle.</strong> Fans join free to chat and vote.{localTest ? ' Test mode only: no real money moves.' : ''}
                         </p>
-                        <label className="field">
-                          <span>Test card for battle entry</span>
-                          <input value={entryCard} onChange={(e) => setEntryCard(e.target.value)} inputMode="numeric" autoComplete="off" />
-                        </label>
+                        {localTest ? (
+                          <label className="field">
+                            <span>Test card for battle entry</span>
+                            <input value={entryCard} onChange={(e) => setEntryCard(e.target.value)} inputMode="numeric" autoComplete="off" />
+                          </label>
+                        ) : (
+                          <p className="field-hint">Secure card checkout by Stripe. Apple Pay and Google Pay show at checkout when available.</p>
+                        )}
                         <p className="field-hint">
-                          4242 4242 4242 4242 pays. 4000 0000 0000 0002 tests a failed payment. Leaving the queue before a match refunds the entry.
+                          {localTest
+                            ? '4242 4242 4242 4242 pays. 4000 0000 0000 0002 tests a failed payment. Leaving the queue before a match refunds the entry.'
+                            : 'Leaving the queue before a match refunds the entry.'}
                         </p>
+                        <PayLegalLinks />
                       </>
                     )}
                   </div>
@@ -719,7 +740,7 @@ export default function SongPage() {
                 <Sparkles size={14} /> Promote this song
               </span>
               <p className="muted small">
-                Featured placement gives this song stage and reach. Promotion never buys votes or wins. Test mode only: no real money moves.
+                Featured placement gives this song stage and reach. Promotion never buys votes or wins.{localTest ? ' Test mode only: no real money moves.' : ''}
               </p>
               {song.isPromoted && (
                 <p className="field-hint">
@@ -740,10 +761,14 @@ export default function SongPage() {
                   </button>
                 ))}
               </div>
-              <label className="field">
-                <span>Test card</span>
-                <input value={promoCard} onChange={(e) => setPromoCard(e.target.value)} inputMode="numeric" autoComplete="off" />
-              </label>
+              {localTest ? (
+                <label className="field">
+                  <span>Test card</span>
+                  <input value={promoCard} onChange={(e) => setPromoCard(e.target.value)} inputMode="numeric" autoComplete="off" />
+                </label>
+              ) : (
+                <p className="field-hint">Secure card checkout by Stripe. Apple Pay and Google Pay show at checkout when available.</p>
+              )}
               {promoNotice && (
                 <div className="notice notice-good" role="status">
                   {promoNotice}
@@ -757,7 +782,8 @@ export default function SongPage() {
               <button type="button" className="btn btn-gold btn-block" onClick={promoteSong} disabled={promoBusy}>
                 <Sparkles size={16} /> {promoBusy ? 'Processing…' : `Promote for ${formatCents(PROMO_PACKAGES.find((p) => p.key === promoPkg)?.cents || 499)}`}
               </button>
-              <p className="field-hint">4242 4242 4242 4242 pays. 4000 0000 0000 0002 tests a failed payment.</p>
+              <PayLegalLinks />
+              {localTest && <p className="field-hint">4242 4242 4242 4242 pays. 4000 0000 0000 0002 tests a failed payment.</p>}
             </div>
           )}
 

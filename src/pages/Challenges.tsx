@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { ArrowRight, Check, Clock, Globe2, Lock, RefreshCw, ShieldAlert, Swords, Trophy, X } from 'lucide-react';
 import { api, errorMessage, formatCents, timeAgo } from '../api';
 import { useAuth } from '../auth';
+import { goToCheckout, isLocalTestMode, PayLegalLinks, usePaymentMode } from '../payments';
 import SongCover from '../components/SongCover';
 import type { Challenge } from '../types';
 
@@ -32,6 +33,8 @@ export default function Challenges() {
   const [busyId, setBusyId] = useState<number | null>(null);
   const [notice, setNotice] = useState('');
   const [payCard, setPayCard] = useState('4242 4242 4242 4242');
+  const paymentMode = usePaymentMode();
+  const localTest = isLocalTestMode(paymentMode);
   const [pricing, setPricing] = useState({ battleEntryCents: 500, hasFreeBattle: false });
 
   const load = useCallback(async () => {
@@ -71,9 +74,10 @@ export default function Challenges() {
     setError('');
     setNotice('');
     try {
-      const res = await api<{ challenge: Challenge; battle: { id: number } | null; message: string }>(`/api/challenges/${c.id}/respond`, {
-        body: { action, cardNumber: action === 'accept' ? payCard : undefined },
+      const res = await api<{ challenge: Challenge; battle: { id: number } | null; message: string; checkoutUrl?: string }>(`/api/challenges/${c.id}/respond`, {
+        body: { action, ...(action === 'accept' && isLocalTestMode(paymentMode) ? { cardNumber: payCard } : {}) },
       });
+      if (goToCheckout(res)) return;
       if (res.battle) {
         navigate(`/battle/${res.battle.id}`);
         return;
@@ -223,26 +227,31 @@ export default function Challenges() {
               {pricing.hasFreeBattle ? (
                 <>
                   <strong>Your first battle is free.</strong> Accepting a challenge or rematch uses your free first battle. No card is needed.
-                  After it, creators pay {formatCents(pricing.battleEntryCents)} per battle. Declining is free. Test mode only: no real money moves.
+                  After it, creators pay {formatCents(pricing.battleEntryCents)} per battle. Declining is free.{localTest ? ' Test mode only: no real money moves.' : ''}
                 </>
               ) : (
                 <>
-                  <strong>Creators pay {formatCents(pricing.battleEntryCents)} per battle.</strong> Accepting a challenge or rematch charges the test
-                  battle entry. Declining is free. Test mode only: no real money moves.
+                  <strong>Creators pay {formatCents(pricing.battleEntryCents)} per battle.</strong> Accepting a challenge or rematch charges the
+                  battle entry. Declining is free.{localTest ? ' Test mode only: no real money moves.' : ''}
                 </>
               )}
             </p>
-            {!pricing.hasFreeBattle && (
+            {!pricing.hasFreeBattle && (localTest ? (
               <label className="field">
                 <span>Test card for accepting a battle</span>
                 <input value={payCard} onChange={(e) => setPayCard(e.target.value)} inputMode="numeric" autoComplete="off" />
               </label>
-            )}
+            ) : (
+              <p className="field-hint">Secure card checkout by Stripe. Apple Pay and Google Pay show at checkout when available.</p>
+            ))}
             <p className="field-hint">
               {pricing.hasFreeBattle
                 ? 'Your free first battle never buys votes or wins.'
-                : '4242 4242 4242 4242 pays. 4000 0000 0000 0002 tests a failed payment.'}
+                : localTest
+                  ? '4242 4242 4242 4242 pays. 4000 0000 0000 0002 tests a failed payment.'
+                  : 'Money never buys votes or wins.'}
             </p>
+            {!pricing.hasFreeBattle && <PayLegalLinks />}
           </div>
         )}
         {data?.incoming.length ? (
