@@ -3,14 +3,14 @@
    home screen. Android keeps its launch splash (mic icon) up until the first
    paint, so a fast shell means the splash disappears right away.
 
-   - Page loads: serve the cached shell at once, then refresh it in the background.
-     The refreshed page and its new script/style files are cached for the next launch.
+   - Page loads: fetch the fresh shell from the network first, so a new build shows
+     on the next launch. Use the cached shell only when the network is down.
    - Hashed script/style files: cache first (their names change on every build).
    - API calls, uploads, and server redirect links (/s sponsor links, /r share links):
      never intercepted, so the server can redirect them or send the file.
 */
 
-const VERSION = 'v12';
+const VERSION = 'v13';
 const SHELL_CACHE = `sbs-shell-${VERSION}`;
 const ASSET_CACHE = `sbs-assets-${VERSION}`;
 const SHELL_KEY = '/__app-shell';
@@ -49,22 +49,6 @@ async function warmAssets(html) {
   );
 }
 
-async function refreshShell() {
-  try {
-    const res = await fetch('/?source=pwa', { cache: 'no-cache' });
-    if (!res.ok) return;
-    const html = await res.clone().text();
-    const cache = await caches.open(SHELL_CACHE);
-    // Store under the shell key so every route (/, /battle/1, ...) gets it.
-    const headers = new Headers(res.headers);
-    headers.set('Content-Type', 'text/html; charset=utf-8');
-    await cache.put(SHELL_KEY, new Response(html, { status: 200, headers }));
-    await warmAssets(html);
-  } catch {
-    // Keep the old shell if the network is down.
-  }
-}
-
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
@@ -82,22 +66,31 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Page loads: cached shell at once, refresh in the background.
+  // Page loads: fresh shell from the network first, cached shell when offline.
   if (req.mode === 'navigate') {
-    // Start the refresh now so its promise is tied to this event.
-    event.waitUntil(refreshShell());
     event.respondWith(
       (async () => {
+        try {
+          const res = await fetch('/?source=pwa', { cache: 'no-cache' });
+          if (res.ok) {
+            const html = await res.clone().text();
+            const cache = await caches.open(SHELL_CACHE);
+            // Store under the shell key so every route (/, /battle/1, ...) gets it.
+            const headers = new Headers(res.headers);
+            headers.set('Content-Type', 'text/html; charset=utf-8');
+            await cache.put(SHELL_KEY, new Response(html, { status: 200, headers }));
+            await warmAssets(html);
+            return new Response(html, { status: 200, headers });
+          }
+        } catch {
+          // Network is down: use the cached shell below.
+        }
         const cached = await caches.match(SHELL_KEY);
         if (cached) return cached;
-        try {
-          return await fetch(req);
-        } catch {
-          return new Response('You are offline. Check your connection and try again.', {
-            status: 503,
-            headers: { 'Content-Type': 'text/plain; charset=utf-8' },
-          });
-        }
+        return new Response('You are offline. Check your connection and try again.', {
+          status: 503,
+          headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+        });
       })(),
     );
     return;

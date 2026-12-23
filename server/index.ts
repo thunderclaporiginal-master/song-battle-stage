@@ -147,8 +147,9 @@ if (fs.existsSync(path.join(distDir, 'index.html'))) {
       maxAge: IS_PROD ? '1h' : 0,
       index: false,
       setHeaders: (res, filePath) => {
-        // Hashed assets can cache, but the app shell must refresh so phones get new builds.
+        // Hashed assets can cache, but the app shell and service worker must refresh so phones get new builds.
         if (filePath.endsWith('index.html')) res.setHeader('Cache-Control', 'no-store');
+        if (filePath.endsWith('sw.js')) res.setHeader('Cache-Control', 'no-cache');
       },
     }),
   );
