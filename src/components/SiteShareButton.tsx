@@ -5,8 +5,10 @@ import { Check, Copy, Share2 } from 'lucide-react';
 // (Home, Tonight). On a phone it opens the share sheet. On a computer it copies
 // the site link. No tracked link is needed here.
 
+// Phones and tablets get the native share sheet. Computers copy the link:
+// some desktop browsers expose share() but it can hang or fail without a real sheet.
 function canNativeShare(): boolean {
-  return typeof navigator !== 'undefined' && 'share' in navigator;
+  return typeof navigator !== 'undefined' && 'share' in navigator && (navigator.maxTouchPoints || 0) > 0;
 }
 
 interface Props {
