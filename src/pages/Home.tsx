@@ -539,7 +539,7 @@ export default function Home() {
               <span className="section-kicker">
                 <Sparkles size={14} /> How it works
               </span>
-              <h2 className="display section-title">FIVE STEPS. NO LIES.</h2>
+              <h2 className="display section-title">FOUR STEPS. NO LIES.</h2>
             </div>
           </div>
           <div className="how-grid">
@@ -548,19 +548,14 @@ export default function Home() {
               <div className="how-icon">
                 <Headphones size={24} />
               </div>
-              <h3>Hear both songs</h3>
-              <p>Both songs play in full. You do not know who made either one, or how.</p>
+              <h3>Hear both songs, then vote</h3>
+              <p>
+                Both songs play in full. You do not know who made either one, or how. Your vote unlocks after 20 seconds on Artist A and 20 seconds on
+                Artist B. One vote per account per battle.
+              </p>
             </div>
             <div className="how-card">
               <span className="how-num">02</span>
-              <div className="how-icon">
-                <Vote size={24} />
-              </div>
-              <h3>Listen to both songs, then vote</h3>
-              <p>Your vote unlocks after 20 seconds on Artist A and 20 seconds on Artist B. One vote per account per battle.</p>
-            </div>
-            <div className="how-card">
-              <span className="how-num">03</span>
               <div className="how-icon">
                 <Sparkles size={24} />
               </div>
@@ -568,7 +563,7 @@ export default function Home() {
               <p>AI, Hybrid, AI-Assisted, or Organic. Creator names appear. Then the chat gets loud.</p>
             </div>
             <div className="how-card">
-              <span className="how-num">04</span>
+              <span className="how-num">03</span>
               <div className="how-icon">
                 <Upload size={24} />
               </div>
@@ -579,7 +574,7 @@ export default function Home() {
               </Link>
             </div>
             <div className="how-card">
-              <span className="how-num">05</span>
+              <span className="how-num">04</span>
               <div className="how-icon">
                 <Smartphone size={24} />
               </div>
