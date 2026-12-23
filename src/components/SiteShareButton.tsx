@@ -30,13 +30,21 @@ export default function SiteShareButton({ label = 'Share the site', className = 
     } catch {
       // The user closed the share sheet. Fall through to copy.
     }
+    let copied = false;
     try {
-      await navigator.clipboard.writeText(url);
-      setNotice('Link copied.');
-      window.setTimeout(() => setNotice(''), 2600);
+      // Some browsers block the clipboard without a real tap. Do not hang on it:
+      // wait a short time, then show the link so the user can copy it by hand.
+      await Promise.race([
+        navigator.clipboard.writeText(url).then(() => {
+          copied = true;
+        }),
+        new Promise((resolve) => window.setTimeout(resolve, 800)),
+      ]);
     } catch {
-      setNotice(url);
+      copied = false;
     }
+    setNotice(copied ? 'Link copied.' : url);
+    if (copied) window.setTimeout(() => setNotice(''), 2600);
   };
 
   return (
