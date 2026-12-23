@@ -422,7 +422,7 @@ export default function FanPass() {
                 <Check size={15} /> Prediction game and Best Ear score
               </li>
             </ul>
-            <p className="field-hint">Fan Pass never buys votes or wins. One account, one vote, blind vote, reveal after vote, and listen 20 seconds to unlock a vote all stay the same.</p>
+            <p className="field-hint">Fan Pass never buys votes or wins. One account, one vote, blind vote, reveal after vote, and listen 20 seconds to each song to unlock a vote all stay the same.</p>
           </section>
         </div>
       </div>

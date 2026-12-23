@@ -491,7 +491,7 @@ export default function Stage() {
                 <div className="stage-fill-a" style={{ width: `${pctA}%` }} />
                 <div className="stage-fill-b" style={{ width: `${pctB}%` }} />
               </div>
-              <div className="stage-votebar-foot">Vote free at Song Face-Off · listen 20 seconds to unlock your vote</div>
+              <div className="stage-votebar-foot">Vote free at Song Face-Off · listen 20 seconds to each song to unlock your vote</div>
             </div>
 
             <div className="stage-footer">SONG FACE-OFF · one fan, one vote</div>

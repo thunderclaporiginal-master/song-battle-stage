@@ -649,10 +649,30 @@ export function castVote(
   const b = Number(listenedB);
   if (!Number.isFinite(a) || !Number.isFinite(b) || a < 0 || b < 0) throw new HttpError(400, 'Invalid listening time.');
   if (a > songA.duration_sec + 2 || b > songB.duration_sec + 2) throw new HttpError(400, 'Invalid listening time.');
-  if (a + b < LISTEN_SECONDS_REQUIRED) {
-    throw new HttpError(422, `Listen for at least ${LISTEN_SECONDS_REQUIRED} seconds before voting.`, {
-      listened: Math.round((a + b) * 10) / 10,
+  // Both songs must be heard: 20 seconds on Artist A and 20 seconds on Artist B.
+  // A song shorter than 20 seconds needs its full length.
+  const requiredFor = (durationSec: number) => (durationSec > 0 ? Math.min(LISTEN_SECONDS_REQUIRED, durationSec) : LISTEN_SECONDS_REQUIRED);
+  const requiredA = requiredFor(Number(songA.duration_sec) || 0);
+  const requiredB = requiredFor(Number(songB.duration_sec) || 0);
+  const heardA = Math.min(a, requiredA);
+  const heardB = Math.min(b, requiredB);
+  if (heardA < requiredA || heardB < requiredB) {
+    const missingA = Math.ceil(requiredA - heardA);
+    const missingB = Math.ceil(requiredB - heardB);
+    const need = [
+      missingA > 0 ? `Artist A needs ${missingA} more second${missingA === 1 ? '' : 's'}` : '',
+      missingB > 0 ? `Artist B needs ${missingB} more second${missingB === 1 ? '' : 's'}` : '',
+    ]
+      .filter(Boolean)
+      .join('. ');
+    throw new HttpError(422, `Listen to both songs before voting. ${need}.`, {
+      listenedA: Math.round(a * 10) / 10,
+      listenedB: Math.round(b * 10) / 10,
       required: LISTEN_SECONDS_REQUIRED,
+      requiredA,
+      requiredB,
+      missingA,
+      missingB,
     });
   }
 

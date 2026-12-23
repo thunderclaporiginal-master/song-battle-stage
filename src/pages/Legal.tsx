@@ -31,7 +31,7 @@ const DOCS: Record<LegalDoc, Doc> = {
         bullets: [
           'Joining, chatting, and voting are free. You need one account.',
           'In each battle, the songs from Artist A and Artist B play in full. The creator names, artist names, and category labels stay hidden.',
-          'Your vote unlocks after 20 seconds of listening to either song. One vote per account per battle.',
+          'Your vote unlocks after 20 seconds on Artist A and 20 seconds on Artist B. One vote per account per battle.',
           'After you vote, the labels drop: AI, Hybrid, AI-Assisted, or Organic. Then you see who made each song and who won.',
           'You can also call the winner for points, send an optional tip, and use chat. A tip never counts as a vote.',
           'Some extra features are paid passes, such as Fan Pass.',
@@ -103,7 +103,7 @@ const DOCS: Record<LegalDoc, Doc> = {
       {
         title: '3. Votes, battles, and fair play',
         bullets: [
-          'Fans must listen for 20 seconds before voting. One account gets one vote per battle.',
+          'Fans must listen 20 seconds to Artist A and 20 seconds to Artist B before voting. One account gets one vote per battle.',
           'Money buys stage, status, and access. It never buys votes or wins.',
           'Bots, fake accounts, vote buying, and vote rings are not allowed. Votes from them can be removed, and accounts can be closed.',
           'We may fix clear errors in scores or results, and we may pause or cancel a battle if something breaks.',

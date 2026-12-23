@@ -125,7 +125,7 @@ export default function Login({ mode }: Props) {
             THE VOTE.
           </h1>
           <p className="auth-lede">
-            Creators put their songs on stage. Fans hear two tracks with no names and no category labels. Listen for 20 seconds, vote, then
+            Creators put their songs on stage. Fans hear two tracks with no names and no category labels. Listen 20 seconds to each song, vote, then
             find out what you picked.
           </p>
           <ul className="auth-points">

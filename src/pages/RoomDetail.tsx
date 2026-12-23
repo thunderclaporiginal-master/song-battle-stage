@@ -415,7 +415,7 @@ export default function RoomDetail() {
             <span className="meta-chip">{waitingEntries.length} waiting</span>
           </div>
           <p className="field-hint room-rule">
-            <ShieldCheck size={14} /> {room.rules} Blind vote, reveal after vote, listen 20 seconds to unlock a vote. Joining to chat and vote is free.
+            <ShieldCheck size={14} /> {room.rules} Blind vote, reveal after vote, listen 20 seconds to each song to unlock a vote. Joining to chat and vote is free.
             Entry fees go to the host minus card fees. Platform keeps the room fee.
           </p>
         </section>

@@ -378,7 +378,7 @@ export default function Rooms() {
                   </span>
                   <h2 className="display section-title">ROOMS ON STAGE NOW</h2>
                 </div>
-                <p className="section-sub">Hosts run the night. Fans join free to chat and vote. Listen 20 seconds to unlock a vote.</p>
+                <p className="section-sub">Hosts run the night. Fans join free to chat and vote. Listen 20 seconds to each song to unlock a vote.</p>
               </div>
               {!data?.rooms.length ? (
                 <div className="empty-state card">

@@ -180,7 +180,7 @@ export default function Home() {
               <span className="text-gold">VOTE.</span>
             </h1>
             <p className="hero-lede">
-              No names. No category labels. Just two songs and your ears. Listen for 20 seconds, lock your vote, then watch the labels drop.
+              No names. No category labels. Just two songs and your ears. Listen 20 seconds to each song, lock your vote, then watch the labels drop.
             </p>
             <div className="hero-cta">
               {featured ? (
@@ -205,7 +205,7 @@ export default function Home() {
             </p>
             <div className="hero-proof">
               <span>
-                <Zap size={15} /> 20 seconds to unlock your vote
+                <Zap size={15} /> 20 seconds on each song to unlock your vote
               </span>
               <span>
                 <Vote size={15} /> One vote per account
@@ -556,8 +556,8 @@ export default function Home() {
               <div className="how-icon">
                 <Vote size={24} />
               </div>
-              <h3>Listen 20s, then vote</h3>
-              <p>Your vote unlocks after 20 seconds of listening. One vote per account per battle.</p>
+              <h3>Listen to both songs, then vote</h3>
+              <p>Your vote unlocks after 20 seconds on Artist A and 20 seconds on Artist B. One vote per account per battle.</p>
             </div>
             <div className="how-card">
               <span className="how-num">03</span>

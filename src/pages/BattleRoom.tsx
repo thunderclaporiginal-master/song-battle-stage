@@ -111,9 +111,9 @@ interface SideCardProps {
   isWinner: boolean;
   isFinished: boolean;
   selected: boolean;
-  listened: number;
-  heardTotal: number;
   remaining: number;
+  remainingSide: number;
+  needSide: number;
   voteLabel: string;
   voteDisabled: boolean;
   voteBusy: boolean;
@@ -136,9 +136,9 @@ function SideCard({
   isWinner,
   isFinished,
   selected,
-  listened,
-  heardTotal,
   remaining,
+  remainingSide,
+  needSide,
   voteLabel,
   voteDisabled,
   voteBusy,
@@ -213,18 +213,26 @@ function SideCard({
       <AudioPlayer src={song.audioUrl} title={song.title} fallbackDuration={song.durationSec} onTick={onTick} onPlay={onPlay} variant={lower === 'a' ? 'gold' : 'red'} />
 
       {battle.status === 'live' && !battle.viewerVote && (
+        <p className={`listen-side-note ${remainingSide === 0 ? 'is-done' : ''}`}>
+          {remainingSide === 0 ? (
+            <>
+              <Check size={13} /> Heard Artist {side} · {needSide}s done
+            </>
+          ) : (
+            <>
+              <Headphones size={13} /> Artist {side}: {remainingSide}s more to unlock voting
+            </>
+          )}
+        </p>
+      )}
+
+      {battle.status === 'live' && !battle.viewerVote && (
         <button
           type="button"
           className={`predict-btn ${called ? 'called' : ''}`}
           onClick={onPredict}
           disabled={!canPredict || predictionBusy || called}
-          title={
-            !canPredict
-              ? locked
-                ? `Listen ${remaining} more second${remaining === 1 ? '' : 's'} to call the winner.`
-                : 'Log in with Fan Pass access to predict'
-              : undefined
-          }
+          title={!canPredict ? (locked ? 'Listen to both songs first to call the winner.' : 'Log in with Fan Pass access to predict') : undefined}
         >
           <Target size={14} />
           {called ? `You called Artist ${side} to win` : predictionBusy ? 'Saving call…' : `Call Artist ${side} to win`}
@@ -486,9 +494,17 @@ export default function BattleRoom() {
     return () => window.clearTimeout(t);
   }, [battle, timeLeft, loadBattle]);
 
-  const listenedTotal = listened.a + listened.b;
-  const listenedFloor = Math.floor(listenedTotal);
-  const remaining = Math.max(0, LISTEN_REQUIRED - listenedFloor);
+  // Each song needs its own 20 seconds (or the full song, if the song is shorter than 20 seconds).
+  const requiredFor = (durationSec: number) => (durationSec > 0 ? Math.min(LISTEN_REQUIRED, durationSec) : LISTEN_REQUIRED);
+  const needA = requiredFor(battle?.songA.durationSec || 0);
+  const needB = requiredFor(battle?.songB.durationSec || 0);
+  const heardA = Math.min(Math.floor(listened.a), needA);
+  const heardB = Math.min(Math.floor(listened.b), needB);
+  const remainingA = Math.max(0, needA - heardA);
+  const remainingB = Math.max(0, needB - heardB);
+  const remaining = remainingA + remainingB;
+  const listenedFloor = heardA + heardB;
+  const listenTotal = needA + needB;
 
   const tick = (side: 'a' | 'b', seconds = 1) => {
     if (!Number.isFinite(seconds) || seconds <= 0) return;
@@ -542,9 +558,15 @@ export default function BattleRoom() {
   };
 
   const showVoteLock = () => {
+    const need = [
+      remainingA > 0 ? `Artist A needs ${remainingA} more second${remainingA === 1 ? '' : 's'}` : '',
+      remainingB > 0 ? `Artist B needs ${remainingB} more second${remainingB === 1 ? '' : 's'}` : '',
+    ]
+      .filter(Boolean)
+      .join('. ');
     setVoteFeedback({
       kind: 'info',
-      text: `Voting is still locked. Listen for ${remaining} more second${remaining === 1 ? '' : 's'} to unlock your vote. Play either song to add time.`,
+      text: `Voting is still locked. Listen to both songs first. ${need}.`,
     });
   };
 
@@ -893,17 +915,17 @@ export default function BattleRoom() {
               <div className="listen-meter-head">
                 <span className="listen-meter-label">
                   {remaining === 0 ? <Unlock size={16} /> : <Headphones size={16} />}
-                  {remaining === 0 ? 'Vote unlocked — lock in your pick' : `Listening: ${Math.min(listenedFloor, LISTEN_REQUIRED)} of ${LISTEN_REQUIRED} seconds`}
+                  {remaining === 0 ? 'Vote unlocked — lock in your pick' : `Listening: A ${heardA}/${needA}s · B ${heardB}/${needB}s`}
                 </span>
                 <span className="listen-meter-time">{remaining === 0 ? 'Ready' : `${remaining}s left`}</span>
               </div>
-              <div className="listen-bar" role="progressbar" aria-valuemin={0} aria-valuemax={LISTEN_REQUIRED} aria-valuenow={Math.min(listenedFloor, LISTEN_REQUIRED)}>
-                <div className="listen-fill" style={{ width: `${Math.min(100, (listenedFloor / LISTEN_REQUIRED) * 100)}%` }} />
+              <div className="listen-bar" role="progressbar" aria-valuemin={0} aria-valuemax={listenTotal} aria-valuenow={listenedFloor}>
+                <div className="listen-fill" style={{ width: `${Math.min(100, (listenedFloor / listenTotal) * 100)}%` }} />
               </div>
               <p className="listen-note">
                 {remaining === 0
                   ? 'Tap VOTE ARTIST A or VOTE ARTIST B to lock in your pick.'
-                  : `Play either song to unlock voting. ${remaining} more second${remaining === 1 ? '' : 's'} needed.`}{' '}
+                  : `Play both songs to unlock voting. ${remainingA > 0 ? `Artist A needs ${remainingA} more second${remainingA === 1 ? '' : 's'}. ` : ''}${remainingB > 0 ? `Artist B needs ${remainingB} more second${remainingB === 1 ? '' : 's'}.` : ''}`}{' '}
                 <span className="listen-note-extra">
                   {user ? 'One vote per account per battle.' : 'You can start listening now — log in when you are ready to vote.'}
                 </span>
@@ -1159,9 +1181,9 @@ export default function BattleRoom() {
                 isWinner={isFinished && battle.winnerSongId === battle.songA.id}
                 isFinished={isFinished}
                 selected={battle.viewerVote?.songId === battle.songA.id}
-                listened={listened.a}
-                heardTotal={listenedFloor}
                 remaining={remaining}
+                remainingSide={remainingA}
+                needSide={needA}
                 voteLabel={voteA.label}
                 voteDisabled={voteA.disabled}
                 voteBusy={voting === battle.songA.id}
@@ -1186,9 +1208,9 @@ export default function BattleRoom() {
                 isWinner={isFinished && battle.winnerSongId === battle.songB.id}
                 isFinished={isFinished}
                 selected={battle.viewerVote?.songId === battle.songB.id}
-                listened={listened.b}
-                heardTotal={listenedFloor}
                 remaining={remaining}
+                remainingSide={remainingB}
+                needSide={needB}
                 voteLabel={voteB.label}
                 voteDisabled={voteB.disabled}
                 voteBusy={voting === battle.songB.id}

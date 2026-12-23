@@ -894,7 +894,7 @@ export default function ProfilePage() {
                 <h3>{isOwn ? 'You’re here for the music. We like that.' : 'This fan is here for the music.'}</h3>
                 <p>
                   {isOwn
-                    ? 'Listen to blind battles, vote after 20 seconds, chat live, and predict winners. Want to upload? Switch to a creator account any time.'
+                    ? 'Listen to blind battles, vote after 20 seconds on each song, chat live, and predict winners. Want to upload? Switch to a creator account any time.'
                     : 'Fan accounts listen, vote, chat, and predict. They do not have public songs.'}
                 </p>
                 <Link to="/#live-battles" className="btn btn-gold">
