@@ -329,6 +329,26 @@ api.post(
   }),
 );
 
+// Change password while logged in (profile page).
+api.post(
+  '/auth/change-password',
+  requireAuth,
+  ah(async (req, res) => {
+    const currentPassword = String(req.body?.currentPassword || '');
+    const newPassword = String(req.body?.newPassword || '');
+    if (!currentPassword) throw new HttpError(400, 'Enter your current password.');
+    if (newPassword.length < 8) throw new HttpError(400, 'New password must be at least 8 characters.');
+    if (newPassword.length > 72) throw new HttpError(400, 'New password is too long.');
+    const user = getUserById(req.user.id);
+    const ok = await bcrypt.compare(currentPassword, user.password_hash);
+    if (!ok) throw new HttpError(400, 'Your current password is not correct.');
+    const pwHash = await bcrypt.hash(newPassword, 10);
+    db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(pwHash, user.id);
+    db.prepare('UPDATE password_resets SET used_at = ? WHERE user_id = ? AND used_at IS NULL').run(nowIso(), user.id);
+    res.json({ ok: true, message: 'Password changed. Use it the next time you log in.' });
+  }),
+);
+
 api.get(
   '/me/rewards',
   requireAuth,

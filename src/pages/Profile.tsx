@@ -73,6 +73,43 @@ export default function ProfilePage() {
   const [storeError, setStoreError] = useState('');
   const [storeNotice, setStoreNotice] = useState('');
   const [priceInputs, setPriceInputs] = useState<Record<number, string>>({});
+  const [pwOpen, setPwOpen] = useState(false);
+  const [curPw, setCurPw] = useState('');
+  const [newPw, setNewPw] = useState('');
+  const [newPw2, setNewPw2] = useState('');
+  const [pwBusy, setPwBusy] = useState(false);
+  const [pwError, setPwError] = useState('');
+  const [pwDone, setPwDone] = useState('');
+
+  const savePassword = async (e: FormEvent) => {
+    e.preventDefault();
+    setPwError('');
+    setPwDone('');
+    if (!curPw) {
+      setPwError('Enter your current password.');
+      return;
+    }
+    if (newPw.length < 8) {
+      setPwError('New password must be at least 8 characters.');
+      return;
+    }
+    if (newPw !== newPw2) {
+      setPwError('The two new passwords do not match.');
+      return;
+    }
+    setPwBusy(true);
+    try {
+      const res = await api<{ message: string }>('/api/auth/change-password', { body: { currentPassword: curPw, newPassword: newPw } });
+      setPwDone(res.message);
+      setCurPw('');
+      setNewPw('');
+      setNewPw2('');
+    } catch (err) {
+      setPwError(errorMessage(err));
+    } finally {
+      setPwBusy(false);
+    }
+  };
 
   const loadStore = useCallback(async () => {
     if (!user || user.role === 'fan') return;
@@ -416,6 +453,9 @@ export default function ProfilePage() {
                         <Mic2 size={16} /> {switchBusy ? 'Switching…' : 'Become a creator'}
                       </button>
                     )}
+                    <button type="button" className="btn btn-ghost btn-sm" onClick={() => setPwOpen((v) => !v)}>
+                      <Lock size={15} /> {pwOpen ? 'Hide password form' : 'Change password'}
+                    </button>
                     <button
                       type="button"
                       className="btn btn-ghost btn-sm"
@@ -813,6 +853,42 @@ export default function ProfilePage() {
                 </Link>
               )}
             </div>
+            {isOwn && pwOpen && (
+              <div className="card aside-card">
+                <span className="section-kicker">
+                  <Lock size={14} /> Password
+                </span>
+                <h3>Change your password</h3>
+                {pwDone && (
+                  <div className="notice notice-good" role="status">
+                    <Check size={15} /> {pwDone}
+                  </div>
+                )}
+                <form className="auth-form" onSubmit={savePassword} noValidate>
+                  <label className="field">
+                    <span>Current password</span>
+                    <input type="password" value={curPw} onChange={(e) => setCurPw(e.target.value)} autoComplete="current-password" required />
+                  </label>
+                  <label className="field">
+                    <span>New password</span>
+                    <input type="password" value={newPw} onChange={(e) => setNewPw(e.target.value)} autoComplete="new-password" minLength={8} required />
+                    <small className="field-hint">At least 8 characters.</small>
+                  </label>
+                  <label className="field">
+                    <span>Type the new password again</span>
+                    <input type="password" value={newPw2} onChange={(e) => setNewPw2(e.target.value)} autoComplete="new-password" minLength={8} required />
+                  </label>
+                  {pwError && (
+                    <div className="form-error" role="alert">
+                      <span>{pwError}</span>
+                    </div>
+                  )}
+                  <button type="submit" className="btn btn-gold btn-block" disabled={pwBusy}>
+                    <Save size={16} /> {pwBusy ? 'Saving…' : 'Save new password'}
+                  </button>
+                </form>
+              </div>
+            )}
             {isOwn && (
               <div className="card aside-card m3-quick-links">
                 <span className="section-kicker">
