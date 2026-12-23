@@ -343,7 +343,7 @@ export default function Layout() {
                     aria-label="Account menu"
                   >
                     <span className="avatar-dot" style={{ background: user.accentColor }}>
-                      {initials}
+                      {user.avatarUrl ? <img src={user.avatarUrl} alt="" /> : initials}
                     </span>
                     <span className="user-chip-name">{user.name}</span>
                     {user.isPro && <span className="mini-badge gold">PRO</span>}

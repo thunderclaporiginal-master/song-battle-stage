@@ -162,7 +162,7 @@ export default function ChatPanel({ roomType, roomId, title, subtitle, locked = 
             <div key={m.id} className={`chat-row ${m.user?.id === user?.id ? 'mine' : ''}`}>
               {m.user ? (
                 <span className="chat-avatar" style={{ background: m.user.accentColor }} aria-label={m.user.name}>
-                  {m.user.name.slice(0, 1).toUpperCase()}
+                  {m.user.avatarUrl ? <img src={m.user.avatarUrl} alt="" /> : m.user.name.slice(0, 1).toUpperCase()}
                 </span>
               ) : (
                 <span className="chat-avatar">?</span>

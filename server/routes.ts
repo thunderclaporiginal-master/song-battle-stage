@@ -396,6 +396,44 @@ api.patch(
   }),
 );
 
+// Profile photo for every account: fan, creator, or owner.
+const uploadAvatar = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 3 * 1024 * 1024, files: 1 },
+  fileFilter: (_req, file, cb) => {
+    try {
+      if (file.fieldname !== 'avatar') return cb(new HttpError(400, 'Unexpected file field.'));
+      assertCoverFile(file);
+      cb(null, true);
+    } catch (err) {
+      cb(err as Error);
+    }
+  },
+}).single('avatar');
+
+api.post(
+  '/auth/avatar',
+  requireAuth,
+  uploadAvatar,
+  ah((req, res) => {
+    const file = req.file;
+    if (!file) throw new HttpError(400, 'Choose a picture first.');
+    const ext = assertCoverFile(file);
+    const stored = storeCover(file.buffer, ext, `avatar-${req.user.id}-${Date.now()}`);
+    db.prepare('UPDATE users SET avatar_url = ? WHERE id = ?').run(stored.url, req.user.id);
+    res.status(201).json({ user: safeUser(getUserById(req.user.id), true) });
+  }),
+);
+
+api.post(
+  '/auth/avatar/remove',
+  requireAuth,
+  ah((req, res) => {
+    db.prepare("UPDATE users SET avatar_url = '' WHERE id = ?").run(req.user.id);
+    res.json({ user: safeUser(getUserById(req.user.id), true) });
+  }),
+);
+
 api.post(
   '/me/become-creator',
   requireAuth,

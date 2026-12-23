@@ -27,6 +27,7 @@ function publicUser(user: any): any {
     name: user.name,
     handle: user.handle,
     accentColor: user.accent_color || '#f5b942',
+    avatarUrl: user.avatar_url || '',
     bio: user.bio || '',
   };
 }
@@ -467,6 +468,7 @@ function buildLeaders(finished: any[], opts: { genre?: string | null; category?:
         name: user?.name || 'Creator',
         handle: user?.handle || '',
         accentColor: user?.accent_color || '#f5b942',
+        avatarUrl: user?.avatar_url || '',
         wins: s.wins,
         losses: s.losses,
         score: s.score,
@@ -496,7 +498,7 @@ export function getLeaderboards(input: { genre?: string | null; category?: strin
   const topVoters = (
     db
       .prepare(
-        `SELECT u.id, u.name, u.handle, u.accent_color, u.voter_points,
+        `SELECT u.id, u.name, u.handle, u.accent_color, u.avatar_url, u.voter_points,
                 (SELECT COUNT(*) FROM votes v WHERE v.user_id = u.id) AS votes_cast,
                 (SELECT COUNT(*) FROM predictions p WHERE p.user_id = u.id AND p.correct = 1) AS correct_calls
          FROM users u
@@ -510,6 +512,7 @@ export function getLeaderboards(input: { genre?: string | null; category?: strin
     name: u.name,
     handle: u.handle,
     accentColor: u.accent_color || '#f5b942',
+    avatarUrl: u.avatar_url || '',
     voterPoints: u.voter_points || 0,
     votesCast: u.votes_cast || 0,
     correctCalls: u.correct_calls || 0,
@@ -518,7 +521,7 @@ export function getLeaderboards(input: { genre?: string | null; category?: strin
   const bestEars = (
     db
       .prepare(
-        `SELECT u.id, u.name, u.handle, u.accent_color, u.best_ear_points, u.best_ear_correct, u.best_ear_total
+        `SELECT u.id, u.name, u.handle, u.accent_color, u.avatar_url, u.best_ear_points, u.best_ear_correct, u.best_ear_total
          FROM users u WHERE u.best_ear_total > 0
          ORDER BY u.best_ear_points DESC, (CAST(u.best_ear_correct AS REAL) / u.best_ear_total) DESC, u.id ASC LIMIT ?`,
       )
@@ -529,6 +532,7 @@ export function getLeaderboards(input: { genre?: string | null; category?: strin
     name: u.name,
     handle: u.handle,
     accentColor: u.accent_color || '#f5b942',
+    avatarUrl: u.avatar_url || '',
     bestEarPoints: u.best_ear_points || 0,
     correct: u.best_ear_correct || 0,
     total: u.best_ear_total || 0,

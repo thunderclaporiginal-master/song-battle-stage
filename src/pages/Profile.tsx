@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   ArrowRight,
@@ -20,6 +20,8 @@ import {
   Star,
   Swords,
   Trophy,
+  Camera,
+  Trash2,
   UploadCloud,
   User as UserIcon,
   UserCheck,
@@ -74,6 +76,8 @@ export default function ProfilePage() {
   const [storeNotice, setStoreNotice] = useState('');
   const [priceInputs, setPriceInputs] = useState<Record<number, string>>({});
   const [pwOpen, setPwOpen] = useState(false);
+  const [photoBusy, setPhotoBusy] = useState(false);
+  const [photoError, setPhotoError] = useState('');
   const [curPw, setCurPw] = useState('');
   const [newPw, setNewPw] = useState('');
   const [newPw2, setNewPw2] = useState('');
@@ -237,6 +241,41 @@ export default function ProfilePage() {
     }
   };
 
+  const uploadPhoto = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setPhotoBusy(true);
+    setPhotoError('');
+    try {
+      const form = new FormData();
+      form.append('avatar', file);
+      const res = await api<{ user: any }>('/api/auth/avatar', { method: 'POST', body: form });
+      setUser(res.user);
+      await refresh();
+      await load();
+    } catch (err) {
+      setPhotoError(errorMessage(err));
+    } finally {
+      setPhotoBusy(false);
+      e.target.value = '';
+    }
+  };
+
+  const removePhoto = async () => {
+    setPhotoBusy(true);
+    setPhotoError('');
+    try {
+      const res = await api<{ user: any }>('/api/auth/avatar/remove', { method: 'POST', body: {} });
+      setUser(res.user);
+      await refresh();
+      await load();
+    } catch (err) {
+      setPhotoError(errorMessage(err));
+    } finally {
+      setPhotoBusy(false);
+    }
+  };
+
   const toggleFollow = async () => {
     if (!user) {
       navigate(`/login?next=${encodeURIComponent(`/u/${targetId}`)}`);
@@ -359,7 +398,7 @@ export default function ProfilePage() {
       <div className="container profile-layout">
         <div className="profile-head card">
           <div className="profile-avatar" style={{ background: `linear-gradient(135deg, ${accent}, #2a1535)` }}>
-            {p.name.slice(0, 1).toUpperCase()}
+            {p.avatarUrl ? <img src={p.avatarUrl} alt={`${p.name} profile photo`} /> : p.name.slice(0, 1).toUpperCase()}
           </div>
           <div className="profile-head-info">
             <div className="tag-row">
@@ -443,6 +482,26 @@ export default function ProfilePage() {
                     <button type="button" className="btn btn-ghost btn-sm" onClick={() => setEditing(true)}>
                       <Edit3 size={15} /> Edit profile
                     </button>
+                    <label className="btn btn-ghost btn-sm" style={{ cursor: photoBusy ? 'wait' : 'pointer' }}>
+                      <Camera size={15} /> {photoBusy ? 'Uploading…' : p.avatarUrl ? 'Change photo' : 'Add photo'}
+                      <input
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp"
+                        onChange={uploadPhoto}
+                        disabled={photoBusy}
+                        style={{ display: 'none' }}
+                      />
+                    </label>
+                    {p.avatarUrl && (
+                      <button type="button" className="btn btn-ghost btn-sm" onClick={removePhoto} disabled={photoBusy}>
+                        <Trash2 size={15} /> Remove photo
+                      </button>
+                    )}
+                    {photoError && (
+                      <span className="form-error" role="alert">
+                        {photoError}
+                      </span>
+                    )}
                     {(p.role === 'creator' || p.role === 'admin') && (
                       <Link to="/upload" className="btn btn-gold btn-sm">
                         <UploadCloud size={16} /> Upload a song

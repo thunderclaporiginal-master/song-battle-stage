@@ -1457,7 +1457,7 @@ export default function BattleRoom() {
                 <div key={m.id} className={`chat-row ${m.user?.id === user?.id ? 'mine' : ''}`}>
                   {m.user ? (
                     <Link to={`/u/${m.user.id}`} className="chat-avatar" style={{ background: m.user.accentColor }} aria-label={m.user.name}>
-                      {m.user.name.slice(0, 1).toUpperCase()}
+                      {m.user.avatarUrl ? <img src={m.user.avatarUrl} alt="" /> : m.user.name.slice(0, 1).toUpperCase()}
                     </Link>
                   ) : (
                     <span className="chat-avatar">?</span>

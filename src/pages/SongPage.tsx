@@ -362,7 +362,7 @@ export default function SongPage() {
               {creator ? (
                 <Link to={`/u/${creator.id}`} className="song-creator">
                   <span className="avatar-dot" style={{ background: creator.accentColor }}>
-                    {creator.name.slice(0, 1)}
+                    {creator.avatarUrl ? <img src={creator.avatarUrl} alt="" /> : creator.name.slice(0, 1)}
                   </span>
                   <span>
                     <strong>{creator.name}</strong>
@@ -697,7 +697,7 @@ export default function SongPage() {
               <span className="section-kicker">About the creator</span>
               <Link to={`/u/${creator.id}`} className="creator-mini-head">
                 <span className="creator-mini-avatar" style={{ background: `linear-gradient(135deg, ${creator.accentColor}, #2a1535)` }}>
-                  {creator.name.slice(0, 1)}
+                  {creator.avatarUrl ? <img src={creator.avatarUrl} alt="" /> : creator.name.slice(0, 1)}
                 </span>
                 <span>
                   <strong>

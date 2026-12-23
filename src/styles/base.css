@@ -1200,3 +1200,24 @@ select option {
   font-size: 22px;
   letter-spacing: 0.08em;
 }
+
+/* ============ Profile photos ============ */
+.profile-avatar,
+.avatar-dot,
+.chat-avatar,
+.leader-avatar,
+.creator-mini-avatar {
+  overflow: hidden;
+}
+
+.profile-avatar img,
+.avatar-dot img,
+.chat-avatar img,
+.leader-avatar img,
+.creator-mini-avatar img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: inherit;
+}

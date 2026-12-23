@@ -30,6 +30,7 @@ export function serializeMessage(row: any): any {
           name: user.name,
           handle: user.handle,
           accentColor: user.accent_color || '#f5b942',
+          avatarUrl: user.avatar_url || '',
           isPro: isPro(user),
           hasFanPass: isFanPass(user),
           role: user.role,

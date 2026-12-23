@@ -6,6 +6,7 @@ export interface Creator {
   bio: string;
   tagline?: string;
   accentColor: string;
+  avatarUrl?: string;
   plan: 'free' | 'pro';
   isPro: boolean;
   storeActive?: boolean;
@@ -174,6 +175,7 @@ export interface ChatMessage {
     name: string;
     handle: string;
     accentColor: string;
+    avatarUrl?: string;
     isPro: boolean;
     hasFanPass: boolean;
     role: string;
@@ -266,7 +268,7 @@ export interface GenrePageData {
   liveBattles: Battle[];
   finishedBattles: Battle[];
   topSongs: Song[];
-  topCreators: Array<{ rank: number; userId: number; name: string; handle: string; accentColor: string; wins: number; losses: number; score: number; championTitles: number }>;
+  topCreators: Array<{ rank: number; userId: number; name: string; handle: string; accentColor: string; avatarUrl?: string; wins: number; losses: number; score: number; championTitles: number }>;
   updatedAt: string;
 }
 
@@ -276,6 +278,7 @@ export interface LeaderRow {
   name: string;
   handle: string;
   accentColor: string;
+  avatarUrl?: string;
   wins?: number;
   losses?: number;
   score?: number;

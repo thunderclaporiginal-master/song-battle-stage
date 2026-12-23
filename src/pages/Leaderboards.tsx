@@ -19,7 +19,7 @@ function CreatorBoard({ title, subtitle, rows, icon }: { title: string; subtitle
             <Link key={`${title}-${r.userId}`} to={`/u/${r.userId}`} className="leader-row">
               <span className={`leader-rank rank-${r.rank}`}>{r.rank}</span>
               <span className="leader-avatar" style={{ background: r.accentColor }}>
-                {r.name.slice(0, 1)}
+                {r.avatarUrl ? <img src={r.avatarUrl} alt="" /> : r.name.slice(0, 1)}
               </span>
               <span className="leader-info">
                 <strong>{r.name}</strong>
@@ -56,7 +56,7 @@ function VoterBoard({ title, subtitle, rows, mode, icon }: { title: string; subt
             <Link key={`${mode}-${r.userId}`} to={`/u/${r.userId}`} className="leader-row">
               <span className={`leader-rank rank-${r.rank}`}>{r.rank}</span>
               <span className="leader-avatar" style={{ background: r.accentColor }}>
-                {r.name.slice(0, 1)}
+                {r.avatarUrl ? <img src={r.avatarUrl} alt="" /> : r.name.slice(0, 1)}
               </span>
               <span className="leader-info">
                 <strong>{r.name}</strong>

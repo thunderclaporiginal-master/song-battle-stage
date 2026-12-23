@@ -391,6 +391,7 @@ ensureColumn('champions', 'genre', 'TEXT');
 ensureColumn('queue', 'battle_id', 'INTEGER');
 // Stage 3 money columns for databases created by earlier stages.
 ensureColumn('users', 'tagline', "TEXT NOT NULL DEFAULT ''");
+ensureColumn('users', 'avatar_url', "TEXT NOT NULL DEFAULT ''");
 ensureColumn('battles', 'prime_time', 'INTEGER NOT NULL DEFAULT 0');
 ensureColumn('sponsors', 'battle_id', 'INTEGER');
 ensureColumn('sponsors', 'hours', 'INTEGER NOT NULL DEFAULT 0');

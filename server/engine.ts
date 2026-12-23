@@ -81,6 +81,7 @@ export function safeUser(user: any, self = false): any {
     bio: user.bio || '',
     tagline: user.tagline || '',
     accentColor: user.accent_color || '#f5b942',
+    avatarUrl: user.avatar_url || '',
     plan: pro ? 'pro' : 'free',
     isPro: pro,
     storeActive: isStoreActive(user),
