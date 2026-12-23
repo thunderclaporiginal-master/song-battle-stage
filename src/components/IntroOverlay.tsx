@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import introPoster from '../assets/intro-poster.jpg';
 
 const SEEN_KEY = 'sbs_intro_seen';
 
@@ -49,7 +50,7 @@ export default function IntroOverlay() {
       <div className="intro-art">
         <img
           className="intro-poster"
-          src="/intro-poster-v7.jpg"
+          src={introPoster}
           alt="Song Face-Off. Two songs. One winner. Artist A vs Artist B. Drop your track, listen, vote."
         />
       </div>

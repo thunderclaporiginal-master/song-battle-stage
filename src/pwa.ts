@@ -20,10 +20,22 @@ export function initPwa(): void {
     installListeners.forEach((fn) => fn());
   });
   if ('serviceWorker' in navigator) {
+    // When a new service worker takes over an open page, reload once so the
+    // page shows the new build at once and never stays on an old cached one.
+    const hadController = !!navigator.serviceWorker.controller;
+    let reloaded = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!hadController || reloaded) return;
+      reloaded = true;
+      window.location.reload();
+    });
     window.addEventListener('load', () => {
-      navigator.serviceWorker.register('/sw.js').catch(() => {
-        // Notices need the service worker; the rest of the app works without it.
-      });
+      navigator.serviceWorker
+        .register('/sw.js')
+        .then((reg) => reg.update().catch(() => {}))
+        .catch(() => {
+          // Notices need the service worker; the rest of the app works without it.
+        });
     });
   }
 }
