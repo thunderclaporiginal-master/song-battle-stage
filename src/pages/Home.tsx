@@ -192,9 +192,6 @@ export default function Home() {
                   <Radio size={19} /> See what’s live
                 </a>
               )}
-              <Link to="/upload" className="btn btn-outline btn-lg">
-                <Upload size={18} /> Upload your song
-              </Link>
             </div>
             <p className="hero-free-hook">
               <Ticket size={16} />
