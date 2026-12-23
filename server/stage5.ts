@@ -427,8 +427,8 @@ export function getTonightCalendar(): any {
       };
     })
     .filter((n) => !!n.roomSlug);
-  const upcoming = (db.prepare("SELECT * FROM tournaments WHERE status IN ('upcoming', 'active') ORDER BY starts_at ASC LIMIT 10").all() as any[])
-    .filter((t) => t.starts_at > now || t.status === 'upcoming')
+  const upcoming = (db.prepare("SELECT * FROM tournaments WHERE status IN ('upcoming', 'live') ORDER BY starts_at ASC LIMIT 10").all() as any[])
+    .filter((t) => t.starts_at > now || t.status === 'upcoming' || t.status === 'live')
     .map((t) => {
       const entries = (db.prepare('SELECT COUNT(*) AS c FROM tournament_entries WHERE tournament_id = ?').get(t.id) as any).c || 0;
       return {

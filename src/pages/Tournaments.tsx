@@ -93,7 +93,8 @@ export default function Tournaments() {
         </div>
         <p className="section-sub">
           Pay the $5.00 entry fee. The bracket starts when 8 songs enter or the start time arrives. Battles end and winners advance
-          automatically. The champion gets 70% of the net prize pool, and the runner-up gets the rest.
+          automatically. How prizes work: each entry pays the card fee first. The rest goes into the prize pool. We take a 15% platform
+          cut. The champion gets 70% of what is left, and the runner-up gets 30%.
         </p>
       </div>
 
@@ -150,10 +151,15 @@ export default function Tournaments() {
               <div className="empty-state card">
                 <Trophy size={26} />
                 <h3>No tournament is open right now</h3>
-                <p>A new weekend tournament opens soon. Check back, or watch a live battle.</p>
-                <Link to="/" className="btn btn-gold">
-                  Back to the stage
-                </Link>
+                <p>A new weekend tournament opens soon. Check back, or upload a song and start a battle.</p>
+                <div className="empty-actions">
+                  <Link to="/upload" className="btn btn-gold">
+                    Upload a song
+                  </Link>
+                  <Link to="/tonight" className="btn btn-outline">
+                    See what's on tonight
+                  </Link>
+                </div>
               </div>
             )}
           </section>

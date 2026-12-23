@@ -59,8 +59,9 @@
     display: flex;
   }
 
+  /* The footer already keeps room for the fixed bottom nav, so the page adds no extra gap. */
   .site-main {
-    padding-bottom: 70px;
+    padding-bottom: 0;
   }
 
   .site-footer {

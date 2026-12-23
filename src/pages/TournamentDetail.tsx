@@ -230,22 +230,20 @@ export default function TournamentDetail() {
             <strong>{t.entryFeeCents > 0 ? formatCents(t.entryFeeCents) : 'Free'}</strong>
           </div>
           <div>
-            <small>Prize pool</small>
+            <small>Prize pool (after card fees)</small>
             <strong>{formatCents(t.prizePoolCents)}</strong>
           </div>
           <div>
-            <small>Champion prize</small>
+            <small>Platform cut ({t.platformFeePct}%)</small>
+            <strong>{formatCents(t.platformFeeCents)}</strong>
+          </div>
+          <div>
+            <small>Champion prize (70% of what is left)</small>
             <strong>{formatCents(t.prizeFirstCents)}</strong>
           </div>
           <div>
-            <small>Runner-up prize</small>
+            <small>Runner-up prize (30% of what is left)</small>
             <strong>{formatCents(t.prizeSecondCents)}</strong>
-          </div>
-          <div>
-            <small>Platform cut</small>
-            <strong>
-              {formatCents(t.platformFeeCents)} <span className="muted small">({t.platformFeePct}%)</span>
-            </strong>
           </div>
           <div>
             <small>{t.status === 'finished' ? 'Finished' : 'Starts'}</small>
@@ -260,6 +258,10 @@ export default function TournamentDetail() {
             </strong>
           </div>
         </div>
+        <p className="muted small">
+          How prizes work: each entry pays the card fee first. The rest goes into the prize pool. We take {t.platformFeePct}% of the
+          pool for the platform. The champion gets 70% of what is left, and the runner-up gets 30%.
+        </p>
         {t.status === 'upcoming' && t.earlyAccessActive && t.earlyAccessUntil && (
           <div className="notice notice-gold">
             <CalendarClock size={15} />
@@ -306,8 +308,9 @@ export default function TournamentDetail() {
                 </div>
               ))}
               <p className="muted small">
-                Prize pool {formatCents(t.prizePoolCents)} minus platform cut {formatCents(t.platformFeeCents)}. Paid into creator wallets.
-                Votes decided every battle.
+                Prize pool {formatCents(t.prizePoolCents)} after card fees, minus the {t.platformFeePct}% platform cut of{' '}
+                {formatCents(t.platformFeeCents)}. The champion got 70% of what was left, and the runner-up got 30%. Paid into creator
+                wallets. Votes decided every battle.
               </p>
             </div>
           )}

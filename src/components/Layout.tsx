@@ -367,6 +367,9 @@ export default function Layout() {
                       <Link to="/wallet" className="dropdown-item" role="menuitem">
                         <Wallet size={16} /> Wallet
                       </Link>
+                      <Link to="/how-it-works" className="dropdown-item" role="menuitem">
+                        <Sparkles size={16} /> How it works
+                      </Link>
                       <Link to="/pro" className="dropdown-item" role="menuitem">
                         <BadgeCheck size={16} /> Creator Pro
                       </Link>
@@ -420,6 +423,9 @@ export default function Layout() {
             <Link to="/" className="mobile-drawer-link">
               <Home size={18} /> Home
             </Link>
+            <Link to="/how-it-works" className="mobile-drawer-link">
+              <Sparkles size={18} /> How it works
+            </Link>
             <Link to="/tonight" className="mobile-drawer-link">
               <CalendarDays size={18} /> Tonight on stage
             </Link>
@@ -451,11 +457,9 @@ export default function Layout() {
                 <Wallet size={18} /> Wallet
               </Link>
             )}
-            {user && (
-              <Link to="/pro" className="mobile-drawer-link">
-                <BadgeCheck size={18} /> Creator Pro
-              </Link>
-            )}
+            <Link to="/pro" className="mobile-drawer-link">
+              <BadgeCheck size={18} /> Creator Pro
+            </Link>
             <Link to="/upload" className="mobile-drawer-link">
               <PlusCircle size={18} /> Upload a song
             </Link>
@@ -522,7 +526,8 @@ export default function Layout() {
           <span>Genres</span>
         </NavLink>
         <Link to="/upload" className="bottom-upload" aria-label="Upload a song">
-          <PlusCircle size={26} />
+          <PlusCircle size={22} />
+          <span>Upload</span>
         </Link>
         <NavLink to={user ? '/challenges' : '/leaderboards'} className={({ isActive }) => (isActive ? 'bottom-link active' : 'bottom-link')}>
           {user ? <Swords size={21} /> : <Trophy size={21} />}

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { X } from 'lucide-react';
 import bundledPoster from '../assets/intro-poster.jpg';
 
@@ -36,22 +36,13 @@ export default function IntroOverlay() {
     setOpen(false);
   }, []);
 
-  // Keep the page behind the overlay from scrolling while it is open.
-  useEffect(() => {
-    if (!open) return;
-    const prev = document.documentElement.style.overflow;
-    document.documentElement.style.overflow = 'hidden';
-    return () => {
-      document.documentElement.style.overflow = prev;
-    };
-  }, [open]);
-
   if (!open) return null;
 
+  // A small banner, not a full-screen wall. The page stays usable and the hero headline stays visible.
   return (
-    <div className="intro-overlay" role="dialog" aria-modal="true" aria-label="Song Face-Off intro">
+    <aside className="intro-overlay" aria-label="Song Face-Off intro">
       <button type="button" className="intro-close" onClick={close} aria-label="Close intro">
-        <X size={22} />
+        <X size={18} />
       </button>
       <div className="intro-art">
         <img
@@ -66,6 +57,6 @@ export default function IntroOverlay() {
       <button type="button" className="intro-continue" onClick={close}>
         Continue
       </button>
-    </div>
+    </aside>
   );
 }

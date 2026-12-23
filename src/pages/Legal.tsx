@@ -112,7 +112,8 @@ const DOCS: Record<LegalDoc, Doc> = {
       {
         title: '4. Payments, prices, and billing',
         bullets: [
-          'Prices show on the site before you pay. Current prices are: battle entry $5.00 per battle (new creators get 1 free first battle), Creator Pro $9.99 per month, Artist Store $4.99 per month, Fan Pass $4.99 per month, battle room $9.99 for 30 days, Featured slot $4.99 for 24 hours or $9.99 for 72 hours, Prime Time $14.99 for 72 hours, and sponsor slots as shown on the sponsor page.',
+          'Prices show on the site before you pay. Current prices are: battle entry $5.00 per battle (new creators get 1 free first battle), weekend tournament entry $5.00 per tournament, Creator Pro $9.99 per month, Artist Store $4.99 per month, Fan Pass $4.99 per month, battle room $9.99 for 30 days, Featured slot $4.99 for 24 hours or $9.99 for 72 hours, Prime Time $14.99 for 72 hours, and sponsor slots as shown on the sponsor page.',
+          'How tournament prizes work: each entry pays the card fee first. The rest goes into the prize pool. The platform takes 15% of the pool. The champion gets 70% of what is left, and the runner-up gets 30%.',
           "Card payments are handled by Stripe on Stripe's secure checkout page. We never see or store your full card number. Apple Pay and Google Pay show at checkout when available.",
           'Subscriptions renew each month until you cancel. You can manage or cancel a subscription with the Manage / Cancel Subscription button, which opens the Stripe Customer Portal.',
           'You can request a refund from your wallet page. Approved refunds return the full payment amount. We absorb the card fee. Approved refunds return to your card in 5 to 10 business days after approval.',
@@ -420,7 +421,7 @@ const DOCS: Record<LegalDoc, Doc> = {
       {
         title: '3. Prizes and payment',
         bullets: [
-          'The prize pool and split are shown on the tournament page. The default split gives 70% of the net pool to the champion.',
+          'The prize pool and split are shown on the tournament page. Each entry pays the card fee first. The rest goes into the prize pool. The platform takes 15% of the pool. The champion gets 70% of what is left, and the runner-up gets 30%.',
           'Prizes go to your wallet. Payouts follow the wallet rules: a 7-day hold on new earnings, a $10.00 minimum, and the payout method you choose.',
           'We may ask for identity checks before we pay a prize.',
           'We may withhold or take back a prize if we find fraud, fake votes, or a rule break.',

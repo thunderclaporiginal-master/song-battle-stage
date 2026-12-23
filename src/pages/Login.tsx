@@ -347,10 +347,12 @@ export default function Login({ mode }: Props) {
             )}
 
             {mode === 'register' && (
-              <label className="check-row">
-                <input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} />
+              <div className="check-row">
+                <input id="agree-terms" type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} />
                 <span>
-                  <strong>I agree to the Terms of Service and the Privacy Policy.</strong>
+                  <label htmlFor="agree-terms">
+                    <strong>I agree to the Terms of Service and the Privacy Policy.</strong>
+                  </label>
                   <small>
                     Read the{' '}
                     <Link to="/terms" target="_blank" rel="noreferrer" className="text-link">
@@ -363,7 +365,7 @@ export default function Login({ mode }: Props) {
                     . I am 13 or older.
                   </small>
                 </span>
-              </label>
+              </div>
             )}
 
             {error && (

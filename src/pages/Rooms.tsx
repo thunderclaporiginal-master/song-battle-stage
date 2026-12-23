@@ -226,7 +226,7 @@ export default function Rooms() {
         ) : (
           <>
             <div className="stage4-grid rooms-top">
-              <section className="card stage4-card">
+              <section className="card stage4-card" id="book-room">
                 <div className="section-kicker">
                   <Sparkles size={14} /> Book a room
                 </div>
@@ -385,6 +385,14 @@ export default function Rooms() {
                   <Radio size={28} />
                   <h3>No open rooms yet</h3>
                   <p>Book the first white-label battle room. It appears here after review.</p>
+                  <div className="empty-actions">
+                    <a href="#book-room" className="btn btn-gold">
+                      Book a room <ArrowRight size={15} />
+                    </a>
+                    <Link to="/how-it-works" className="btn btn-outline">
+                      How it works
+                    </Link>
+                  </div>
                 </div>
               ) : (
                 <div className="stage4-room-grid">

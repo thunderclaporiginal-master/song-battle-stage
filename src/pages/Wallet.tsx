@@ -466,6 +466,9 @@ export default function Wallet() {
                   <ArrowDownToLine size={26} />
                   <h3>No payouts yet</h3>
                   <p>Earn from tips or tournament prizes, then request a payout.</p>
+                  <Link to="/tournaments" className="btn btn-outline">
+                    See tournaments <ArrowRight size={15} />
+                  </Link>
                 </div>
               )}
             </section>
@@ -495,6 +498,9 @@ export default function Wallet() {
                   <HandCoins size={26} />
                   <h3>No money activity yet</h3>
                   <p>Tips, prizes, entries, featured slots, and payouts show up here.</p>
+                  <Link to="/upload" className="btn btn-outline">
+                    Upload a song <ArrowRight size={15} />
+                  </Link>
                 </div>
               )}
             </section>

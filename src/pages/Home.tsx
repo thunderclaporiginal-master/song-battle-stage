@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, Crown, Globe2, Headphones, Megaphone, Radio, ReceiptText, Sparkles, Ticket, Trophy, Upload, Vote, Zap } from 'lucide-react';
+import { ArrowRight, BellRing, Crown, Globe2, Headphones, Megaphone, Radio, ReceiptText, Smartphone, Sparkles, Ticket, Trophy, Upload, Vote, Zap } from 'lucide-react';
 import { api, countdown, errorMessage } from '../api';
 import { socket } from '../socket';
 import SongCover from '../components/SongCover';
@@ -533,7 +533,7 @@ export default function Home() {
               <span className="section-kicker">
                 <Sparkles size={14} /> How it works
               </span>
-              <h2 className="display section-title">THREE STEPS. NO LIES.</h2>
+              <h2 className="display section-title">FIVE STEPS. NO LIES.</h2>
             </div>
           </div>
           <div className="how-grid">
@@ -561,6 +561,36 @@ export default function Home() {
               <h3>The labels drop</h3>
               <p>AI, Hybrid, AI-Assisted, or Organic. Creator names appear. Then the chat gets loud.</p>
             </div>
+            <div className="how-card">
+              <span className="how-num">04</span>
+              <div className="how-icon">
+                <Upload size={24} />
+              </div>
+              <h3>Upload your song</h3>
+              <p>Create a free account, upload an MP3, WAV, or M4A, and pick your genre. Your first battle is free. After that, $5 per battle.</p>
+              <Link to="/upload" className="text-link how-card-link">
+                Upload a song <ArrowRight size={14} />
+              </Link>
+            </div>
+            <div className="how-card">
+              <span className="how-num">05</span>
+              <div className="how-icon">
+                <Smartphone size={24} />
+              </div>
+              <h3>Install and get alerts</h3>
+              <p>Add Song Face-Off to your home screen. Turn on phone or e-mail notices on Tonight. We tell you when a battle or a room night goes live.</p>
+              <Link to="/tonight" className="text-link how-card-link">
+                <BellRing size={14} /> Install and alert steps
+              </Link>
+            </div>
+          </div>
+          <div className="how-actions">
+            <Link to="/how-it-works" className="btn btn-outline">
+              How it works
+            </Link>
+            <Link to="/tonight" className="btn btn-gold">
+              <Smartphone size={16} /> Install app and turn on alerts
+            </Link>
           </div>
         </div>
       </section>
@@ -586,6 +616,14 @@ export default function Home() {
             <Trophy size={28} />
             <h3>No finished battles yet</h3>
             <p>Be in the first room when the timer hits zero.</p>
+            <div className="empty-actions">
+              <Link to="/upload" className="btn btn-gold">
+                <Upload size={16} /> Upload a song
+              </Link>
+              <Link to="/tonight" className="btn btn-outline">
+                <Radio size={16} /> See what's on tonight
+              </Link>
+            </div>
           </div>
         )}
       </section>

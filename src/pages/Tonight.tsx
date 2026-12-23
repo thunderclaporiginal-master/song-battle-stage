@@ -257,95 +257,6 @@ export default function Tonight() {
         </div>
       )}
 
-      {/* Install app + notices */}
-      <div className="s5-top-grid">
-        <section className="card s5-card s5-install-card">
-          <span className="section-kicker">
-            <Smartphone size={14} /> Add to home screen
-          </span>
-          <h2 className="display s5-card-title">OPEN THE STAGE LIKE AN APP</h2>
-          {standalone ? (
-            <p className="s5-muted">
-              <Check size={15} /> You opened the installed app. It sits on your home screen and opens full screen.
-            </p>
-          ) : (
-            <>
-              <p className="s5-muted">Add Song Face-Off to your phone. It opens full screen from your home screen.</p>
-              {installable ? (
-                <button type="button" className="btn btn-gold" onClick={doInstall}>
-                  <Download size={16} /> Install app
-                </button>
-              ) : (
-                <p className="field-hint">
-                  On Android Chrome: open the menu (three dots) and tap <strong>Add to Home screen</strong>. On iPhone Safari: tap <strong>Share</strong>, then <strong>Add to Home Screen</strong>.
-                </p>
-              )}
-            </>
-          )}
-        </section>
-
-        <section className="card s5-card s5-notices-card">
-          <span className="section-kicker">
-            <BellRing size={14} /> Notices
-          </span>
-          <h2 className="display s5-card-title">GET TOLD WHEN IT GOES LIVE</h2>
-          {!user ? (
-            <>
-              <p className="s5-muted">Log in to turn on phone notices and e-mail notices.</p>
-              <Link to="/login" className="btn btn-gold">
-                Log in <ArrowRight size={15} />
-              </Link>
-            </>
-          ) : (
-            <>
-              <div className="s5-notice-row">
-                <div>
-                  <strong>
-                    <Bell size={15} /> Phone notices (this device)
-                  </strong>
-                  <p className="field-hint">
-                    A phone notice when an artist you follow starts a battle, your genre night goes live, or a room night starts.
-                  </p>
-                </div>
-                <button type="button" className={`btn btn-sm ${pushState.subscribed ? 'btn-ghost' : 'btn-gold'}`} onClick={togglePush} disabled={!!busy || !pushSupported()}>
-                  {busy === 'push' ? 'Working…' : pushState.subscribed ? 'Turn off' : 'Turn on'}
-                </button>
-              </div>
-              {!pushSupported() && (
-                <p className="field-hint">This browser does not support phone notices. On iPhone, add the app to your home screen first.</p>
-              )}
-              {pushSupported() && pushState.permission === 'denied' && (
-                <p className="field-hint">Notices are blocked for this site. Allow notices in your browser settings, then try again.</p>
-              )}
-              <div className="s5-notice-row">
-                <div>
-                  <strong>
-                    <Mail size={15} /> E-mail notices
-                  </strong>
-                  <p className="field-hint">
-                    Sent to {notice?.emailAddress || user.email}. We send live alerts and a short "Tonight on stage" list. {notice && !notice.emailConfigured ? 'The e-mail sender key is not set on the server yet, so mail waits in the queue.' : ''}
-                  </p>
-                </div>
-                <button type="button" className={`btn btn-sm ${notice?.email ? 'btn-ghost' : 'btn-gold'}`} onClick={toggleEmail} disabled={!!busy}>
-                  {busy === 'email' ? 'Saving…' : notice?.email ? 'Turn off' : 'Turn on'}
-                </button>
-              </div>
-              <div className="s5-notice-foot">
-                <button type="button" className="btn btn-outline btn-sm" onClick={sendTest} disabled={!!busy || !pushState.subscribed}>
-                  <BellRing size={14} /> {busy === 'test' ? 'Sending…' : 'Send a test notice'}
-                </button>
-                <span className="field-hint">Notices never buy votes or wins. You choose what you get.</span>
-              </div>
-            </>
-          )}
-          {msg && (
-            <div className={`notice ${msgBad ? 'notice-bad' : 'notice-good'}`} role="status">
-              {msg}
-            </div>
-          )}
-        </section>
-      </div>
-
       <div className="chip-row">
         <button type="button" className="btn btn-ghost btn-sm" onClick={() => { loadCalendar(); loadNotices(); }}>
           <RefreshCw size={14} /> Refresh
@@ -410,6 +321,95 @@ export default function Tonight() {
             )}
           </section>
 
+          {/* Install app + notices. They sit after live content so live comes first. */}
+          <div className="s5-top-grid">
+            <section className="card s5-card s5-install-card">
+              <span className="section-kicker">
+                <Smartphone size={14} /> Add to home screen
+              </span>
+              <h2 className="display s5-card-title">OPEN THE STAGE LIKE AN APP</h2>
+              {standalone ? (
+                <p className="s5-muted">
+                  <Check size={15} /> You opened the installed app. It sits on your home screen and opens full screen.
+                </p>
+              ) : (
+                <>
+                  <p className="s5-muted">Add Song Face-Off to your phone. It opens full screen from your home screen.</p>
+                  {installable ? (
+                    <button type="button" className="btn btn-gold" onClick={doInstall}>
+                      <Download size={16} /> Install app
+                    </button>
+                  ) : (
+                    <p className="field-hint">
+                      On Android Chrome: open the menu (three dots) and tap <strong>Add to Home screen</strong>. On iPhone Safari: tap <strong>Share</strong>, then <strong>Add to Home Screen</strong>.
+                    </p>
+                  )}
+                </>
+              )}
+            </section>
+
+            <section className="card s5-card s5-notices-card">
+              <span className="section-kicker">
+                <BellRing size={14} /> Notices
+              </span>
+              <h2 className="display s5-card-title">GET TOLD WHEN IT GOES LIVE</h2>
+              {!user ? (
+                <>
+                  <p className="s5-muted">Log in to turn on phone notices and e-mail notices.</p>
+                  <Link to="/login" className="btn btn-gold">
+                    Log in <ArrowRight size={15} />
+                  </Link>
+                </>
+              ) : (
+                <>
+                  <div className="s5-notice-row">
+                    <div>
+                      <strong>
+                        <Bell size={15} /> Phone notices (this device)
+                      </strong>
+                      <p className="field-hint">
+                        A phone notice when an artist you follow starts a battle, your genre night goes live, or a room night starts.
+                      </p>
+                    </div>
+                    <button type="button" className={`btn btn-sm ${pushState.subscribed ? 'btn-ghost' : 'btn-gold'}`} onClick={togglePush} disabled={!!busy || !pushSupported()}>
+                      {busy === 'push' ? 'Working…' : pushState.subscribed ? 'Turn off' : 'Turn on'}
+                    </button>
+                  </div>
+                  {!pushSupported() && (
+                    <p className="field-hint">This browser does not support phone notices. On iPhone, add the app to your home screen first.</p>
+                  )}
+                  {pushSupported() && pushState.permission === 'denied' && (
+                    <p className="field-hint">Notices are blocked for this site. Allow notices in your browser settings, then try again.</p>
+                  )}
+                  <div className="s5-notice-row">
+                    <div>
+                      <strong>
+                        <Mail size={15} /> E-mail notices
+                      </strong>
+                      <p className="field-hint">
+                        Sent to {notice?.emailAddress || user.email}. We send live alerts and a short "Tonight on stage" list. {notice && !notice.emailConfigured ? 'The e-mail sender key is not set on the server yet, so mail waits in the queue.' : ''}
+                      </p>
+                    </div>
+                    <button type="button" className={`btn btn-sm ${notice?.email ? 'btn-ghost' : 'btn-gold'}`} onClick={toggleEmail} disabled={!!busy}>
+                      {busy === 'email' ? 'Saving…' : notice?.email ? 'Turn off' : 'Turn on'}
+                    </button>
+                  </div>
+                  <div className="s5-notice-foot">
+                    <button type="button" className="btn btn-outline btn-sm" onClick={sendTest} disabled={!!busy || !pushState.subscribed}>
+                      <BellRing size={14} /> {busy === 'test' ? 'Sending…' : 'Send a test notice'}
+                    </button>
+                    <span className="field-hint">Notices never buy votes or wins. You choose what you get.</span>
+                  </div>
+                </>
+              )}
+              {msg && (
+                <div className={`notice ${msgBad ? 'notice-bad' : 'notice-good'}`} role="status">
+                  {msg}
+                </div>
+              )}
+            </section>
+          </div>
+
           <section className="s5-section">
             <div className="s5-section-head">
               <h2 className="display s5-section-title">COMING UP</h2>
@@ -425,12 +425,12 @@ export default function Tonight() {
                 {cal.upcoming.map((u) => (
                   <Link key={`t-${u.id}`} to={u.href} className="card card-hover s5-upcoming-row">
                     <div className="s5-upcoming-main">
-                      <span className="section-kicker"><Trophy size={13} /> {u.status === 'active' ? 'Bracket live' : 'Tournament'}</span>
+                      <span className="section-kicker"><Trophy size={13} /> {u.status === 'live' ? 'Bracket live' : 'Tournament'}</span>
                       <strong>{u.name}</strong>
                       <span className="field-hint">{u.genre ? `${u.genre} only` : 'Open Genre weekend · by choice'} · {u.entriesCount}/{u.maxEntries} songs</span>
                     </div>
                     <div className="s5-upcoming-meta">
-                      <span><Clock size={14} /> {u.status === 'active' ? 'Live now' : localTime(u.startsAt)}</span>
+                      <span><Clock size={14} /> {u.status === 'live' ? 'Live now' : localTime(u.startsAt)}</span>
                       <span>Entry {u.entryFeeCents > 0 ? formatCents(u.entryFeeCents) : 'Free'}</span>
                       <span>Prize pool {formatCents(u.prizePoolCents)}</span>
                     </div>

@@ -223,6 +223,14 @@ export default function GenrePage() {
                   <Radio size={26} />
                   <h3>No other {data.genre} battles are live</h3>
                   <p>The Daily Champion battle is the main event. Check back or start a match from your song page.</p>
+                  <div className="empty-actions">
+                    <Link to="/upload" className="btn btn-gold">
+                      Upload a {data.genre} song
+                    </Link>
+                    <Link to="/tonight" className="btn btn-outline">
+                      See what's on tonight
+                    </Link>
+                  </div>
                 </div>
               )}
             </section>
@@ -247,6 +255,14 @@ export default function GenrePage() {
                   <Trophy size={26} />
                   <h3>No finished {data.genre} battles yet</h3>
                   <p>Be in the room when the first one ends.</p>
+                  <div className="empty-actions">
+                    <Link to="/upload" className="btn btn-gold">
+                      Upload a {data.genre} song
+                    </Link>
+                    <Link to="/tonight" className="btn btn-outline">
+                      See what's on tonight
+                    </Link>
+                  </div>
                 </div>
               )}
             </section>
