@@ -22,7 +22,8 @@ export function stripeConfigured(): boolean {
 
 export function stripeClient(): Stripe | null {
   if (!stripeConfigured()) return null;
-  if (!stripeInstance) stripeInstance = new Stripe(STRIPE_SECRET_KEY);
+  // Newer Stripe accounts use Managed Payments, which needs API version 2025-03-31.basil or later.
+  if (!stripeInstance) stripeInstance = new Stripe(STRIPE_SECRET_KEY, { apiVersion: '2025-03-31.basil' as any });
   return stripeInstance;
 }
 
