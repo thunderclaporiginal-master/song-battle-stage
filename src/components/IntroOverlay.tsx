@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Mic2 } from 'lucide-react';
 
 const SEEN_KEY = 'sbs_intro_seen';
 
@@ -48,11 +47,11 @@ export default function IntroOverlay() {
   return (
     <div className="intro-overlay" role="dialog" aria-modal="true" aria-label="Song Face-Off intro">
       <div className="intro-art">
-        <img className="intro-poster" src="/intro-poster-v6.jpg" alt="" aria-hidden="true" />
-        <span className="intro-brand" aria-hidden="true">
-          <Mic2 size={16} strokeWidth={2.6} />
-          Song Face-Off
-        </span>
+        <img
+          className="intro-poster"
+          src="/intro-poster-v7.jpg"
+          alt="Song Face-Off. Two songs. One winner. Artist A vs Artist B. Drop your track, listen, vote."
+        />
       </div>
       <button type="button" className="intro-continue" onClick={close}>
         Continue
