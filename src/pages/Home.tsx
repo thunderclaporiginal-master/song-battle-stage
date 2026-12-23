@@ -548,10 +548,10 @@ export default function Home() {
               <div className="how-icon">
                 <Headphones size={24} />
               </div>
-              <h3>Hear both songs, then vote</h3>
+              <h3>Hear both songs, then vote.</h3>
               <p>
-                Both songs play in full. You do not know who made either one, or how. Your vote unlocks after 20 seconds on Artist A and 20 seconds on
-                Artist B. One vote per account per battle.
+                Both songs play in full. You do not know who made them or how. Your vote unlocks after 20 seconds on Artist A and 20 on Artist B. One vote
+                per account per battle.
               </p>
             </div>
             <div className="how-card">
