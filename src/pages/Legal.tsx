@@ -337,7 +337,7 @@ const DOCS: Record<LegalDoc, Doc> = {
       },
       {
         title: '5. False claims',
-        paragraphs: ['There are legal penalties for false notices. Make sure your notice is true before you send it.'],
+        paragraphs: ['Please send a copyright notice only if you believe it is true. The law treats false notices seriously.'],
       },
     ],
   },
