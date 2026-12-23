@@ -141,7 +141,7 @@ export default function CreatorPro() {
       <div className={`card m3-plan-card ${isPro ? 'active' : ''}`}>
         <div className="m3-plan-head">
           <div>
-            <span className="section-kicker">{isPro ? 'Your plan' : user ? 'Current plan' : 'Creator Pro'}</span>
+            <span className="section-kicker">{isPro ? 'Your plan' : user ? 'Current plan' : 'Pricing'}</span>
             <h3 className="display m3-plan-title">{isPro ? 'CREATOR PRO' : user ? 'FREE PLAN' : 'CREATOR PRO'}</h3>
             <p className="muted small">
               {isPro
