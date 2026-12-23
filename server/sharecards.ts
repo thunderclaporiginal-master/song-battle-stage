@@ -179,7 +179,7 @@ export function buildShareCardData(rawType: string, rawId: number, host = ''): S
         audioUrls: [songA?.audio_url || '', songB?.audio_url || ''].filter(Boolean),
         host: hostText,
         previewTitle: `${title} · Live on Song Face-Off`,
-        previewDescription: 'Two songs. Hear A. Hear B. Vote to reveal the labels. Join free to vote.',
+        previewDescription: 'Two songs. Hear Artist A. Hear Artist B. Vote to reveal the labels. Join free to vote.',
       };
     }
     const winner = battle.winner_song_id ? songTitleFor(battle.winner_song_id) : null;
@@ -407,7 +407,7 @@ function posterSvg(data: ShareCardData, width: number, height: number): string {
     }
     // Bottom bar.
     parts.push(`<rect x="${pad}" y="${height - 132}" width="${width - pad * 2}" height="72" rx="36" fill="${data.live ? '#ff4d5a' : '#f5b942'}"/>`);
-    parts.push(`<text x="${width / 2}" y="${height - 86}" text-anchor="middle" font-family="Bebas Neue" font-size="42" letter-spacing="2" fill="#150a05">${data.live ? 'HEAR A. HEAR B. VOTE NOW.' : 'HEAR A. HEAR B. VOTE.'}</text>`);
+    parts.push(`<text x="${width / 2}" y="${height - 86}" text-anchor="middle" font-family="Bebas Neue" font-size="${data.live ? 32 : 34}" letter-spacing="1" fill="#150a05">${data.live ? 'HEAR ARTIST A. HEAR ARTIST B. VOTE NOW.' : 'HEAR ARTIST A. HEAR ARTIST B. VOTE.'}</text>`);
     if (data.host) parts.push(`<text x="${width / 2}" y="${height - 34}" text-anchor="middle" font-family="DM Sans" font-weight="700" font-size="22" fill="#b9a9c9">${esc(data.host)}</text>`);
     parts.push('</svg>');
     return parts.join('\n');
@@ -458,7 +458,7 @@ function posterSvg(data: ShareCardData, width: number, height: number): string {
 
   // Bottom strip.
   parts.push(`<rect x="${pad}" y="${height - 122}" width="${width - pad * 2}" height="2" fill="#ffffff" fill-opacity="0.12"/>`);
-  parts.push(`<text x="${pad}" y="${height - 66}" font-family="Bebas Neue" font-size="40" letter-spacing="2" fill="url(#gold)">${data.live ? 'HEAR A. HEAR B. VOTE NOW.' : 'HEAR A. HEAR B. VOTE.'}</text>`);
+  parts.push(`<text x="${pad}" y="${height - 66}" font-family="Bebas Neue" font-size="40" letter-spacing="1" fill="url(#gold)">${data.live ? 'HEAR ARTIST A. HEAR ARTIST B. VOTE NOW.' : 'HEAR ARTIST A. HEAR ARTIST B. VOTE.'}</text>`);
   parts.push(`<text x="${pad}" y="${height - 32}" font-family="DM Sans" font-weight="500" font-size="21" fill="#b9a9c9">Join free to chat and vote. Blind vote. Labels reveal after you vote.</text>`);
   if (data.host) parts.push(`<text x="${width - pad}" y="${height - 32}" text-anchor="end" font-family="DM Sans" font-weight="700" font-size="21" fill="#b9a9c9">${esc(data.host)}</text>`);
   parts.push('</svg>');

@@ -1,7 +1,7 @@
 {
   "name": "Song Face-Off",
   "short_name": "Song Face-Off",
-  "description": "Blind song battles. Hear A. Hear B. Vote. Then the labels drop.",
+  "description": "Blind song battles. Hear Artist A. Hear Artist B. Vote. Then the labels drop.",
   "id": "/",
   "start_url": "/?source=pwa",
   "scope": "/",

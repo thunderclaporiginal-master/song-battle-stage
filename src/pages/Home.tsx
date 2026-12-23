@@ -172,9 +172,9 @@ export default function Home() {
               <span className="live-dot" /> The blind song face-off
             </span>
             <h1 className="display hero-title">
-              HEAR A.
+              HEAR ARTIST A.
               <br />
-              HEAR B.
+              HEAR ARTIST B.
               <br />
               <span className="text-gold">VOTE.</span>
             </h1>

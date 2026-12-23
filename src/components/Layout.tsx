@@ -494,7 +494,7 @@ export default function Layout() {
       <footer className="site-footer">
         <div className="container footer-inner">
           <Brand />
-          <p className="footer-tag">Same genre first. Open Genre by choice. Hear A. Hear B. Vote.</p>
+          <p className="footer-tag">Same genre first. Open Genre by choice. Hear Artist A. Hear Artist B. Vote.</p>
           <p className="footer-rule">
             <strong>The stage rule:</strong> money buys stage, status, and access. It never buys votes or wins.
           </p>
