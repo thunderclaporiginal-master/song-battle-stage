@@ -287,8 +287,7 @@ api.post(
     if (user && !user.suspended) {
       const raw = crypto.randomBytes(32).toString('hex');
       const hash = crypto.createHash('sha256').update(raw).digest('hex');
-      // Only the newest link works.
-      db.prepare('UPDATE password_resets SET used_at = ? WHERE user_id = ? AND used_at IS NULL').run(nowIso(), user.id);
+      // A new request does not cancel older links. Each link works once and ends after 30 minutes.
       db.prepare('INSERT INTO password_resets (user_id, token_hash, expires_at, created_at) VALUES (?, ?, ?, ?)').run(
         user.id,
         hash,
