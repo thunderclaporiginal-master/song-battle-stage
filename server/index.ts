@@ -139,6 +139,11 @@ app.get('/s/:id', (req, res) => {
   res.redirect(302, target);
 });
 
+// Old or typed sponsor address without the "s": send it to the sponsor page.
+app.get('/sponsor', (_req, res) => {
+  res.redirect(301, '/sponsors');
+});
+
 app.use('/api', api);
 
 const distDir = path.join(ROOT, 'dist');

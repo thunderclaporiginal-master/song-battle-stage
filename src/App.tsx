@@ -38,6 +38,7 @@ export default function App() {
         <Route path="/login" element={<Login mode="login" />} />
         <Route path="/register" element={<Login mode="register" />} />
         <Route path="/signup" element={<Navigate to="/register" replace />} />
+        <Route path="/sponsor" element={<Navigate to="/sponsors" replace />} />
         <Route path="/forgot-password" element={<PasswordReset mode="request" />} />
         <Route path="/reset-password" element={<PasswordReset mode="reset" />} />
         <Route path="/battle/:id" element={<BattleRoom />} />
