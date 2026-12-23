@@ -485,6 +485,43 @@ export default function ProfilePage() {
           </div>
         </div>
 
+        {isOwn && pwOpen && (
+          <div className="card aside-card profile-password-card">
+            <span className="section-kicker">
+              <Lock size={14} /> Password
+            </span>
+            <h3>Change your password</h3>
+            {pwDone && (
+              <div className="notice notice-good" role="status">
+                <Check size={15} /> {pwDone}
+              </div>
+            )}
+            <form className="auth-form" onSubmit={savePassword} noValidate>
+              <label className="field">
+                <span>Current password</span>
+                <input type="password" value={curPw} onChange={(e) => setCurPw(e.target.value)} autoComplete="current-password" required />
+              </label>
+              <label className="field">
+                <span>New password</span>
+                <input type="password" value={newPw} onChange={(e) => setNewPw(e.target.value)} autoComplete="new-password" minLength={8} required />
+                <small className="field-hint">At least 8 characters.</small>
+              </label>
+              <label className="field">
+                <span>Type the new password again</span>
+                <input type="password" value={newPw2} onChange={(e) => setNewPw2(e.target.value)} autoComplete="new-password" minLength={8} required />
+              </label>
+              {pwError && (
+                <div className="form-error" role="alert">
+                  <span>{pwError}</span>
+                </div>
+              )}
+              <button type="submit" className="btn btn-gold btn-block" disabled={pwBusy}>
+                <Save size={16} /> {pwBusy ? 'Saving…' : 'Save new password'}
+              </button>
+            </form>
+          </div>
+        )}
+
         <div className="m3-profile-share">
           <ShareMenu targetType="profile" targetId={p.id} title={`${p.name} on Song Battle Stage`} label="Share profile" />
         </div>
@@ -853,42 +890,6 @@ export default function ProfilePage() {
                 </Link>
               )}
             </div>
-            {isOwn && pwOpen && (
-              <div className="card aside-card">
-                <span className="section-kicker">
-                  <Lock size={14} /> Password
-                </span>
-                <h3>Change your password</h3>
-                {pwDone && (
-                  <div className="notice notice-good" role="status">
-                    <Check size={15} /> {pwDone}
-                  </div>
-                )}
-                <form className="auth-form" onSubmit={savePassword} noValidate>
-                  <label className="field">
-                    <span>Current password</span>
-                    <input type="password" value={curPw} onChange={(e) => setCurPw(e.target.value)} autoComplete="current-password" required />
-                  </label>
-                  <label className="field">
-                    <span>New password</span>
-                    <input type="password" value={newPw} onChange={(e) => setNewPw(e.target.value)} autoComplete="new-password" minLength={8} required />
-                    <small className="field-hint">At least 8 characters.</small>
-                  </label>
-                  <label className="field">
-                    <span>Type the new password again</span>
-                    <input type="password" value={newPw2} onChange={(e) => setNewPw2(e.target.value)} autoComplete="new-password" minLength={8} required />
-                  </label>
-                  {pwError && (
-                    <div className="form-error" role="alert">
-                      <span>{pwError}</span>
-                    </div>
-                  )}
-                  <button type="submit" className="btn btn-gold btn-block" disabled={pwBusy}>
-                    <Save size={16} /> {pwBusy ? 'Saving…' : 'Save new password'}
-                  </button>
-                </form>
-              </div>
-            )}
             {isOwn && (
               <div className="card aside-card m3-quick-links">
                 <span className="section-kicker">
