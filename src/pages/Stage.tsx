@@ -381,6 +381,9 @@ export default function Stage() {
             <button type="button" className="stage-tog" onClick={() => setSoundSide('off')} disabled={soundSide === 'off'}>
               Sound off
             </button>
+            <Link className="btn btn-gold btn-sm" to="/upload" onClick={() => setClean(false)}>
+              Upload your song
+            </Link>
             <button type="button" className="stage-clean-btn" onClick={enterClean}>
               Clean screen
             </button>
@@ -394,11 +397,16 @@ export default function Stage() {
             <div className="stage-brand">SONG FACE-OFF</div>
             <h1 className="stage-idle-title">{loggedIn ? 'Stage screen is not ready' : 'Host login needed'}</h1>
             <p className="stage-idle-sub">{error}</p>
-            {!loggedIn && (
-              <Link className="btn btn-gold stage-login-link" to="/login" onClick={() => setClean(false)}>
-                Log in as host
+            <div className="stage-idle-actions">
+              <Link className="btn btn-gold stage-login-link" to="/upload" onClick={() => setClean(false)}>
+                Upload your song
               </Link>
-            )}
+              {!loggedIn && (
+                <Link className="btn btn-outline stage-login-link" to="/login" onClick={() => setClean(false)}>
+                  Log in as host
+                </Link>
+              )}
+            </div>
             {loggedIn && (
               <p className="stage-idle-small">Only an admin or a creator host can open this screen. A creator host sees battles with their own song and room nights they host.</p>
             )}
@@ -493,6 +501,11 @@ export default function Stage() {
             <div className="stage-brand">SONG FACE-OFF</div>
             <h1 className="stage-idle-title">NEXT BATTLE SOON</h1>
             <p className="stage-idle-sub">Listen. Vote. One fan, one vote.</p>
+            <div className="stage-idle-actions">
+              <Link className="btn btn-gold stage-login-link" to="/upload" onClick={() => setClean(false)}>
+                Upload your song
+              </Link>
+            </div>
             {scope === 'own' && live.length === 0 && !error && (
               <p className="stage-idle-small">Your live battles and room nights show here.</p>
             )}

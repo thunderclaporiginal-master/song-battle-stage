@@ -530,6 +530,19 @@
   margin-top: 8px;
 }
 
+.stage-idle-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: center;
+  align-items: center;
+}
+
+.stage-idle-actions .stage-login-link {
+  margin-top: 0;
+  text-decoration: none;
+}
+
 /* -------- Chat ticker (bottom bar, like a broadcast lower third) -------- */
 .stage-chat {
   position: fixed;
