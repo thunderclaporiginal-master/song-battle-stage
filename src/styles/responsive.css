@@ -207,6 +207,13 @@
     font-size: 0.88rem;
   }
 
+  .hero-free-hook {
+    justify-content: center;
+    margin: 8px 0 0;
+    font-size: 12.5px;
+    text-align: center;
+  }
+
   /* The proof row repeats the listen meter and the spotlight note. It hides on phones
      so the LIVE NOW card and its Listen & Vote button stay above the bottom nav. */
   .hero-proof {

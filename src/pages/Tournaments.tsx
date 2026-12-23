@@ -92,16 +92,16 @@ export default function Tournaments() {
           <h2 className="display section-title">8 SONGS. ONE BRACKET.</h2>
         </div>
         <p className="section-sub">
-          Pay the entry fee in test mode. The bracket starts when 8 songs enter or the start time arrives. Battles end and winners advance
-          automatically. The champion and runner-up get a prize payout record.
+          Pay the $5.00 entry fee. The bracket starts when 8 songs enter or the start time arrives. Battles end and winners advance
+          automatically. The champion gets 70% of the net prize pool, and the runner-up gets the rest.
         </p>
       </div>
 
       <div className="notice notice-info">
         <Ticket size={15} />
         <span>
-          <strong>Test mode only.</strong> Every payment uses a test card. No real money moves. Money buys stage, status, and access. It never buys
-          votes or wins. Join free to chat and vote. New creators get 1 free first battle. After that, creators pay $5.00 per battle.
+          <strong>Payments are live.</strong> Money buys stage, status, and access. It never buys votes or wins. Join free to chat and vote. New
+          creators get 1 free first battle. After that, creators pay $5.00 per battle.
         </span>
       </div>
 

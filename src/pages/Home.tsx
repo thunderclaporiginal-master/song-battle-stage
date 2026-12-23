@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, Crown, Globe2, Headphones, Megaphone, Radio, ReceiptText, Sparkles, Trophy, Upload, Vote, Zap } from 'lucide-react';
+import { ArrowRight, Crown, Globe2, Headphones, Megaphone, Radio, ReceiptText, Sparkles, Ticket, Trophy, Upload, Vote, Zap } from 'lucide-react';
 import { api, countdown, errorMessage } from '../api';
 import { socket } from '../socket';
 import SongCover from '../components/SongCover';
 import IntroOverlay from '../components/IntroOverlay';
 import SponsorSlot from '../components/SponsorSlot';
+import SiteShareButton from '../components/SiteShareButton';
 import type { Battle, Champion, GenreOverview, LeaderRow, Song } from '../types';
 import { CATEGORY_META } from '../types';
 
@@ -194,7 +195,11 @@ export default function Home() {
               <Link to="/upload" className="btn btn-outline btn-lg">
                 <Upload size={18} /> Upload your song
               </Link>
+              <SiteShareButton />
             </div>
+            <p className="hero-free-hook">
+              <Ticket size={16} /> <strong>Your first battle is free.</strong> After that, $5 per battle. Fans join free to listen and vote.
+            </p>
             <div className="hero-proof">
               <span>
                 <Zap size={15} /> 20 seconds to unlock your vote

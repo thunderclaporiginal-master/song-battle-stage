@@ -17,6 +17,7 @@ import {
   Volume2,
 } from 'lucide-react';
 import { api, countdown, errorMessage, formatCents } from '../api';
+import SiteShareButton from '../components/SiteShareButton';
 import { useAuth } from '../auth';
 import {
   canInstall,
@@ -349,6 +350,7 @@ export default function Tonight() {
         <button type="button" className="btn btn-ghost btn-sm" onClick={() => { loadCalendar(); loadNotices(); }}>
           <RefreshCw size={14} /> Refresh
         </button>
+        <SiteShareButton className="btn btn-outline btn-sm" label="Share tonight" />
       </div>
 
       {loading && !cal ? (
@@ -460,7 +462,7 @@ export default function Tonight() {
 
       <div className="notice notice-info s5-rule-note">
         <Sparkles size={15} />
-        <span>Notices and the calendar only help you find live battles. Money and promotion never buy votes or wins. Payments stay in test mode.</span>
+        <span>Notices and the calendar only help you find live battles. Money and promotion never buy votes or wins. Payments are live and safe. Money never buys votes or wins.</span>
       </div>
     </div>
   );
