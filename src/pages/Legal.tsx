@@ -7,6 +7,22 @@ interface Section {
   title: string;
   paragraphs?: string[];
   bullets?: string[];
+  link?: { text: string; to: string };
+}
+
+// Turns the first matching words in a paragraph into a real link.
+function paragraphWithLink(text: string, link?: { text: string; to: string }) {
+  if (!link || !text.includes(link.text)) return text;
+  const at = text.indexOf(link.text);
+  return (
+    <>
+      {text.slice(0, at)}
+      <Link to={link.to} className="text-link">
+        {link.text}
+      </Link>
+      {text.slice(at + link.text.length)}
+    </>
+  );
 }
 
 interface Doc {
@@ -137,6 +153,7 @@ const DOCS: Record<LegalDoc, Doc> = {
       {
         title: '7. Copyright complaints',
         paragraphs: ['If you believe content on the site breaks your copyright, read the Copyright page. It explains how to send a takedown notice.'],
+        link: { text: 'Copyright page', to: '/copyright' },
       },
       {
         title: '8. Limits on what we owe you',
@@ -470,7 +487,7 @@ export default function Legal({ doc }: { doc: LegalDoc }) {
           <section key={s.title} className="legal-section">
             <h2>{s.title}</h2>
             {s.paragraphs?.map((p) => (
-              <p key={p}>{p}</p>
+              <p key={p}>{paragraphWithLink(p, s.link)}</p>
             ))}
             {s.bullets && (
               <ul>
