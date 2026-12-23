@@ -63,7 +63,7 @@ interface LiveBattleOption {
 }
 
 function statusLabel(status: string): string {
-  if (status === 'pending') return 'Waiting for admin approval';
+  if (status === 'pending') return 'Waiting for review';
   if (status === 'active') return 'Live on stage';
   if (status === 'rejected') return 'Rejected';
   if (status === 'cancelled') return 'Cancelled';
@@ -277,7 +277,7 @@ export default function Sponsors() {
           </div>
           <p className="section-sub">
             Sponsor a genre night, a live battle, or the homepage spotlight. Your banner, logo, name, and button show clean in page flow. They never
-            cover a battle. Every sponsor is approved by an admin first.
+            cover a battle. Every sponsor is checked first.
           </p>
         </div>
 
@@ -451,7 +451,7 @@ export default function Sponsors() {
                   </button>
                   <PayLegalLinks />
                   <p className="field-hint">
-                    {localTest ? 'Test mode only. 4242 4242 4242 4242 pays. 4000 0000 0000 0002 tests a failed payment. ' : ''}Your slot goes to the admin approval queue, then
+                    {localTest ? 'Test mode only. 4242 4242 4242 4242 pays. 4000 0000 0000 0002 tests a failed payment. ' : ''}Your slot goes to the review queue, then
                     starts when approved and runs for {selected?.days || 7} days. No raw HTML is shown; names, lines, labels, and button text are plain
                     text. Images are checked as PNG, JPG, or WebP files.
                   </p>
@@ -462,7 +462,7 @@ export default function Sponsors() {
                     <Megaphone size={14} /> Sponsor inquiry · no account needed
                   </div>
                   <p className="field-hint">
-                    Leave your details. An admin replies by e-mail. If it is a fit, you make a free account then to book and pay. No account is
+                    Leave your details. We reply by e-mail. If it is a fit, you make a free account then to book and pay. No account is
                     needed to ask, and no payment is taken now.
                   </p>
                   {inqError && (
@@ -563,7 +563,7 @@ export default function Sponsors() {
                 {!user ? (
                   <p className="muted">Log in to see your sponsor bookings and analytics.</p>
                 ) : mine.length === 0 ? (
-                  <p className="muted">No sponsor slots yet. Book one on the left. It shows here after admin approval.</p>
+                  <p className="muted">No sponsor slots yet. Book one on the left. It shows here after review.</p>
                 ) : (
                   <div className="stage4-list">
                     {mine.map((s) => (
@@ -580,7 +580,7 @@ export default function Sponsors() {
                           {formatCents(s.priceCents)} · {s.days} days
                           {s.status === 'active' ? ` · until ${when(s.endsAt)}` : ''}
                         </p>
-                        {s.rejectionReason && <p className="small">Admin note: {s.rejectionReason}</p>}
+                        {s.rejectionReason && <p className="small">Review note: {s.rejectionReason}</p>}
                         {s.status === 'active' && (
                           <p className="small">
                             <a href={`/s/${s.id}`} target="_blank" rel="noopener noreferrer" className="text-link">

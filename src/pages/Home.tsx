@@ -314,8 +314,12 @@ export default function Home() {
         ) : (
           <div className="empty-state card">
             <Radio size={30} />
-            <h3>No other battles live yet</h3>
-            <p>The featured battle is the place to be. Or upload a song and start your own.</p>
+            <h3>{featured ? 'No other battles live yet' : 'No battles live right now'}</h3>
+            <p>
+              {featured
+                ? 'The featured battle is the place to be. Or upload a song and start your own.'
+                : 'The stage is open and quiet. Upload a song and be first in the next battle.'}
+            </p>
             <Link to="/upload" className="btn btn-gold">
               <Upload size={17} /> Upload a song
             </Link>
@@ -379,7 +383,7 @@ export default function Home() {
           <Link to="/sponsors" className="card card-hover m3-home-card">
             <Megaphone size={22} />
             <strong>Sponsor slots</strong>
-            <small>Sponsor a genre night, a live battle, or the homepage spotlight. Sponsor name and logo show clean in page flow, never covering a battle. Admin approves every sponsor.</small>
+            <small>Sponsor a genre night, a live battle, or the homepage spotlight. Sponsor name and logo show clean in page flow, never covering a battle. Every sponsor is checked before it goes live.</small>
             <span className="card-go">Book a sponsor slot <ArrowRight size={15} /></span>
           </Link>
           <Link to="/fan-pass" className="card card-hover m3-home-card">

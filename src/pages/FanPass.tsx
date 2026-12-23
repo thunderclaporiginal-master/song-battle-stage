@@ -358,7 +358,7 @@ export default function FanPass() {
                 Finals Night battles need Fan Pass to vote and predict. You can still listen and chat. Regular battles stay free to vote.
               </p>
               {data.finals.length === 0 ? (
-                <p className="muted">No Finals Night battle is open right now. An admin opens Finals Night from the admin queue.</p>
+                <p className="muted">No Finals Night battle is open right now. Finals Night opens when the stage opens it.</p>
               ) : (
                 <div className="stage4-list">
                   {data.finals.map((b) => (

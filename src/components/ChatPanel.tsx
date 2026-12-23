@@ -205,7 +205,7 @@ export default function ChatPanel({ roomType, roomId, title, subtitle, locked = 
       </form>
       <p className="chat-rules">
         Chat rules: no links, no slurs, no bad words. Mild words like damn, hell, crap, and sucks are OK. Bad words are masked for everyone. 3 breaks in 10
-        minutes = a 15-minute mute. After the mute ends, more breaks can bring another mute. An admin reviews every break, and bad accounts can be suspended
+        minutes = a 15-minute mute. After the mute ends, more breaks can bring another mute. Our team reviews every break, and bad accounts can be suspended
         or banned.
       </p>
       {!user && (

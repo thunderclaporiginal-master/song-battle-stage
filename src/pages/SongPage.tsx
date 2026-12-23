@@ -321,7 +321,7 @@ export default function SongPage() {
           <div className="notice notice-error" role="alert">
             <ShieldAlert size={17} />
             <span>
-              This song is not active on the public stage. {song.flagReason ? `Reason: ${song.flagReason}` : 'Contact the stage admin if you have questions.'}
+              This song is not active on the public stage. {song.flagReason ? `Reason: ${song.flagReason}` : 'Contact our team if you have questions.'}
             </span>
           </div>
         </div>
@@ -676,7 +676,7 @@ export default function SongPage() {
             ) : isOwner && song.status !== 'active' ? (
               <>
                 <h3>This song is off stage.</h3>
-                <p>Inactive songs cannot enter battles. Contact the stage admin if you believe this is a mistake.</p>
+                <p>Inactive songs cannot enter battles. Contact our team if you believe this is a mistake.</p>
                 <Link to="/me" className="btn btn-outline btn-block">
                   Back to My Stage
                 </Link>

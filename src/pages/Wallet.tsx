@@ -49,15 +49,15 @@ const LEDGER_LABELS: Record<string, string> = {
 };
 
 const PAYOUT_STATUS_LABEL: Record<string, string> = {
-  requested: 'Waiting for admin review',
+  requested: 'Waiting for review',
   paid: 'Paid',
   cancelled: 'Cancelled · money returned',
   rejected: 'Rejected',
-  disputed: 'Disputed · in admin queue',
+  disputed: 'Disputed · in review queue',
 };
 
 const REFUND_STATUS_LABEL: Record<string, string> = {
-  requested: 'Refund waiting in admin queue',
+  requested: 'Refund waiting in review queue',
   approved: 'Refund approved',
   denied: 'Refund denied',
 };
@@ -114,10 +114,10 @@ function ReceiptCard({ p, onRefund, busy }: { p: WalletPayment; onRefund: (p: Wa
         <p className="muted small m3-receipt-note">Fan Pass monthly plan. Badge, private Fan Lounge, Finals Night access, and the prediction game. Fan Pass never buys votes or wins.</p>
       )}
       {p.purpose === 'sponsor_slot' && p.status === 'paid' && (
-        <p className="muted small m3-receipt-note">Sponsor slot paid. Admin approval is needed before it shows on stage. Sponsor slots buy stage and reach only. They never buy votes or wins.</p>
+        <p className="muted small m3-receipt-note">Sponsor slot paid. Review is needed before it shows on stage. Sponsor slots buy stage and reach only. They never buy votes or wins.</p>
       )}
       {p.purpose === 'room_fee' && p.status === 'paid' && (
-        <p className="muted small m3-receipt-note">White-label battle room fee. Covers 30 days after admin approval. The platform keeps this room fee. Entry fees go to the host minus card fees.</p>
+        <p className="muted small m3-receipt-note">White-label battle room fee. Covers 30 days after review. The platform keeps this room fee. Entry fees go to the host minus card fees.</p>
       )}
       {p.purpose === 'room_entry' && p.status === 'paid' && (
         <p className="muted small m3-receipt-note">White-label room battle entry. This entry fee goes to the room host minus the card fee when the night finishes. It never buys votes or wins.</p>
@@ -166,7 +166,7 @@ function PayoutCard({ p, onDispute, busy }: { p: WalletPayout; onDispute: (p: Wa
         </div>
       </div>
       {p.disputeReason && <p className="m3-refund-state requested">Your dispute: “{p.disputeReason}”</p>}
-      {p.adminNote && <p className="muted small m3-receipt-note">Admin note: {p.adminNote}</p>}
+      {p.adminNote && <p className="muted small m3-receipt-note">Note: {p.adminNote}</p>}
       {canDispute && (
         <div className="m3-receipt-actions">
           <button type="button" className="btn btn-ghost btn-sm" disabled={busy} onClick={() => onDispute(p)}>
@@ -371,7 +371,7 @@ export default function Wallet() {
             <CreditCard size={15} />
             <span>
               <strong>Receipts.</strong> Every card payment shows a receipt code. Minimum payout is {formatCents(s?.minPayoutCents || 1000)}. Payout requests go
-              to the admin money queue.
+              to the review queue.
             </span>
           </div>
 

@@ -408,7 +408,7 @@ export default function Stage() {
               )}
             </div>
             {loggedIn && (
-              <p className="stage-idle-small">Only an admin or a creator host can open this screen. A creator host sees battles with their own song and room nights they host.</p>
+              <p className="stage-idle-small">Only a creator host or the stage team can open this screen. A creator host sees battles with their own song and room nights they host.</p>
             )}
           </section>
         ) : reveal ? (

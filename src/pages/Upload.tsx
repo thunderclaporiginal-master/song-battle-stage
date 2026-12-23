@@ -198,7 +198,7 @@ export default function Upload() {
             <Link to="/login?next=%2Fupload" className="btn btn-gold btn-lg">
               Log in
             </Link>
-            <Link to="/register?next=%2Fupload" className="btn btn-outline btn-lg">
+            <Link to="/register?next=%2Fupload&role=creator" className="btn btn-outline btn-lg">
               Create creator account
             </Link>
           </div>
@@ -438,8 +438,8 @@ export default function Upload() {
                 <span>
                   <strong>I declare this category is accurate.</strong>
                   <small>
-                    I understand that lying about my category can pull the song from the stage and suspend my creator account. Admin can review category
-                    reports.
+                    I understand that lying about my category can pull the song from the stage and suspend my creator account. Our team can review
+                    category reports.
                   </small>
                 </span>
               </label>

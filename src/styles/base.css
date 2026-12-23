@@ -921,7 +921,7 @@ select option {
 
 /* ============ Footer ============ */
 .site-footer {
-  margin-top: 40px;
+  margin-top: 0;
   border-top: 1px solid var(--line);
   background: rgba(8, 5, 12, 0.75);
   padding: 34px 0 40px;
@@ -1166,6 +1166,28 @@ select option {
   align-items: center;
   background: #07040b;
   overflow: hidden;
+}
+
+.intro-close {
+  position: absolute;
+  top: calc(12px + env(safe-area-inset-top, 0px));
+  right: 14px;
+  z-index: 3;
+  width: 44px;
+  height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  border: 1px solid rgba(247, 183, 51, 0.5);
+  background: rgba(7, 4, 11, 0.78);
+  color: var(--gold-2);
+  cursor: pointer;
+}
+
+.intro-close:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
 }
 
 /* The art keeps its own space above the Continue button, so the button never

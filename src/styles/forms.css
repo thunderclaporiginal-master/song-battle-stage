@@ -833,6 +833,37 @@
   -webkit-appearance: none;
   appearance: none;
 }
+/* The agree box must stay a small square; it must not stretch to the text input height. */
+.auth-form .check-row input[type='checkbox'] {
+  width: 22px;
+  height: 22px;
+  min-height: 0;
+  padding: 0;
+  margin-top: 2px;
+  flex: 0 0 22px;
+}
+/* Free first battle note on the sign-up form. */
+.auth-free-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid rgba(247, 183, 51, 0.4);
+  border-radius: 12px;
+  background: rgba(247, 183, 51, 0.08);
+  color: var(--gold-2);
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.auth-free-note svg {
+  flex: 0 0 auto;
+  margin-top: 1px;
+  color: var(--gold);
+}
+.auth-free-note strong {
+  color: var(--gold);
+}
 @media (max-width: 980px) {
   .auth-page {
     padding: 18px 0 calc(40px + env(safe-area-inset-bottom, 0px));

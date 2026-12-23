@@ -54,7 +54,7 @@ interface RoomsRes {
 }
 
 function statusLabel(status: string): string {
-  if (status === 'pending') return 'Waiting for admin approval';
+  if (status === 'pending') return 'Waiting for review';
   if (status === 'active') return 'Live';
   if (status === 'rejected') return 'Rejected';
   if (status === 'cancelled') return 'Cancelled';
@@ -199,7 +199,7 @@ export default function Rooms() {
           <ShieldCheck size={15} />
           <span>
             <strong>How the money works{localTest ? ' (test mode)' : ''}:</strong> Platform room fee {fee} for {data?.days ?? 30} days. Entry fees set by the host go to the host
-            wallet minus card fees. The host can request a payout from the wallet. Platform keeps the room fee. Hosts must be approved by an admin.
+            wallet minus card fees. The host can request a payout from the wallet. Platform keeps the room fee. Every host is reviewed first.
             {localTest ? ' No real money moves yet.' : ''}
           </span>
         </div>
@@ -305,7 +305,7 @@ export default function Rooms() {
                     </button>
                     <PayLegalLinks />
                     <p className="field-hint">
-                      {localTest ? 'Test mode only. 4242 4242 4242 4242 pays. 4000 0000 0000 0002 tests a failed payment. ' : ''}Your room goes to the admin approval queue, then
+                      {localTest ? 'Test mode only. 4242 4242 4242 4242 pays. 4000 0000 0000 0002 tests a failed payment. ' : ''}Your room goes to the review queue, then
                       runs for {data?.days ?? 30} days. The platform keeps the room fee. Entry fees minus card fees go to the host wallet.
                     </p>
                   </form>
@@ -330,7 +330,7 @@ export default function Rooms() {
                   {!user ? (
                     <p className="muted">Log in to see your rooms, analytics, and payout records.</p>
                   ) : !data?.myRooms.length ? (
-                    <p className="muted">No rooms yet. Book one on the left. You can open it after admin approval.</p>
+                    <p className="muted">No rooms yet. Book one on the left. You can open it after review.</p>
                   ) : (
                     <div className="stage4-list">
                       {data.myRooms.map((r) => (
@@ -347,7 +347,7 @@ export default function Rooms() {
                           <p className="muted small">
                             {r.rules} · Entry {formatCents(r.entryPriceCents)} · {r.waitingEntries} waiting
                           </p>
-                          {r.rejectionReason && <p className="small">Admin note: {r.rejectionReason}</p>}
+                          {r.rejectionReason && <p className="small">Review note: {r.rejectionReason}</p>}
                           <div className="m3-pay-row">
                             <Link to={`/rooms/${r.slug}`} className="btn btn-gold btn-sm">
                               Open room <ArrowRight size={14} />
@@ -384,7 +384,7 @@ export default function Rooms() {
                 <div className="empty-state card">
                   <Radio size={28} />
                   <h3>No open rooms yet</h3>
-                  <p>Book the first white-label battle room. It appears here after admin approval.</p>
+                  <p>Book the first white-label battle room. It appears here after review.</p>
                 </div>
               ) : (
                 <div className="stage4-room-grid">

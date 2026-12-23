@@ -368,12 +368,12 @@ export default function RoomDetail() {
         )}
         {room.status === 'pending' && (
           <div className="notice notice-gold">
-            <Clock size={15} /> This room is waiting for admin approval. Only you and admins can see it now.
+            <Clock size={15} /> This room is waiting for review. Only you and the stage team can see it now.
           </div>
         )}
         {room.status === 'rejected' && (
           <div className="notice notice-bad">
-            This room was rejected. {room.rejectionReason || 'See the note from admin.'} The room fee can be refunded from your wallet.
+            This room was rejected. {room.rejectionReason || 'See the note from our team.'} The room fee can be refunded from your wallet.
           </div>
         )}
 
@@ -406,7 +406,7 @@ export default function RoomDetail() {
         {viewer.canManage && analytics && (
           <section className="card stage4-card room-analytics-card">
             <div className="section-kicker">
-              <BarChart3 size={14} /> Room analytics · host and admin only
+              <BarChart3 size={14} /> Room analytics · host and stage team only
             </div>
             <h2 className="display stage4-card-title">ROOM NUMBERS</h2>
             <div className="m3-stat-grid stage4-stats stage4-analytics">

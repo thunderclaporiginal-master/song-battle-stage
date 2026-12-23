@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { X } from 'lucide-react';
 import bundledPoster from '../assets/intro-poster.jpg';
 
 const SEEN_KEY = 'sbs_intro_seen';
@@ -49,6 +50,9 @@ export default function IntroOverlay() {
 
   return (
     <div className="intro-overlay" role="dialog" aria-modal="true" aria-label="Song Face-Off intro">
+      <button type="button" className="intro-close" onClick={close} aria-label="Close intro">
+        <X size={22} />
+      </button>
       <div className="intro-art">
         <img
           className="intro-poster"

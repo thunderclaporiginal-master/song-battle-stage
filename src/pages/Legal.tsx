@@ -229,7 +229,7 @@ const DOCS: Record<LegalDoc, Doc> = {
       {
         title: '7. Security and changes',
         paragraphs: [
-          'We use passwords hashed with bcrypt and limit access to admin tools. No system is fully safe.',
+          'We use passwords hashed with bcrypt and limit access to site management tools. No system is fully safe.',
           'We may update this policy. We change the date at the top and post a notice for big changes.',
         ],
       },
@@ -280,7 +280,7 @@ const DOCS: Record<LegalDoc, Doc> = {
           'We may remove content, hide a song, lock a chat, remove votes, or suspend an account.',
           'Repeat copyright or rule breaks can lead to a permanent ban.',
           'You can report a song, user, chat message, or label with the Report button.',
-          'Reports are reviewed by admins. We may keep a record of reports and decisions.',
+          'Reports are reviewed by the stage team. We may keep a record of reports and decisions.',
         ],
       },
       {
@@ -376,13 +376,13 @@ const DOCS: Record<LegalDoc, Doc> = {
           'Approved refunds return the full payment amount. We absorb the card fee. No card fee is taken from your refund.',
           'Approved refunds return to your card in 5 to 10 business days after approval. Your bank may add a short extra time.',
           'If you leave a battle queue before a match, your battle entry is refunded automatically. A free first battle comes back instead.',
-          'An admin reviews each refund request. You get a message with the decision.',
+          'Our team reviews each refund request. You get a message with the decision.',
           'We may deny a refund in a case of clear abuse or fraud.',
         ],
       },
       {
         title: '4. Failed payments',
-        paragraphs: ['If a payment fails, the item does not start. You can try again or ask an admin to review the charge.'],
+        paragraphs: ['If a payment fails, the item does not start. You can try again or ask our team to review the charge.'],
       },
       {
         title: '5. Questions',

@@ -267,6 +267,12 @@
     padding: 44px 0;
   }
 
+  /* Keep 16px side padding on pages that use "container section". */
+  .container.section {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+
   .section-head {
     margin-bottom: 20px;
   }

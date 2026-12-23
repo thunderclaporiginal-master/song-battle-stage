@@ -1,6 +1,6 @@
 import { useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { ArrowRight, Eye, EyeOff, Lock, Mic2, ShieldCheck, Sparkles, User as UserIcon } from 'lucide-react';
+import { ArrowRight, Eye, EyeOff, Lock, Mic2, ShieldCheck, Sparkles, Ticket, User as UserIcon } from 'lucide-react';
 import { useAuth } from '../auth';
 import { ApiError, errorMessage } from '../api';
 
@@ -20,7 +20,7 @@ export default function Login({ mode }: Props) {
   const emailRef = useRef<HTMLInputElement>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
   const nameRef = useRef<HTMLInputElement>(null);
-  const [role, setRole] = useState<'fan' | 'creator'>('fan');
+  const [role, setRole] = useState<'fan' | 'creator'>(params.get('role') === 'creator' ? 'creator' : 'fan');
   const [website, setWebsite] = useState(''); // honeypot for bots
   const [agree, setAgree] = useState(false);
   const [showPw, setShowPw] = useState(false);
@@ -333,8 +333,17 @@ export default function Login({ mode }: Props) {
                     </span>
                   </button>
                 </div>
-                <small className="field-hint">You can switch from fan to creator later. Admins are assigned by the stage.</small>
+                <small className="field-hint">You can switch from fan to creator later.</small>
               </div>
+            )}
+
+            {mode === 'register' && (
+              <p className="auth-free-note">
+                <Ticket size={16} />
+                <span>
+                  <strong>Your first battle is free.</strong> After that, $5 per battle. Fans join free to listen and vote.
+                </span>
+              </p>
             )}
 
             {mode === 'register' && (
