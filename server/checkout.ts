@@ -208,6 +208,8 @@ export async function createStripeCheckout(input: {
             product_data: {
               name: summary,
               description: PURPOSE_LABELS[spec.purpose] || 'Song Battle Stage',
+              // Live Stripe accounts require a tax code for inline products. This is the general digital services code.
+              tax_code: 'txcd_10000000',
             },
             ...(subscription ? { recurring: { interval: 'month' as const } } : {}),
           },
