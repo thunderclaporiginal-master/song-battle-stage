@@ -1179,46 +1179,41 @@ select option {
   margin-top: 4px;
 }
 
-/* ============ First-visit intro banner ============ */
-/* A small bottom banner. It never covers the hero headline or blocks the page. */
+/* ============ First-visit opening poster ============ */
+/* Full-screen opening poster. It shows once on the first visit, then stays closed. */
 .intro-overlay {
   position: fixed;
-  left: 50%;
-  bottom: calc(12px + env(safe-area-inset-bottom, 0px));
-  transform: translateX(-50%);
-  z-index: 200;
-  width: min(400px, calc(100vw - 24px));
-  max-height: 60vh;
+  inset: 0;
+  z-index: 300;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 8px;
-  padding: 10px;
-  border-radius: 18px;
-  border: 1px solid rgba(247, 183, 51, 0.45);
-  background: rgba(7, 4, 11, 0.94);
-  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.6);
-  overflow: hidden;
+  justify-content: center;
+  gap: 14px;
+  padding: calc(16px + env(safe-area-inset-top, 0px)) 16px calc(16px + env(safe-area-inset-bottom, 0px));
+  background: rgba(5, 3, 9, 0.97);
+  overflow-y: auto;
 }
 
 .intro-close {
   position: absolute;
-  top: 6px;
-  right: 6px;
+  top: calc(12px + env(safe-area-inset-top, 0px));
+  right: 12px;
   z-index: 3;
-  width: 36px;
-  height: 36px;
+  width: 44px;
+  height: 44px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   border-radius: 999px;
-  border: 1px solid rgba(247, 183, 51, 0.5);
+  border: 1px solid rgba(247, 183, 51, 0.55);
   background: rgba(7, 4, 11, 0.85);
   color: var(--gold-2);
   cursor: pointer;
 }
 
-.intro-close:focus-visible {
+.intro-close:focus-visible,
+.intro-continue:focus-visible {
   outline: 2px solid var(--gold);
   outline-offset: 2px;
 }
@@ -1236,23 +1231,25 @@ select option {
   display: block;
   width: auto;
   height: auto;
-  max-width: 100%;
-  max-height: min(28vh, 240px);
+  max-width: min(100%, 520px);
+  max-height: calc(100vh - 140px);
+  max-height: calc(100dvh - 140px);
   object-fit: contain;
-  border-radius: 10px;
+  border-radius: 12px;
   background: #07040b;
+  box-shadow: 0 18px 60px rgba(0, 0, 0, 0.65);
 }
 
 .intro-continue {
   flex-shrink: 0;
-  min-height: 40px;
-  padding: 8px 34px;
+  min-height: 48px;
+  padding: 10px 46px;
   border: 0;
   border-radius: 999px;
   background: var(--gold);
   color: #07040b;
   font-family: var(--font-display);
-  font-size: 18px;
+  font-size: 20px;
   letter-spacing: 0.08em;
   cursor: pointer;
 }

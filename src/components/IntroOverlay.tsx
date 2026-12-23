@@ -1,14 +1,15 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { X } from 'lucide-react';
 import bundledPoster from '../assets/intro-poster.jpg';
+import { useAuth } from '../auth';
 
 const SEEN_KEY = 'sbs_intro_seen';
 
-// The intro plays on the first Home open in a browser session. Continue
-// remembers it for the session, so going back to Home does not replay it.
+// The opening poster shows once per browser, on the first visit only. Closing it
+// with X or Continue remembers it in local storage, so return visits skip it.
 function introSeen(): boolean {
   try {
-    return window.sessionStorage.getItem(SEEN_KEY) === '1';
+    return window.localStorage.getItem(SEEN_KEY) === '1';
   } catch {
     return false;
   }
@@ -16,33 +17,57 @@ function introSeen(): boolean {
 
 function markIntroSeen(): void {
   try {
-    window.sessionStorage.setItem(SEEN_KEY, '1');
+    window.localStorage.setItem(SEEN_KEY, '1');
   } catch {
-    // Storage can be blocked in private mode. The intro still shows.
+    // Storage can be blocked in private mode. The poster still closes for this visit.
   }
 }
 
 /**
- * Opening picture on the Home page. It shows on the first Home open in a session.
- * The owner can upload a new picture on the owner page (/admin-poster); the
- * built-in poster (the owner's Song Face-Off poster) shows when none is uploaded.
+ * Big opening poster on the Home page. It shows on the first visit only, and
+ * never shows to logged-in users. The owner can upload a new picture on the
+ * owner page (/admin-poster); the built-in poster shows when none is uploaded.
  */
 export default function IntroOverlay() {
-  const [open, setOpen] = useState(() => !introSeen());
+  const { token, loading } = useAuth();
+  const [open, setOpen] = useState(() => !token && !introSeen());
   const [poster, setPoster] = useState('/api/intro-poster');
+
+  // A returning visitor with a saved login must never see the poster, even
+  // before the login check finishes.
+  useEffect(() => {
+    if (token) setOpen(false);
+  }, [token]);
+
+  // Lock page scroll while the poster is open, and let Escape close it.
+  useEffect(() => {
+    if (!open) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        markIntroSeen();
+        setOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = prev;
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
 
   const close = useCallback(() => {
     markIntroSeen();
     setOpen(false);
   }, []);
 
-  if (!open) return null;
+  if (!open || token || loading) return null;
 
-  // A small banner, not a full-screen wall. The page stays usable and the hero headline stays visible.
   return (
-    <aside className="intro-overlay" aria-label="Song Face-Off intro">
+    <div className="intro-overlay" role="dialog" aria-modal="true" aria-label="Song Face-Off opening poster">
       <button type="button" className="intro-close" onClick={close} aria-label="Close intro">
-        <X size={18} />
+        <X size={22} />
       </button>
       <div className="intro-art">
         <img
@@ -57,6 +82,6 @@ export default function IntroOverlay() {
       <button type="button" className="intro-continue" onClick={close}>
         Continue
       </button>
-    </aside>
+    </div>
   );
 }
