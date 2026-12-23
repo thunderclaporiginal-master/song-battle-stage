@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useState } from 'react';
-import bundledPoster from '../assets/intro-poster.jpg';
 
 const SEEN_KEY = 'sbs_intro_seen';
 
@@ -22,13 +21,28 @@ function markIntroSeen(): void {
 }
 
 /**
- * Opening picture on the Home page. It shows on the first Home open in a session.
- * The owner can upload a new picture from the Admin page; the built-in poster
- * shows when no picture is uploaded.
+ * Opening picture on the Home page. It shows only when the owner has uploaded
+ * a poster on the owner page (/admin-poster). With no uploaded poster, Home
+ * opens straight to the page with no intro picture.
  */
 export default function IntroOverlay() {
-  const [open, setOpen] = useState(() => !introSeen());
-  const [poster, setPoster] = useState('/api/intro-poster');
+  const [open, setOpen] = useState(false);
+
+  // Ask the server if an uploaded poster exists before showing the intro.
+  useEffect(() => {
+    if (introSeen()) return;
+    let alive = true;
+    fetch('/api/intro-poster', { method: 'HEAD', cache: 'no-store' })
+      .then((res) => {
+        if (alive && res.ok) setOpen(true);
+      })
+      .catch(() => {
+        // No answer: skip the intro.
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   const close = useCallback(() => {
     markIntroSeen();
@@ -52,10 +66,8 @@ export default function IntroOverlay() {
       <div className="intro-art">
         <img
           className="intro-poster"
-          src={poster}
-          onError={() => {
-            if (poster !== bundledPoster) setPoster(bundledPoster);
-          }}
+          src="/api/intro-poster"
+          onError={close}
           alt="Song Face-Off. Two songs. One winner. Artist A vs Artist B. Drop your track, listen, vote."
         />
       </div>
