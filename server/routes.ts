@@ -105,6 +105,7 @@ import {
   getRoomDetail,
   getSponsorAnalytics,
   listRooms,
+  removeRoomEntry,
   reviewRoom,
   reviewSponsor,
   reviewSponsorInquiry,
@@ -1429,6 +1430,14 @@ api.post(
       run: (body) => enterRoom(req.user.id, slug, body),
       returnTo: `/rooms/${encodeURIComponent(slug)}`,
     });
+  }),
+);
+
+api.post(
+  '/rooms/:slug/entries/:entryId/remove',
+  requireAuth,
+  ah((req, res) => {
+    res.json(removeRoomEntry(req.user.id, String(req.params.slug), Number(req.params.entryId)));
   }),
 );
 

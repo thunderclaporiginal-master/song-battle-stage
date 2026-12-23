@@ -15,6 +15,7 @@ import {
   ShieldCheck,
   Trophy,
   Users,
+  X,
 } from 'lucide-react';
 import { api, countdown, errorMessage, formatCents, timeAgo } from '../api';
 import { useAuth } from '../auth';
@@ -233,6 +234,22 @@ export default function RoomDetail() {
       if (goToCheckout(res)) return;
       setNotice(res.message);
       setReceiptCode(res.receiptCode || '');
+      await load(true);
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setBusy('');
+    }
+  };
+
+  const removeEntry = async (entryId: number, title: string) => {
+    setBusy(`remove:${entryId}`);
+    setError('');
+    setNotice('');
+    setReceiptCode('');
+    try {
+      const res = await api<{ message: string }>(`/api/rooms/${slug}/entries/${entryId}/remove`, { body: {} });
+      setNotice(res.message || `"${title}" was removed from the waiting list.`);
       await load(true);
     } catch (err) {
       setError(errorMessage(err));
@@ -623,6 +640,16 @@ export default function RoomDetail() {
                       <span className="muted small">
                         by {e.userName} · entry {formatCents(e.paidCents)} · {timeAgo(e.createdAt)}
                       </span>
+                      {viewer.canManage && (
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-sm"
+                          onClick={() => removeEntry(e.id, e.songTitle)}
+                          disabled={busy === `remove:${e.id}`}
+                        >
+                          <X size={14} /> {busy === `remove:${e.id}` ? 'Removing…' : 'Remove'}
+                        </button>
+                      )}
                     </div>
                   ))}
                 </div>

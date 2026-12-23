@@ -11,6 +11,7 @@ import {
   payAndFulfill,
   paymentsMode,
   platformLedgerUserId,
+  refundRoomEntryPayment,
   requirePaid,
   serializePayment,
 } from './money.ts';
@@ -1067,6 +1068,44 @@ export function startRoomNight(userId: number, slug: string): any {
     ...detail,
     nightId,
     message: `Night #${detail.currentNight?.number || ''} is live with ${waiting.length} entries. Battles, voting, reveal, chat, and the host payout record run automatically.`,
+  };
+}
+
+// The room host or an admin can remove a song from the waiting list before the night
+// starts. A paid entry fee is refunded in full to the creator.
+export function removeRoomEntry(userId: number, slug: string, entryId: number): any {
+  const room = db.prepare('SELECT * FROM rooms WHERE slug = ?').get(slug) as any;
+  if (!room) throw new HttpError(404, 'Room not found.');
+  const user = getUserById(userId);
+  if (!user) throw new HttpError(401, 'Log in to manage the room.');
+  if (user.role !== 'admin' && room.owner_id !== userId) {
+    throw new HttpError(403, 'Only the room host or an admin can remove a waiting entry.');
+  }
+  const entry = db.prepare('SELECT * FROM room_entries WHERE id = ? AND room_id = ?').get(Number(entryId), room.id) as any;
+  if (!entry) throw new HttpError(404, 'Entry not found.');
+  if (entry.status !== 'waiting' || entry.night_id) {
+    throw new HttpError(409, 'This entry is already in a night and cannot be removed.');
+  }
+  const song = db.prepare('SELECT * FROM songs WHERE id = ?').get(entry.song_id) as any;
+  const title = song?.title || 'Song';
+  let refundedCents = 0;
+  const tx = db.transaction(() => {
+    db.prepare("UPDATE room_entries SET status = 'removed' WHERE id = ?").run(entry.id);
+    refundedCents = refundRoomEntryPayment(entry.payment_id, 'the host removed the entry from the waiting list');
+  });
+  tx();
+  notify(
+    entry.user_id,
+    'room_entry_removed',
+    'Room entry removed',
+    `Your entry "${title}" was removed from ${room.name} by the host.${refundedCents > 0 ? ` Your entry fee ${formatMoney(refundedCents)} is refunded to you.` : ''}`,
+    `/rooms/${room.slug}`,
+  );
+  broadcast('room:update', { roomId: room.id, event: 'entry_removed' });
+  const detail = getRoomDetail(slug, userId);
+  return {
+    ...detail,
+    message: `"${title}" was removed from the waiting list.${refundedCents > 0 ? ` Entry fee ${formatMoney(refundedCents)} refunded.` : ''}`,
   };
 }
 

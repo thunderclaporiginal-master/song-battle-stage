@@ -182,6 +182,28 @@ export function payAndFulfill(
     });
     return tx();
   }
+  // A $0 item (free room entry, free first battle, free tournament entry) needs no card
+  // and no Stripe page. Save it as a paid zero receipt and run its effect at once.
+  if (input.amountCents <= 0) {
+    const tx = db.transaction(() => {
+      const user = getUserById(input.userId);
+      if (!user) throw new HttpError(401, 'Log in to continue.');
+      if (user.suspended) throw new HttpError(403, 'This account is suspended.');
+      const now = nowIso();
+      const meta = JSON.stringify(input.meta || {});
+      const code = receiptCode();
+      const info = db
+        .prepare(
+          `INSERT INTO payments (user_id, purpose, amount_cents, platform_fee_cents, processor_fee_cents, creator_id, status, provider, meta, receipt_code, created_at, paid_at)
+           VALUES (?, ?, 0, 0, 0, ?, 'paid', 'free', ?, ?, ?, ?)`,
+        )
+        .run(input.userId, input.purpose, input.creatorId ?? null, meta, code, now, now);
+      const paid = getPaymentRow(Number(info.lastInsertRowid));
+      fulfill(paid);
+      return { paid: true, payment: paid };
+    });
+    return tx();
+  }
   // Real Stripe mode: stop before any charge and hand the validated payment to Checkout.
   if (isCapturing() && input.amountCents > 0) {
     throw new CheckoutCapture({
@@ -528,6 +550,29 @@ export function refundBattleEntryPayment(paymentId: number | null | undefined, r
       `Your full ${formatMoney(refundCents)} battle entry refund is on its way because ${reason.toLowerCase()} Receipt ${payment.receipt_code || payment.id}.`,
       '/wallet',
     );
+    if (payment.provider === 'stripe') refundStripePayment(payment, refundCents);
+    return refundCents;
+  });
+  return tx();
+}
+
+// Refund a paid room entry before the night starts (the host removed the entry from
+// the waiting list). Free entries have no money to refund and return 0.
+export function refundRoomEntryPayment(paymentId: number | null | undefined, reason: string): number {
+  if (!paymentId) return 0;
+  const tx = db.transaction(() => {
+    const payment = getPaymentRow(Number(paymentId));
+    if (!payment || payment.status !== 'paid' || payment.purpose !== 'room_entry') return 0;
+    const refundCents = payment.amount_cents || 0;
+    if (refundCents <= 0) return 0;
+    const now = nowIso();
+    const meta = parseJson<Record<string, any>>(payment.meta, {});
+    const info = db
+      .prepare("INSERT INTO refunds (payment_id, user_id, amount_cents, reason, status, admin_note, created_at, resolved_at, resolved_by) VALUES (?, ?, ?, ?, 'approved', ?, ?, ?, NULL)")
+      .run(payment.id, payment.user_id, refundCents, reason, 'Automatic refund.', now, now);
+    const refundId = Number(info.lastInsertRowid);
+    db.prepare("UPDATE payments SET status = 'refunded' WHERE id = ?").run(payment.id);
+    addLedger(payment.user_id, 'refund', refundCents, `Refund · ${meta.summary || 'Room battle entry'} (${reason})`, 'refund', refundId);
     if (payment.provider === 'stripe') refundStripePayment(payment, refundCents);
     return refundCents;
   });
