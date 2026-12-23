@@ -160,7 +160,7 @@ if (fs.existsSync(path.join(distDir, 'index.html'))) {
   });
 } else {
   app.get('/', (_req, res) => {
-    res.status(200).send('Song Battle Stage API is running. Build the client with "npm run build".');
+    res.status(200).send('Song Face-Off API is running. Build the client with "npm run build".');
   });
 }
 
@@ -219,5 +219,5 @@ if (ADMIN_EMAIL) {
 
 server.listen(PORT, '0.0.0.0', () => {
   const users = (db.prepare('SELECT COUNT(*) AS c FROM users').get() as any).c;
-  console.log(`Song Battle Stage server running on http://localhost:${PORT} (${users} accounts)`);
+  console.log(`Song Face-Off server running on http://localhost:${PORT} (${users} accounts)`);
 });

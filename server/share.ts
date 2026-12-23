@@ -41,7 +41,7 @@ export function resolveShareTarget(targetTypeRaw: unknown, targetId: number): { 
       targetId: battle.id,
       ownerId: owners[0] ?? null,
       path: `/battle/${battle.id}`,
-      title: `${battle.title || 'Blind battle'} on Song Battle Stage`,
+      title: `${battle.title || 'Blind battle'} on Song Face-Off`,
     };
   }
   if (targetType === 'song') {
@@ -52,7 +52,7 @@ export function resolveShareTarget(targetTypeRaw: unknown, targetId: number): { 
       targetId: song.id,
       ownerId: song.creator_id,
       path: `/song/${song.id}`,
-      title: `"${song.title}" on Song Battle Stage`,
+      title: `"${song.title}" on Song Face-Off`,
     };
   }
   if (targetType === 'profile' || targetType === 'artist' || targetType === 'user') {
@@ -63,7 +63,7 @@ export function resolveShareTarget(targetTypeRaw: unknown, targetId: number): { 
       targetId: user.id,
       ownerId: user.id,
       path: `/u/${user.id}`,
-      title: `${user.name} on Song Battle Stage`,
+      title: `${user.name} on Song Face-Off`,
     };
   }
   if (targetType === 'room') {
@@ -74,7 +74,7 @@ export function resolveShareTarget(targetTypeRaw: unknown, targetId: number): { 
       targetId: room.id,
       ownerId: room.owner_id,
       path: `/rooms/${room.slug}`,
-      title: `${room.name} · White-label battle room on Song Battle Stage`,
+      title: `${room.name} · White-label battle room on Song Face-Off`,
     };
   }
   if (targetType === 'night') {
@@ -87,7 +87,7 @@ export function resolveShareTarget(targetTypeRaw: unknown, targetId: number): { 
       targetId: night.id,
       ownerId: room.owner_id,
       path: `/rooms/${room.slug}?night=${night.id}`,
-      title: `${room.name} · Night #${night.number} on Song Battle Stage`,
+      title: `${room.name} · Night #${night.number} on Song Face-Off`,
     };
   }
   throw new HttpError(400, 'Share a battle, a song, an artist profile, a battle room, or a room night.');

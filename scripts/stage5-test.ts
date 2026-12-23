@@ -408,7 +408,7 @@ async function main(): Promise<void> {
     // ------------------------------------------------------------------
     const manifest = await rawGet('/manifest.webmanifest');
     const manifestText = manifest.buffer.toString('utf8');
-    ok(manifest.status === 200 && /"name": "Song Battle Stage"/.test(manifestText) && manifestText.includes('"display": "standalone"'), 'web app manifest is served and makes the app installable');
+    ok(manifest.status === 200 && /"name": "Song Face-Off"/.test(manifestText) && manifestText.includes('"display": "standalone"'), 'web app manifest is served and makes the app installable');
     ok(manifestText.includes('/icons/icon-192.png') && manifestText.includes('/icons/icon-512.png') && manifestText.includes('icon-maskable-512.png'), 'manifest lists app icons');
     const sw = await rawGet('/sw.js');
     const swText = sw.buffer.toString('utf8');

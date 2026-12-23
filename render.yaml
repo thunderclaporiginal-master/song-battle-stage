@@ -1,4 +1,4 @@
-# Render Blueprint for Song Battle Stage.
+# Render Blueprint for Song Face-Off.
 # In Render: New -> Blueprint -> pick this repo. Render reads this file and makes the service.
 #
 # The disk keeps the SQLite database and uploads across deploys.

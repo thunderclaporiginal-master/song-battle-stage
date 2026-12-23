@@ -72,7 +72,7 @@ function vapidJwt(audience: string): string {
   const { publicKey, privateKey } = vapidKeys();
   void publicKey;
   const header = b64url(Buffer.from(JSON.stringify({ typ: 'JWT', alg: 'ES256' })));
-  const subject = process.env.SBS_VAPID_SUBJECT || 'mailto:notices@songbattlestage.test';
+  const subject = process.env.SBS_VAPID_SUBJECT || 'mailto:notices@songfaceoff.com';
   const payload = b64url(
     Buffer.from(
       JSON.stringify({

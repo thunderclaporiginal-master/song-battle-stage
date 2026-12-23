@@ -24,7 +24,7 @@ const DOCS: Record<LegalDoc, Doc> = {
     kicker: 'How it works',
     title: 'HOW THE STAGE WORKS',
     intro:
-      'Song Battle Stage is a place for song creators and fans. Two songs go on stage with no names. Fans listen, vote, and then the labels drop.',
+      'Song Face-Off is a place for song creators and fans. Two songs go on stage with no names. Fans listen, vote, and then the labels drop.',
     sections: [
       {
         title: 'For fans',
@@ -79,7 +79,7 @@ const DOCS: Record<LegalDoc, Doc> = {
     title: 'TERMS OF SERVICE',
     updated: UPDATED,
     intro:
-      'These Terms are an agreement between you and Thunderclap Original ("we", "us"), which runs Song Battle Stage. By using the site, you agree to these Terms. If you do not agree, do not use the site.',
+      'These Terms are an agreement between you and Thunderclap Original ("we", "us"), which runs Song Face-Off. By using the site, you agree to these Terms. If you do not agree, do not use the site.',
     sections: [
       {
         title: '1. Who can use the site',
@@ -177,7 +177,7 @@ const DOCS: Record<LegalDoc, Doc> = {
     title: 'PRIVACY POLICY',
     updated: UPDATED,
     intro:
-      'This policy explains what data Thunderclap Original collects, why, and the choices you have. Thunderclap Original runs Song Battle Stage. It covers the website and the services in it.',
+      'This policy explains what data Thunderclap Original collects, why, and the choices you have. Thunderclap Original runs Song Face-Off. It covers the website and the services in it.',
     sections: [
       {
         title: '1. Data we collect',
@@ -396,7 +396,7 @@ const DOCS: Record<LegalDoc, Doc> = {
     title: 'CONTEST AND PRIZE RULES',
     updated: UPDATED,
     intro:
-      'These rules cover paid tournaments, prizes, and featured contests on Song Battle Stage. These are skill contests. Winners are chosen by fan votes and song quality, not by chance.',
+      'These rules cover paid tournaments, prizes, and featured contests on Song Face-Off. These are skill contests. Winners are chosen by fan votes and song quality, not by chance.',
     sections: [
       {
         title: '1. Who can enter',

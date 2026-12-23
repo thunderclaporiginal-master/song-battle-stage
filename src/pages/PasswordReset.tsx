@@ -125,7 +125,7 @@ export default function PasswordReset({ mode }: Props) {
             </div>
             <div className="reset-hero-text">
               <span className="section-kicker">
-                <ShieldCheck size={13} /> Song Battle Stage
+                <ShieldCheck size={13} /> Song Face-Off
               </span>
               <strong>{mode === 'request' ? 'RESET BY E-MAIL' : 'NEW PASSWORD'}</strong>
             </div>

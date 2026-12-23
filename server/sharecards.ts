@@ -178,7 +178,7 @@ export function buildShareCardData(rawType: string, rawId: number, host = ''): S
         sideBLabel: 'B',
         audioUrls: [songA?.audio_url || '', songB?.audio_url || ''].filter(Boolean),
         host: hostText,
-        previewTitle: `${title} · Live on Song Battle Stage`,
+        previewTitle: `${title} · Live on Song Face-Off`,
         previewDescription: 'Two songs. Hear A. Hear B. Vote to reveal the labels. Join free to vote.',
       };
     }
@@ -200,8 +200,8 @@ export function buildShareCardData(rawType: string, rawId: number, host = ''): S
       sideBLabel: 'B',
       audioUrls: [songA?.audio_url || '', songB?.audio_url || ''].filter(Boolean),
       host: hostText,
-      previewTitle: winner ? `“${winner.title}” by ${winnerCreator?.name || 'Artist'} won ${title}` : `${title} · Song Battle Stage`,
-      previewDescription: winner ? `Winner of ${title} on Song Battle Stage. Hear both songs and vote in the next battle.` : 'Blind song battle on Song Battle Stage.',
+      previewTitle: winner ? `“${winner.title}” by ${winnerCreator?.name || 'Artist'} won ${title}` : `${title} · Song Face-Off`,
+      previewDescription: winner ? `Winner of ${title} on Song Face-Off. Hear both songs and vote in the next battle.` : 'Blind song battle on Song Face-Off.',
     };
   }
 
@@ -229,10 +229,10 @@ export function buildShareCardData(rawType: string, rawId: number, host = ''): S
       sideBLabel: '',
       audioUrls: song.audio_url ? [song.audio_url] : [],
       host: hostText,
-      previewTitle: blindNow ? `“${song.title}” on Song Battle Stage` : `“${song.title}” by ${creator?.name || 'Artist'}`,
+      previewTitle: blindNow ? `“${song.title}” on Song Face-Off` : `“${song.title}” by ${creator?.name || 'Artist'}`,
       previewDescription: blindNow
-        ? `${song.genre}. Listen to “${song.title}” on Song Battle Stage.`
-        : `${song.genre} · ${song.category}. Listen to “${song.title}” on Song Battle Stage.`,
+        ? `${song.genre}. Listen to “${song.title}” on Song Face-Off.`
+        : `${song.genre} · ${song.category}. Listen to “${song.title}” on Song Face-Off.`,
     };
   }
 
@@ -246,7 +246,7 @@ export function buildShareCardData(rawType: string, rawId: number, host = ''): S
       kind: 'profile',
       title: user.name,
       subtitle: `@${user.handle}`,
-      details: [`${followers} follower${followers === 1 ? '' : 's'} · ${songs.length} song${songs.length === 1 ? '' : 's'}`, user.tagline || 'Artist on Song Battle Stage'],
+      details: [`${followers} follower${followers === 1 ? '' : 's'} · ${songs.length} song${songs.length === 1 ? '' : 's'}`, user.tagline || 'Artist on Song Face-Off'],
       statusLabel: 'ARTIST',
       accent: user.accent_color || '#f5b942',
       live: false,
@@ -256,8 +256,8 @@ export function buildShareCardData(rawType: string, rawId: number, host = ''): S
       sideBLabel: '',
       audioUrls: top?.audio_url ? [top.audio_url] : [],
       host: hostText,
-      previewTitle: `${user.name} (@${user.handle}) · Song Battle Stage`,
-      previewDescription: `${followers} follower${followers === 1 ? '' : 's'} · ${songs.length} song${songs.length === 1 ? '' : 's'}. Follow ${user.name} on Song Battle Stage.`,
+      previewTitle: `${user.name} (@${user.handle}) · Song Face-Off`,
+      previewDescription: `${followers} follower${followers === 1 ? '' : 's'} · ${songs.length} song${songs.length === 1 ? '' : 's'}. Follow ${user.name} on Song Face-Off.`,
     };
   }
 
@@ -287,7 +287,7 @@ export function buildShareCardData(rawType: string, rawId: number, host = ''): S
       audioUrls: audio ? [audio] : [],
       host: hostText,
       previewTitle: `${room.name} · White-label battle room`,
-      previewDescription: room.tagline || `Join ${room.name} on Song Battle Stage. Vote in the room battles for free.`,
+      previewDescription: room.tagline || `Join ${room.name} on Song Face-Off. Vote in the room battles for free.`,
     };
   }
 
@@ -350,7 +350,7 @@ function posterSvg(data: ShareCardData, width: number, height: number): string {
 
   // Brand line.
   parts.push(`<rect x="${pad}" y="${pad - 18}" width="10" height="34" rx="4" fill="${accent}"/>`);
-  parts.push(`<text x="${pad + 24}" y="${pad + 8}" font-family="Bebas Neue" font-size="34" letter-spacing="3" fill="url(#gold)">SONG BATTLE STAGE</text>`);
+  parts.push(`<text x="${pad + 24}" y="${pad + 8}" font-family="Bebas Neue" font-size="34" letter-spacing="3" fill="url(#gold)">SONG FACE-OFF</text>`);
 
   // Status chip (top right).
   const chipText = data.statusLabel || 'STAGE';
@@ -574,7 +574,7 @@ export function renderSharePreviewHtml(link: { code: string; target_type: string
     targetPath = '/';
   }
   if (!data) {
-    return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=${esc(targetPath)}"><title>Song Battle Stage</title></head><body><a href="${esc(targetPath)}">Open Song Battle Stage</a></body></html>`;
+    return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=${esc(targetPath)}"><title>Song Face-Off</title></head><body><a href="${esc(targetPath)}">Open Song Face-Off</a></body></html>`;
   }
   const image = `${origin}/share/card/${encodeURIComponent(link.target_type)}/${link.target_id}.png`;
   const pageUrl = `${origin}${targetPath}`;
@@ -585,7 +585,7 @@ export function renderSharePreviewHtml(link: { code: string; target_type: string
 <title>${esc(data.previewTitle)}</title>
 <meta name="description" content="${esc(data.previewDescription)}">
 <link rel="canonical" href="${esc(pageUrl)}">
-<meta property="og:site_name" content="Song Battle Stage">
+<meta property="og:site_name" content="Song Face-Off">
 <meta property="og:type" content="website">
 <meta property="og:title" content="${esc(data.previewTitle)}">
 <meta property="og:description" content="${esc(data.previewDescription)}">
@@ -600,7 +600,7 @@ export function renderSharePreviewHtml(link: { code: string; target_type: string
 <meta name="twitter:image" content="${esc(image)}">
 <meta http-equiv="refresh" content="0;url=${esc(targetPath)}">
 </head><body>
-<p><a href="${esc(targetPath)}">Open on Song Battle Stage: ${esc(data.previewTitle)}</a></p>
+<p><a href="${esc(targetPath)}">Open on Song Face-Off: ${esc(data.previewTitle)}</a></p>
 </body></html>`;
 }
 

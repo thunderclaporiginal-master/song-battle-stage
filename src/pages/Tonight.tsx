@@ -269,7 +269,7 @@ export default function Tonight() {
             </p>
           ) : (
             <>
-              <p className="s5-muted">Add Song Battle Stage to your phone. It opens full screen from your home screen.</p>
+              <p className="s5-muted">Add Song Face-Off to your phone. It opens full screen from your home screen.</p>
               {installable ? (
                 <button type="button" className="btn btn-gold" onClick={doInstall}>
                   <Download size={16} /> Install app

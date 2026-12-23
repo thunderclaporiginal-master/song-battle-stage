@@ -197,7 +197,7 @@ function makeCover(slug: string, title: string, genre: string, index: number): s
   <rect width="600" height="600" fill="url(#glow)"/>
   ${rings}${bars}
   <text x="300" y="335" text-anchor="middle" font-family="Impact, 'Arial Black', sans-serif" font-size="210" fill="#fff8e7" opacity="0.94">${escapeXml(initials)}</text>
-  <text x="300" y="72" text-anchor="middle" font-family="Arial, sans-serif" font-weight="700" font-size="20" letter-spacing="6" fill="#fff8e7" opacity="0.8">${escapeXml(genre.toUpperCase())} · SONG BATTLE STAGE</text>
+  <text x="300" y="72" text-anchor="middle" font-family="Arial, sans-serif" font-weight="700" font-size="20" letter-spacing="6" fill="#fff8e7" opacity="0.8">${escapeXml(genre.toUpperCase())} · SONG FACE-OFF</text>
 </svg>`;
   const file = path.join(COVER_DIR, `seed-${slug}.svg`);
   fs.writeFileSync(file, svg);

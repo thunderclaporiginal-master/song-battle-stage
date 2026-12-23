@@ -172,7 +172,7 @@ export async function createStripeCheckout(input: {
     throw new HttpError(400, 'This payment has no card charge.');
   }
   const subscription = spec.subscription && SUBSCRIPTION_PURPOSES.has(spec.purpose);
-  const summary = typeof spec.meta?.summary === 'string' ? spec.meta.summary : PURPOSE_LABELS[spec.purpose] || 'Song Battle Stage payment';
+  const summary = typeof spec.meta?.summary === 'string' ? spec.meta.summary : PURPOSE_LABELS[spec.purpose] || 'Song Face-Off payment';
   const now = nowIso();
   const meta: Record<string, any> = { ...spec.meta, summary, replay };
   const procFee = spec.processorFeeCents !== undefined ? Math.max(0, Math.round(Number(spec.processorFeeCents))) : undefined;
@@ -208,7 +208,7 @@ export async function createStripeCheckout(input: {
             unit_amount: spec.amountCents,
             product_data: {
               name: summary,
-              description: PURPOSE_LABELS[spec.purpose] || 'Song Battle Stage',
+              description: PURPOSE_LABELS[spec.purpose] || 'Song Face-Off',
               // Live Stripe accounts require a tax code for inline products. This is the general digital services code.
               tax_code: 'txcd_10000000',
             },

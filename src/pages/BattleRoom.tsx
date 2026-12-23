@@ -862,7 +862,7 @@ export default function BattleRoom() {
             <h1 className="display battle-title">{battle.title}</h1>
           </div>
           <div className="battle-share">
-            <ShareMenu targetType="battle" targetId={battle.id} title={`${battle.title} on Song Battle Stage`} />
+            <ShareMenu targetType="battle" targetId={battle.id} title={`${battle.title} on Song Face-Off`} />
           </div>
           <div className={`battle-timer ${isLive && timeLeft < 60_000 ? 'urgent' : ''} ${!isLive ? 'done' : ''}`} aria-live="polite">
             {isLive ? (

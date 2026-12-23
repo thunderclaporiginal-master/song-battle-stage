@@ -391,7 +391,7 @@ export default function Stage() {
       <main className="stage-main">
         {error ? (
           <section className="stage-idle">
-            <div className="stage-brand">SONG BATTLE STAGE</div>
+            <div className="stage-brand">SONG FACE-OFF</div>
             <h1 className="stage-idle-title">{loggedIn ? 'Stage screen is not ready' : 'Host login needed'}</h1>
             <p className="stage-idle-sub">{error}</p>
             {!loggedIn && (
@@ -424,7 +424,7 @@ export default function Stage() {
             </div>
             {reveal.tieBreak && <p className="stage-reveal-note">Tie-break: {reveal.tieBreak}</p>}
             <p className="stage-reveal-next">Next battle loading…</p>
-            <div className="stage-footer">SONG BATTLE STAGE · one fan, one vote</div>
+            <div className="stage-footer">SONG FACE-OFF · one fan, one vote</div>
           </section>
         ) : detail ? (
           <section className={`stage-battle${secondsLeft <= 60 ? ' is-final' : ''}`}>
@@ -483,14 +483,14 @@ export default function Stage() {
                 <div className="stage-fill-a" style={{ width: `${pctA}%` }} />
                 <div className="stage-fill-b" style={{ width: `${pctB}%` }} />
               </div>
-              <div className="stage-votebar-foot">Vote free at Song Battle Stage · listen 20 seconds to unlock your vote</div>
+              <div className="stage-votebar-foot">Vote free at Song Face-Off · listen 20 seconds to unlock your vote</div>
             </div>
 
-            <div className="stage-footer">SONG BATTLE STAGE · one fan, one vote</div>
+            <div className="stage-footer">SONG FACE-OFF · one fan, one vote</div>
           </section>
         ) : (
           <section className="stage-idle">
-            <div className="stage-brand">SONG BATTLE STAGE</div>
+            <div className="stage-brand">SONG FACE-OFF</div>
             <h1 className="stage-idle-title">NEXT BATTLE SOON</h1>
             <p className="stage-idle-sub">Listen. Vote. One fan, one vote.</p>
             {scope === 'own' && live.length === 0 && !error && (

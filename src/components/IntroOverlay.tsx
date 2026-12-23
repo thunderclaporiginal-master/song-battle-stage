@@ -99,7 +99,7 @@ export default function IntroOverlay() {
   };
 
   return (
-    <div className={posterOnly ? 'intro-overlay is-poster' : 'intro-overlay'} role="dialog" aria-modal="true" aria-label="Song Battle Stage intro">
+    <div className={posterOnly ? 'intro-overlay is-poster' : 'intro-overlay'} role="dialog" aria-modal="true" aria-label="Song Face-Off intro">
       <img className="intro-poster" src="/intro-poster-v5.jpg" alt="" aria-hidden="true" />
       {!posterOnly && (
         <video

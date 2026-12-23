@@ -297,7 +297,7 @@ api.post(
       queueEmail(
         user,
         'password_reset',
-        'Reset your Song Battle Stage password',
+        'Reset your Song Face-Off password',
         `Hi ${user.name},\n\nWe got a request to reset your password. Open the link below and pick a new password. The link works once and ends in 30 minutes.\n\nIf you did not ask for this, ignore this e-mail. Your password stays the same.`,
         `/reset-password?token=${raw}`,
       );

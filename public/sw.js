@@ -1,4 +1,4 @@
-/* Song Battle Stage service worker: phone notices for live battles and room nights,
+/* Song Face-Off service worker: phone notices for live battles and room nights,
    plus a cached app shell so the app paints at once when it launches from the
    home screen. Android keeps its launch splash (mic icon) up until the first
    paint, so a fast shell means the splash disappears right away.
@@ -10,7 +10,7 @@
      never intercepted, so the server can redirect them or send the file.
 */
 
-const VERSION = 'v13';
+const VERSION = 'v14';
 const SHELL_CACHE = `sbs-shell-${VERSION}`;
 const ASSET_CACHE = `sbs-assets-${VERSION}`;
 const SHELL_KEY = '/__app-shell';
@@ -116,9 +116,9 @@ self.addEventListener('push', (event) => {
   try {
     data = event.data ? event.data.json() : {};
   } catch (err) {
-    data = { title: 'Song Battle Stage', body: event.data ? event.data.text() : 'Something is live on stage.' };
+    data = { title: 'Song Face-Off', body: event.data ? event.data.text() : 'Something is live on stage.' };
   }
-  const title = data.title || 'Song Battle Stage';
+  const title = data.title || 'Song Face-Off';
   const options = {
     body: data.body || 'Something is live on stage. Tap to listen and vote.',
     icon: '/icons/icon-192.png',

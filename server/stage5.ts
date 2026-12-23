@@ -8,7 +8,7 @@ import { countPushDevices, removePushSubscription, savePushSubscription, sendPus
 // Stage 5: Share & Return — notices that bring fans back (phone push, e-mail digests)
 // and the "Tonight on stage" calendar. Money stays in test mode.
 
-const EMAIL_FROM = process.env.SBS_EMAIL_FROM || 'Song Battle Stage <onboarding@resend.dev>';
+const EMAIL_FROM = process.env.SBS_EMAIL_FROM || 'Song Face-Off <onboarding@resend.dev>';
 const RESEND_API_KEY = () => process.env.RESEND_API_KEY || '';
 
 function siteBase(): string {
@@ -58,7 +58,7 @@ export function setNoticePrefs(userId: number, input: any): any {
   db.prepare('UPDATE users SET notify_push = ?, notify_email = ? WHERE id = ?').run(push ? 1 : 0, email ? 1 : 0, userId);
   let message = 'Notice settings saved.';
   if (email && !wasEmail) {
-    queueEmail(user, 'welcome', 'Your Song Battle Stage notices are on', `Hi ${user.name},\n\nYou turned on e-mail notices. We will tell you when a battle or room night you care about goes live, and send a short "Tonight on stage" list when something is on.\n\nYou can turn this off any time on the Tonight page.`, '/tonight');
+    queueEmail(user, 'welcome', 'Your Song Face-Off notices are on', `Hi ${user.name},\n\nYou turned on e-mail notices. We will tell you when a battle or room night you care about goes live, and send a short "Tonight on stage" list when something is on.\n\nYou can turn this off any time on the Tonight page.`, '/tonight');
     message = 'Notice settings saved. A welcome e-mail is queued.';
   }
   if (!push) message = 'Phone notices are off. Your devices stay linked until you turn them off on the device.';
@@ -84,7 +84,7 @@ export async function sendTestNotice(userId: number): Promise<any> {
   if (!user) throw new HttpError(404, 'Account not found.');
   if (!user.notify_push) throw new HttpError(409, 'Phone notices are off. Turn them on first.');
   const delivered = await sendPushToUser(userId, {
-    title: 'Song Battle Stage',
+    title: 'Song Face-Off',
     body: 'Notices are on. We will tell you when a battle or room night you follow goes live.',
     link: '/tonight',
     kind: 'test_notice',
@@ -142,8 +142,8 @@ export function queueAdminTestEmail(admin: { id: number; email?: string; name?: 
   const id = queueEmail(
     { ...admin, email: address || admin.email },
     'test',
-    'Test e-mail from Song Battle Stage',
-    'This is a test e-mail from the Song Battle Stage admin outbox. Live alerts and the "Tonight on stage" list use the same fields: address, kind, subject, text, and link.',
+    'Test e-mail from Song Face-Off',
+    'This is a test e-mail from the Song Face-Off admin outbox. Live alerts and the "Tonight on stage" list use the same fields: address, kind, subject, text, and link.',
     '/tonight',
   );
   if (!id) throw new HttpError(400, 'This admin account has no e-mail address.');

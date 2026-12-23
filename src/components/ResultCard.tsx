@@ -184,7 +184,7 @@ function drawCard(canvas: HTMLCanvasElement, data: CardData): void {
   }
 
   // Footer call to action.
-  const origin = typeof window !== 'undefined' ? window.location.host : 'songbattlestage.app';
+  const origin = typeof window !== 'undefined' ? window.location.host : 'songfaceoff.com';
   ctx.fillStyle = '#ffffff';
   ctx.font = '800 40px Arial, Helvetica, sans-serif';
   ctx.fillText(isWinner ? 'Tap to listen. Voting is free.' : 'Who do you hear? Vote free.', W / 2, 1215);
@@ -199,10 +199,10 @@ function drawCard(canvas: HTMLCanvasElement, data: CardData): void {
 function cardCaption(data: CardData): string {
   if (data.kind === 'winner') {
     const side = data.winnerSide === 'B' ? data.songB : data.songA;
-    return `🏆 “${side.title}” by ${side.artist} wins ${data.battleTitle} on Song Battle Stage! ${data.scoreA ?? 0}–${data.scoreB ?? 0}. Listen and vote free:`;
+    return `🏆 “${side.title}” by ${side.artist} wins ${data.battleTitle} on Song Face-Off! ${data.scoreA ?? 0}–${data.scoreB ?? 0}. Listen and vote free:`;
   }
   const side = data.mySide === 'B' ? data.songB : data.songA;
-  return `🗳️ I voted for “${side.title}” by ${side.artist} in ${data.battleTitle} on Song Battle Stage. Who do you hear? Listen and vote free:`;
+  return `🗳️ I voted for “${side.title}” by ${side.artist} in ${data.battleTitle} on Song Face-Off. Who do you hear? Listen and vote free:`;
 }
 
 async function copyText(text: string): Promise<boolean> {
@@ -273,7 +273,7 @@ export default function ResultCard({ data, onClose }: Props) {
       const file = new File([blob], fileName, { type: 'image/png' });
       const nav = navigator as any;
       if (nav.canShare && nav.share && nav.canShare({ files: [file] })) {
-        await nav.share({ files: [file], title: 'Song Battle Stage', text: caption });
+        await nav.share({ files: [file], title: 'Song Face-Off', text: caption });
         setNotice('Card shared.');
       } else {
         download();

@@ -741,8 +741,8 @@ function Stage4Queue({ onOpenMoney, onOpenReview }: { onOpenMoney: () => void; o
           ) : (
             <div className="stage4-list">
               {data.inquiries.map((q) => {
-                const mailto = `mailto:${q.email}?subject=${encodeURIComponent(`Your Song Battle Stage sponsor request: ${q.brand}`)}&body=${encodeURIComponent(
-                  `Hi ${q.brand},\n\nThanks for your interest in sponsoring Song Battle Stage (${q.slotLabel}${q.priceCents != null ? `, ${formatCents(q.priceCents)}` : ''}).\n\n`,
+                const mailto = `mailto:${q.email}?subject=${encodeURIComponent(`Your Song Face-Off sponsor request: ${q.brand}`)}&body=${encodeURIComponent(
+                  `Hi ${q.brand},\n\nThanks for your interest in sponsoring Song Face-Off (${q.slotLabel}${q.priceCents != null ? `, ${formatCents(q.priceCents)}` : ''}).\n\n`,
                 )}`;
                 return (
                   <div className="stage4-item" key={q.id}>

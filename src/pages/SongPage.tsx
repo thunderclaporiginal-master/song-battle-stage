@@ -386,7 +386,7 @@ export default function SongPage() {
                 <ShareMenu
                   targetType="song"
                   targetId={song.id}
-                  title={creator ? `${song.title} by ${creator.name} on Song Battle Stage` : `${song.title} on Song Battle Stage`}
+                  title={creator ? `${song.title} by ${creator.name} on Song Face-Off` : `${song.title} on Song Face-Off`}
                   label="Share song"
                 />
               </div>

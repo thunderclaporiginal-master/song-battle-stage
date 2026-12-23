@@ -28,13 +28,13 @@ import type { NotificationItem } from '../types';
 
 function Brand() {
   return (
-    <Link to="/" className="brand" aria-label="Song Battle Stage home">
+    <Link to="/" className="brand" aria-label="Song Face-Off home">
       <span className="brand-mark">
         <Mic2 size={20} strokeWidth={2.6} />
       </span>
       <span className="brand-text">
-        <span className="brand-top">Song Battle</span>
-        <span className="brand-bottom">Stage</span>
+        <span className="brand-top">Song</span>
+        <span className="brand-bottom">Face-Off</span>
       </span>
     </Link>
   );
@@ -507,7 +507,7 @@ export default function Layout() {
             <Link to="/refunds">Refunds</Link>
             <Link to="/contest-rules">Contest Rules</Link>
           </nav>
-          <span className="footer-copy">© {new Date().getFullYear()} Song Battle Stage · Thunderclap Original</span>
+          <span className="footer-copy">© {new Date().getFullYear()} Song Face-Off · Thunderclap Original</span>
         </div>
       </footer>
 

@@ -5,7 +5,7 @@ import { api, errorMessage } from '../api';
 import { useAuth } from '../auth';
 
 // Simulated secure payment processor payout setup page (test mode).
-// Bank details typed here go only to the processor. They are never sent to or stored by Song Battle Stage.
+// Bank details typed here go only to the processor. They are never sent to or stored by Song Face-Off.
 export default function StoreConnect() {
   const [params] = useSearchParams();
   const session = params.get('session') || '';
@@ -85,7 +85,7 @@ export default function StoreConnect() {
               <ShieldCheck size={16} /> {info?.processor || 'Test Processor'} · {info?.mode === 'test' ? 'TEST MODE' : 'LIVE'} · This page stands in for the secure processor payout page. No real money moves.
             </div>
             <p className="muted small">
-              Payout setup happens on the payment processor page only. Song Battle Stage stores only your processor account id and payout status. No bank details are stored in the app.
+              Payout setup happens on the payment processor page only. Song Face-Off stores only your processor account id and payout status. No bank details are stored in the app.
             </p>
             {info && (
               <>
@@ -95,7 +95,7 @@ export default function StoreConnect() {
                   <p><strong>Current status:</strong> {info.connected ? `Connected (${info.accountId})` : 'Not connected'}</p>
                 </div>
                 <div className="m3-processor-form">
-                  <p className="field-hint">Processor test fields only. Leave blank or type test values. They are never sent to or stored by Song Battle Stage.</p>
+                  <p className="field-hint">Processor test fields only. Leave blank or type test values. They are never sent to or stored by Song Face-Off.</p>
                   <label className="field">
                     <span>Bank name (test, not stored by app)</span>
                     <input value={bankName} onChange={(e) => setBankName(e.target.value)} autoComplete="off" placeholder="Test Bank" />

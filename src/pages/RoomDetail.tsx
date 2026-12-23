@@ -350,7 +350,7 @@ export default function RoomDetail() {
           <Link to="/rooms" className="back-link">
             <ArrowLeft size={17} /> All rooms
           </Link>
-          <ShareMenu targetType="room" targetId={room.id} title={`${room.name} · Song Battle Stage`} />
+          <ShareMenu targetType="room" targetId={room.id} title={`${room.name} · Song Face-Off`} />
         </div>
 
         {error && (

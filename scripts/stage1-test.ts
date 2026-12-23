@@ -325,9 +325,9 @@ async function main(): Promise<void> {
     // ---- Battle room page and static app are served ----
     const home = await fetch(BASE + '/');
     const homeHtml = await home.text();
-    ok(home.status === 200 && homeHtml.includes('Song Battle Stage'), 'production client is served by the app server');
+    ok(home.status === 200 && homeHtml.includes('Song Face-Off'), 'production client is served by the app server');
     const roomPage = await fetch(BASE + `/battle/${battleId}`);
-    ok(roomPage.status === 200 && (await roomPage.text()).includes('Song Battle Stage'), 'battle room route falls back to the client app');
+    ok(roomPage.status === 200 && (await roomPage.text()).includes('Song Face-Off'), 'battle room route falls back to the client app');
 
     console.log(`\nStage 1 API checks passed: ${passed}`);
   } finally {

@@ -523,7 +523,7 @@ export default function ProfilePage() {
         )}
 
         <div className="m3-profile-share">
-          <ShareMenu targetType="profile" targetId={p.id} title={`${p.name} on Song Battle Stage`} label="Share profile" />
+          <ShareMenu targetType="profile" targetId={p.id} title={`${p.name} on Song Face-Off`} label="Share profile" />
         </div>
 
         <div className="profile-stats">
