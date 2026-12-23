@@ -333,16 +333,6 @@ export default function Home() {
         )}
       </section>
 
-      <section className="trust-strip">
-        <div className="container trust-inner">
-          <span className="trust-label">THE STAGE RULE</span>
-          <p>
-            Money buys stage, status, and access. <strong>Money never buys votes or wins.</strong>
-          </p>
-          <span className="trust-tags">No pay-to-win · One account, one vote · Honest categories</span>
-        </div>
-      </section>
-
       <section className="section container m3-home-section">
         <div className="section-head compact">
           <div>
@@ -351,7 +341,6 @@ export default function Home() {
             </span>
             <h2 className="display section-title">MORE STAGE. SAME FAIR VOTES.</h2>
           </div>
-          <p className="section-sub">Money buys stage, status, and access. It never buys votes or wins.</p>
         </div>
         <div className="m3-home-grid">
           <Link to="/tournaments" className="card card-hover m3-home-card">
@@ -383,7 +372,6 @@ export default function Home() {
             </span>
             <h2 className="display section-title">YOUR NIGHT. YOUR ROOM. YOUR FANS.</h2>
           </div>
-          <p className="section-sub">Money buys stage, status, and access. It never buys votes or wins. Fan Pass never buys votes or wins.</p>
         </div>
         <div className="m3-home-grid stage4-home-grid">
           <Link to="/sponsors" className="card card-hover m3-home-card">
@@ -395,7 +383,7 @@ export default function Home() {
           <Link to="/fan-pass" className="card card-hover m3-home-card">
             <Sparkles size={22} />
             <strong>Fan Pass · $4.99/month</strong>
-            <small>PASS badge, private Fan Lounge chat, Finals Night access, and the prediction game. Fan Pass never buys votes or wins.</small>
+            <small>PASS badge, private Fan Lounge chat, Finals Night access, and the prediction game.</small>
             <span className="card-go">See Fan Pass <ArrowRight size={15} /></span>
           </Link>
           <Link to="/rooms" className="card card-hover m3-home-card">

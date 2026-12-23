@@ -166,7 +166,7 @@ const GENRE_COLORS: Record<string, [string, string, string]> = {
   Metal: ['#9ca3af', '#dc2626', '#111111'],
   'R&B / Soul': ['#d946ef', '#fb7185', '#220a24'],
   'Gospel / Christian': ['#facc15', '#fde68a', '#1a1405'],
-  Christmas: ['#ef4444', '#22c55e', '#1c0808'],
+  "Valentine's Day": ['#e11d48', '#fb7185', '#1c0810'],
   Comedy: ['#f97316', '#fde047', '#241204'],
   'Folk / Americana': ['#2dd4bf', '#fbbf24', '#07201d'],
   'What-cha-Wanna-call-it': ['#f472b6', '#38bdf8', '#170a24'],
@@ -300,7 +300,7 @@ const GENRE_SOUND: Record<string, { bpm: number; root: number; scale: number[]; 
   Pop: { bpm: 116, root: 60, scale: MINOR, style: 'saw' },
   'R&B / Soul': { bpm: 86, root: 56, scale: MINOR, style: 'sine' },
   'Gospel / Christian': { bpm: 98, root: 58, scale: MAJOR, style: 'tri' },
-  Christmas: { bpm: 104, root: 62, scale: MAJOR, style: 'tri' },
+  "Valentine's Day": { bpm: 104, root: 62, scale: MAJOR, style: 'tri' },
   Comedy: { bpm: 122, root: 60, scale: MAJOR, style: 'square' },
   Electronic: { bpm: 124, root: 57, scale: MINOR, style: 'saw' },
   'Folk / Americana': { bpm: 92, root: 55, scale: MAJOR, style: 'tri' },
@@ -316,7 +316,7 @@ const LYRIC_FLAVOR: Record<string, string> = {
   Pop: 'Big hook ringing through the neon crowd',
   'R&B / Soul': 'Slow groove moving like a velvet tide',
   'Gospel / Christian': 'Sunday morning fire in a steady voice',
-  Christmas: 'Lights on the roof and snow in the street',
+  "Valentine's Day": 'Candy hearts and roses in the street',
   Comedy: 'Nobody asked but here is the punchline',
   Electronic: 'Circuits humming in the late-night glow',
   'Folk / Americana': 'Porchlight stories on an acoustic string',
@@ -351,9 +351,9 @@ const STAGE2_SONG_DEFS: Array<[string, string, string, string, SeedCategory, boo
   ['morning-mercy', 'Morning Mercy', 'Gospel / Christian', 'mayastone', 'Organic'],
   ['rise-up-river', 'Rise Up River', 'Gospel / Christian', 'otisgrey', 'Hybrid'],
   ['hallelujah-highway', 'Hallelujah Highway', 'Gospel / Christian', 'mayastone', 'AI'],
-  ['tinsel-on-the-roof', 'Tinsel on the Roof', 'Christmas', 'priyarao', 'Organic'],
-  ['december-dreamer', 'December Dreamer', 'Christmas', 'novavale', 'AI'],
-  ['sleigh-bells-on-main', 'Sleigh Bells on Main', 'Christmas', 'otisgrey', 'Hybrid'],
+  ['candy-heart-radio', 'Candy Heart Radio', "Valentine's Day", 'priyarao', 'Organic'],
+  ['february-dreamer', 'February Dreamer', "Valentine's Day", 'novavale', 'AI'],
+  ['roses-on-main', 'Roses on Main', "Valentine's Day", 'otisgrey', 'Hybrid'],
   ['my-cat-ate-the-setlist', 'My Cat Ate the Setlist', 'Comedy', 'jaxriver', 'Hybrid'],
   ['group-chat-anthem', 'Group Chat Anthem', 'Comedy', 'felixfrost', 'AI'],
   ['grandma-on-the-dancefloor', 'Grandma on the Dancefloor', 'Comedy', 'lunahart', 'Organic'],
@@ -529,7 +529,7 @@ async function seed(): Promise<void> {
   users.set('otisgrey', createUser({ email: 'otis@stage.test', password: DEMO.creator.password, name: 'Otis Grey', handle: 'otisgrey', role: 'creator', bio: 'Country porch songs and dirty synths.', accent: '#f5b942', points: 70 }));
   users.set('mayastone', createUser({ email: 'maya@stage.test', password: DEMO.creator.password, name: 'Maya Stone', handle: 'mayastone', role: 'creator', pro: true, bio: 'Country, soul, and gospel with a story in every verse.', accent: '#fb923c', points: 110 }));
   users.set('jaxriver', createUser({ email: 'jax@stage.test', password: DEMO.creator.password, name: 'Jax River', handle: 'jaxriver', role: 'creator', bio: 'Trap producer, comedy writer, and What-cha-Wanna-call-it tinkerer.', accent: '#a78bfa', points: 95 }));
-  users.set('priyarao', createUser({ email: 'priya@stage.test', password: DEMO.creator.password, name: 'Priya Rao', handle: 'priyarao', role: 'creator', bio: 'Pop and R&B / Soul singer with a soft spot for Christmas songs.', accent: '#f472b6', points: 85 }));
+  users.set('priyarao', createUser({ email: 'priya@stage.test', password: DEMO.creator.password, name: 'Priya Rao', handle: 'priyarao', role: 'creator', bio: 'Pop and R&B / Soul singer with a soft spot for love songs.', accent: '#f472b6', points: 85 }));
   users.set('felixfrost', createUser({ email: 'felix@stage.test', password: DEMO.creator.password, name: 'Felix Frost', handle: 'felixfrost', role: 'creator', bio: 'Metal riffs, rock edges, and one very strange group chat.', accent: '#9ca3af', points: 80 }));
 
   const fans: Array<[string, string, boolean, string]> = [
@@ -838,7 +838,7 @@ async function seedStage2(): Promise<void> {
   users.set('otisgrey', createUser({ email: 'otis@stage.test', password: DEMO.creator.password, name: 'Otis Grey', handle: 'otisgrey', role: 'creator', bio: 'Country porch songs and dirty synths.', accent: '#f5b942', points: 70 }));
   users.set('mayastone', createUser({ email: 'maya@stage.test', password: DEMO.creator.password, name: 'Maya Stone', handle: 'mayastone', role: 'creator', pro: true, bio: 'Country, soul, and gospel with a story in every verse.', accent: '#fb923c', points: 110 }));
   users.set('jaxriver', createUser({ email: 'jax@stage.test', password: DEMO.creator.password, name: 'Jax River', handle: 'jaxriver', role: 'creator', bio: 'Trap producer, comedy writer, and What-cha-Wanna-call-it tinkerer.', accent: '#a78bfa', points: 95 }));
-  users.set('priyarao', createUser({ email: 'priya@stage.test', password: DEMO.creator.password, name: 'Priya Rao', handle: 'priyarao', role: 'creator', bio: 'Pop and R&B / Soul singer with a soft spot for Christmas songs.', accent: '#f472b6', points: 85 }));
+  users.set('priyarao', createUser({ email: 'priya@stage.test', password: DEMO.creator.password, name: 'Priya Rao', handle: 'priyarao', role: 'creator', bio: 'Pop and R&B / Soul singer with a soft spot for love songs.', accent: '#f472b6', points: 85 }));
   users.set('felixfrost', createUser({ email: 'felix@stage.test', password: DEMO.creator.password, name: 'Felix Frost', handle: 'felixfrost', role: 'creator', bio: 'Metal riffs, rock edges, and one very strange group chat.', accent: '#9ca3af', points: 80 }));
 
   const fans: Array<[string, string, boolean, string]> = [
@@ -957,7 +957,7 @@ async function seedStage2(): Promise<void> {
     Pop: ['neon-heartbeat', 'harbor-lights'],
     'R&B / Soul': ['velvet-morning', 'slow-gold'],
     'Gospel / Christian': ['morning-mercy', 'rise-up-river'],
-    Christmas: ['tinsel-on-the-roof', 'december-dreamer'],
+    "Valentine's Day": ['candy-heart-radio', 'february-dreamer'],
     Comedy: ['my-cat-ate-the-setlist', 'group-chat-anthem'],
     Electronic: ['midnight-algorithm', 'electric-dust'],
     'Folk / Americana': ['paper-sun', 'glass-parade'],

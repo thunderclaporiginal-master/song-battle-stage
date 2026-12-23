@@ -602,6 +602,15 @@ db.prepare(
    WHERE genre IN ('Hip-Hop', 'R&B', 'Indie', 'Latin')`,
 ).run();
 
+// Genre change: the Christmas genre is now Valentine's Day. Move old rows to the new name.
+for (const table of ['songs', 'battles', 'champions', 'tournaments', 'sponsors', 'rooms', 'messages', 'notifications']) {
+  const cols = db.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string; type: string }>;
+  for (const col of cols) {
+    if (col.name !== 'genre' && col.name !== 'battle_genre') continue;
+    db.prepare(`UPDATE ${table} SET ${col.name} = ? WHERE ${col.name} = ?`).run("Valentine's Day", 'Christmas');
+  }
+}
+
 // Genre spelling fix: replace the old genre spelling with What-cha-Wanna-call-it everywhere.
 // The old spelling is built from parts so it does not appear in the source at all.
 const OLD_GENRE_SPELLING = 'Whatcha' + 'macallit';

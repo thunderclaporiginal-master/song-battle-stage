@@ -178,7 +178,7 @@ export default function FanPass() {
             <h1 className="display section-title">FAN PASS</h1>
           </div>
           <p className="section-sub">
-            {price}/month{localTest ? ' in test mode' : ''}. Status and access for real fans. <strong>Fan Pass never buys votes or wins.</strong>
+            {price}/month{localTest ? ' in test mode' : ''}. Status and access for real fans.
           </p>
         </div>
 
@@ -255,7 +255,7 @@ export default function FanPass() {
                 <PayLegalLinks />
                 <p className="field-hint">
                   {localTest ? 'Test mode only. 4242 4242 4242 4242 pays. 4000 0000 0000 0002 tests a failed payment. No real money moves. ' : ''}Your pass lasts{' '}
-                  {data.days} days. Fan Pass never buys votes or wins.
+                  {data.days} days.
                 </p>
               </form>
             ) : (
@@ -422,7 +422,7 @@ export default function FanPass() {
                 <Check size={15} /> Prediction game and Best Ear score
               </li>
             </ul>
-            <p className="field-hint">Fan Pass never buys votes or wins. One account, one vote, blind vote, reveal after vote, and listen 20 seconds to each song to unlock a vote all stay the same.</p>
+            <p className="field-hint">One account, one vote, blind vote, reveal after vote, and listen 20 seconds to each song to unlock a vote all stay the same.</p>
           </section>
         </div>
       </div>

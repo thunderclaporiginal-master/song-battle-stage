@@ -508,7 +508,7 @@ export const GENRES = [
   'Pop',
   'R&B / Soul',
   'Gospel / Christian',
-  'Christmas',
+  "Valentine's Day",
   'Comedy',
   'Electronic',
   'Folk / Americana',

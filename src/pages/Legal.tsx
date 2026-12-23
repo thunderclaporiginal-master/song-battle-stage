@@ -51,7 +51,7 @@ const DOCS: Record<LegalDoc, Doc> = {
       {
         title: 'Genres and categories',
         bullets: [
-          'Genres include Country, Hip-Hop / Rap, Trap, Rock, Metal, Pop, R&B / Soul, Gospel / Christian, Christmas, Comedy, Electronic, Folk / Americana, and What-cha-Wanna-call-it.',
+          'Genres include Country, Hip-Hop / Rap, Trap, Rock, Metal, Pop, R&B / Soul, Gospel / Christian, Valentine\'s Day, Comedy, Electronic, Folk / Americana, and What-cha-Wanna-call-it.',
           'Same Genre is the default. Open Genre lets a song battle any genre when both songs choose it.',
           'Categories are declared by the creator. False labels can be reported, and the stage can review them.',
         ],

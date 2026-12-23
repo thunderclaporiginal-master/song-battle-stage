@@ -462,7 +462,7 @@ export default function Tonight() {
 
       <div className="notice notice-info s5-rule-note">
         <Sparkles size={15} />
-        <span>Notices and the calendar only help you find live battles. Money and promotion never buy votes or wins. Payments are live and safe. Money never buys votes or wins.</span>
+        <span>Notices and the calendar only help you find live battles. Payments are live and safe.</span>
       </div>
     </div>
   );
