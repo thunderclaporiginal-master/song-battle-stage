@@ -170,7 +170,7 @@ export function getFanPassData(viewerId: number | null): any {
       { key: 'finals', title: 'Finals Night access', body: 'Vote and predict in Finals Night battles. Other battles stay free to vote.' },
       { key: 'prediction_game', title: 'Prediction game', body: 'Call the winner before you vote, build your Best Ear score, and climb the prediction board.' },
     ],
-    fairness: 'Fan Pass never buys votes or wins. It only adds status and access.',
+    fairness: 'Fan Pass only adds status and access.',
     finals: finals.map((b) => ({
       id: b.id,
       title: b.title,
