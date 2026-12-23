@@ -11,6 +11,7 @@ import GenrePage from './pages/GenrePage';
 import Leaderboards from './pages/Leaderboards';
 import Challenges from './pages/Challenges';
 import Admin from './pages/Admin';
+import IntroPoster from './pages/IntroPoster';
 import Tournaments from './pages/Tournaments';
 import TournamentDetail from './pages/TournamentDetail';
 import Wallet from './pages/Wallet';
@@ -62,6 +63,7 @@ export default function App() {
         <Route path="/rooms/:slug" element={<RoomDetail />} />
         <Route path="/tonight" element={<Tonight />} />
         <Route path="/admin" element={<Admin />} />
+        <Route path="/admin-poster" element={<IntroPoster />} />
         <Route path="/how-it-works" element={<Legal doc="how" />} />
         <Route path="/terms" element={<Legal doc="terms" />} />
         <Route path="/privacy" element={<Legal doc="privacy" />} />
