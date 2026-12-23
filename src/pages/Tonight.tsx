@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import {
   ArrowRight,
   Bell,
@@ -125,6 +125,14 @@ export default function Tonight() {
   const [msg, setMsg] = useState('');
   const [msgBad, setMsgBad] = useState(false);
   const [installable, setInstallable] = useState(canInstall());
+  const location = useLocation();
+
+  // The install links use /tonight#notices. Scroll after the calendar loads so the card is in place.
+  useEffect(() => {
+    if (location.hash !== '#notices' || !cal) return;
+    const t = window.setTimeout(() => document.getElementById('notices')?.scrollIntoView({ block: 'start' }), 120);
+    return () => window.clearTimeout(t);
+  }, [location.hash, cal]);
 
   const loadCalendar = useCallback(async (quiet = false) => {
     if (!quiet) setLoading(true);
