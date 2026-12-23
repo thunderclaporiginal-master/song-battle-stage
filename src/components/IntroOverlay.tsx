@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import introPoster from '../assets/intro-poster.jpg';
+import bundledPoster from '../assets/intro-poster.jpg';
 
 const SEEN_KEY = 'sbs_intro_seen';
 
@@ -23,10 +23,12 @@ function markIntroSeen(): void {
 
 /**
  * Opening picture on the Home page. It shows on the first Home open in a session.
- * A Continue button closes it.
+ * The owner can upload a new picture from the Admin page; the built-in poster
+ * shows when no picture is uploaded.
  */
 export default function IntroOverlay() {
   const [open, setOpen] = useState(() => !introSeen());
+  const [poster, setPoster] = useState('/api/intro-poster');
 
   const close = useCallback(() => {
     markIntroSeen();
@@ -50,7 +52,10 @@ export default function IntroOverlay() {
       <div className="intro-art">
         <img
           className="intro-poster"
-          src={introPoster}
+          src={poster}
+          onError={() => {
+            if (poster !== bundledPoster) setPoster(bundledPoster);
+          }}
           alt="Song Face-Off. Two songs. One winner. Artist A vs Artist B. Drop your track, listen, vote."
         />
       </div>

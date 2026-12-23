@@ -2,9 +2,11 @@ import { Router, type Response, type NextFunction, type RequestHandler } from 'e
 import multer from 'multer';
 import bcrypt from 'bcryptjs';
 import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
 import { parseBuffer } from 'music-metadata';
 import { db, nowIso } from './db.ts';
-import { AUDIO_MAX_BYTES, ADMIN_EMAIL, CATEGORIES, GENRES, UPLOAD_LIMITS, AUDIO_MIN_SECONDS, AUDIO_MAX_SECONDS } from './config.ts';
+import { AUDIO_MAX_BYTES, ADMIN_EMAIL, CATEGORIES, DATA_DIR, GENRES, UPLOAD_LIMITS, AUDIO_MIN_SECONDS, AUDIO_MAX_SECONDS } from './config.ts';
 import { attachUser, requireAuth, requireRole, signToken, type AuthedRequest } from './auth.ts';
 import { HttpError } from './errors.ts';
 import {
@@ -1491,6 +1493,62 @@ api.post(
   requireAuth,
   ah(async (req, res) => {
     res.json(await confirmCheckoutSession(req.user.id, String(req.body?.sessionId || '')));
+  }),
+);
+
+// ---------------------------------------------------------------------------
+// Home intro poster: the owner can upload a new opening picture from Admin.
+// The file sits on the data disk, so it stays after a deploy.
+// ---------------------------------------------------------------------------
+const POSTER_DIR = path.join(DATA_DIR, 'brand');
+const POSTER_EXTS: Record<string, string> = { '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp' };
+const uploadIntroPoster = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 8 * 1024 * 1024, files: 1 },
+}).single('poster');
+
+function findIntroPoster(): string | null {
+  for (const ext of Object.keys(POSTER_EXTS)) {
+    const p = path.join(POSTER_DIR, `intro-poster${ext}`);
+    if (fs.existsSync(p)) return p;
+  }
+  return null;
+}
+
+api.get('/intro-poster', (_req, res) => {
+  const file = findIntroPoster();
+  if (!file) {
+    res.status(404).json({ error: 'No uploaded intro poster.' });
+    return;
+  }
+  res.setHeader('Cache-Control', 'no-cache');
+  res.sendFile(file);
+});
+
+api.post(
+  '/admin/intro-poster',
+  requireRole('admin'),
+  uploadIntroPoster,
+  ah((req, res) => {
+    const file = req.file;
+    if (!file) throw new HttpError(400, 'Choose a picture first.');
+    const ext = path.extname(file.originalname || '').toLowerCase();
+    const type = POSTER_EXTS[ext];
+    if (!type || (file.mimetype && file.mimetype !== 'application/octet-stream' && file.mimetype !== type)) {
+      throw new HttpError(400, 'Use a JPG, PNG, or WebP picture.');
+    }
+    const head = file.buffer.subarray(0, 12);
+    const jpeg = head[0] === 0xff && head[1] === 0xd8 && head[2] === 0xff;
+    const png = head[0] === 0x89 && head[1] === 0x50 && head[2] === 0x4e && head[3] === 0x47;
+    const webp = head.toString('ascii', 0, 4) === 'RIFF' && head.toString('ascii', 8, 12) === 'WEBP';
+    if (!jpeg && !png && !webp) throw new HttpError(400, 'That file is not a picture.');
+    fs.mkdirSync(POSTER_DIR, { recursive: true });
+    for (const old of Object.keys(POSTER_EXTS)) {
+      const p = path.join(POSTER_DIR, `intro-poster${old}`);
+      if (fs.existsSync(p)) fs.unlinkSync(p);
+    }
+    fs.writeFileSync(path.join(POSTER_DIR, `intro-poster${ext}`), file.buffer);
+    res.status(201).json({ ok: true, url: '/api/intro-poster' });
   }),
 );
 
