@@ -250,7 +250,7 @@ export function buildShareCardData(rawType: string, rawId: number, host = ''): S
       statusLabel: 'ARTIST',
       accent: user.accent_color || '#f5b942',
       live: false,
-      coverUrl: null,
+      coverUrl: user.avatar_url || null,
       coverUrlB: null,
       sideALabel: (user.name || '?').slice(0, 1).toUpperCase(),
       sideBLabel: '',
@@ -489,7 +489,7 @@ function removeOld(prefix: string, keepName: string): void {
 // 1200x630 card, PNG. Same data always gives the same cached file.
 export function renderShareCard(type: string, id: number, host = ''): Buffer {
   const data = buildShareCardData(type, id, host);
-  const hash = sha1(JSON.stringify({ v: 5, data, w: 1200, h: 630 }));
+  const hash = sha1(JSON.stringify({ v: 6, data, w: 1200, h: 630 }));
   const file = path.join(SHARE_DIR, `card-${data.kind}-${id}-${hash}.png`);
   if (!fs.existsSync(file)) {
     const png = renderPng(posterSvg(data, 1200, 630), 1200);
