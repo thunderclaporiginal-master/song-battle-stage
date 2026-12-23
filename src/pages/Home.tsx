@@ -195,10 +195,13 @@ export default function Home() {
               <Link to="/upload" className="btn btn-outline btn-lg">
                 <Upload size={18} /> Upload your song
               </Link>
-              <SiteShareButton />
             </div>
             <p className="hero-free-hook">
-              <Ticket size={16} /> <strong>Your first battle is free.</strong> After that, $5 per battle. Fans join free to listen and vote.
+              <Ticket size={16} />
+              <span>
+                <strong>Creators:</strong> Your first battle is free. Then $5 per battle. <strong>Fans:</strong> Join free to listen, chat, and
+                vote.
+              </span>
             </p>
             <div className="hero-proof">
               <span>
@@ -210,6 +213,9 @@ export default function Home() {
               <span>
                 <Sparkles size={15} /> Labels reveal after you vote
               </span>
+            </div>
+            <div className="hero-share-row">
+              <SiteShareButton className="hero-share-link" />
             </div>
           </div>
 

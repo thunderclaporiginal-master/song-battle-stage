@@ -215,6 +215,11 @@
     text-align: center;
   }
 
+  .hero-share-row {
+    display: flex;
+    justify-content: center;
+  }
+
   /* The proof row repeats the listen meter and the spotlight note. It hides on phones
      so the LIVE NOW card and its Listen & Vote button stay above the bottom nav. */
   .hero-proof {
