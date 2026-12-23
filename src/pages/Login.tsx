@@ -23,6 +23,7 @@ export default function Login({ mode }: Props) {
   const [role, setRole] = useState<'fan' | 'creator'>(params.get('role') === 'creator' ? 'creator' : 'fan');
   const [website, setWebsite] = useState(''); // honeypot for bots
   const [agree, setAgree] = useState(false);
+  const [birthdate, setBirthdate] = useState('');
   const [showPw, setShowPw] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -69,6 +70,10 @@ export default function Login({ mode }: Props) {
       setError('Please agree to the Terms of Service and the Privacy Policy.');
       return;
     }
+    if (mode === 'register' && !birthdate) {
+      setError('Enter your date of birth.');
+      return;
+    }
     setBusy(true);
     try {
       if (mode === 'login') {
@@ -80,7 +85,7 @@ export default function Login({ mode }: Props) {
           return;
         }
       } else {
-        await register({ email: emailValue, password: passwordValue, name: nameValue, role, website });
+        await register({ email: emailValue, password: passwordValue, name: nameValue, role, website, birthdate });
       }
       navigate(next, { replace: true });
     } catch (err) {
@@ -299,6 +304,23 @@ export default function Login({ mode }: Props) {
                   Forgot password?
                 </Link>
               </div>
+            )}
+
+            {mode === 'register' && (
+              <label className="field" htmlFor="auth-birthdate">
+                <span>Date of birth</span>
+                <input
+                  id="auth-birthdate"
+                  name="birthdate"
+                  type="date"
+                  autoComplete="bday"
+                  value={birthdate}
+                  onChange={(e) => setBirthdate(e.target.value)}
+                  max={new Date().toISOString().slice(0, 10)}
+                  required
+                />
+                <small className="field-hint">You must be 13 or older to join. Buying, selling, or earning needs 18+.</small>
+              </label>
             )}
 
             {/* On register, the role picker sits after Password so Name, Email, and Password stay in the first half of the phone screen. */}

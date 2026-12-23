@@ -101,8 +101,8 @@ export default function Tournaments() {
       <div className="notice notice-info">
         <Ticket size={15} />
         <span>
-          <strong>Payments are live.</strong> Money buys stage, status, and access. It never buys votes or wins. Join free to chat and vote. New
-          creators get 1 free first battle. After that, creators pay $5.00 per battle.
+          <strong>Payments are live.</strong> Secure checkout by Stripe. Cards are never stored on Song Face-Off. Join free to chat and vote. The free
+          first battle is for regular battles only. Tournament entry is $5.00 per tournament.
         </span>
       </div>
 

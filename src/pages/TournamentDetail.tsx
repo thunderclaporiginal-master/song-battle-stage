@@ -380,7 +380,7 @@ export default function TournamentDetail() {
                   </small>
                 </label>
               ) : (
-                t.entryFeeCents > 0 && <p className="field-hint">Secure card checkout by Stripe. Apple Pay and Google Pay show at checkout when available.</p>
+                t.entryFeeCents > 0 && <p className="field-hint">Secure checkout by Stripe. Cards are never stored on Song Face-Off.</p>
               )}
               <div className="m3-entry-actions">
                 <button type="submit" className="btn btn-gold btn-lg" disabled={busy || !songId}>

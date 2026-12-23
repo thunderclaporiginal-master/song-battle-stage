@@ -33,7 +33,7 @@ interface Doc {
   sections: Section[];
 }
 
-const UPDATED = 'December 22, 2026';
+const UPDATED = 'December 23, 2026';
 
 const DOCS: Record<LegalDoc, Doc> = {
   how: {
@@ -58,7 +58,7 @@ const DOCS: Record<LegalDoc, Doc> = {
         bullets: [
           'Upload your song and declare its category honestly: AI, Hybrid, AI-Assisted, or Organic.',
           'Battles use the same genre by default. Open Genre is a choice both songs make.',
-          'Creators pay $5.00 per battle entry. Each new creator gets 1 free first battle.',
+          'Creators pay $5.00 per battle entry. Each new creator gets 1 free first battle on regular battles only. Tournament entry is $5.00 per tournament.',
           'You can battle in quick matches, challenges, rematches, tournaments, and weekly genre brackets.',
           'Creator Pro is $9.99 per month. It adds more uploads, analytics, a custom profile, a verified badge, and early tournament access.',
           'Artist Store is $4.99 per month. You set your own prices and keep your song sales. The platform takes no cut on song sales.',
@@ -84,7 +84,7 @@ const DOCS: Record<LegalDoc, Doc> = {
       {
         title: 'Payments',
         paragraphs: [
-          "Card payments are handled by Stripe on Stripe's secure checkout page. We never see or store your full card number. Apple Pay and Google Pay show at checkout when available on your device. Monthly plans renew each month until you cancel.",
+          "Secure checkout by Stripe. Cards are never stored on Song Face-Off. Apple Pay and Google Pay show at checkout when available on your device. Monthly plans renew each month until you cancel.",
         ],
       },
     ],
@@ -128,9 +128,9 @@ const DOCS: Record<LegalDoc, Doc> = {
       {
         title: '4. Payments, prices, and billing',
         bullets: [
-          'Prices show on the site before you pay. Current prices are: battle entry $5.00 per battle (new creators get 1 free first battle), weekend tournament entry $5.00 per tournament, Creator Pro $9.99 per month, Artist Store $4.99 per month, Fan Pass $4.99 per month, battle room $9.99 for 30 days, Featured slot $4.99 for 24 hours or $9.99 for 72 hours, Prime Time $14.99 for 72 hours, and sponsor slots as shown on the sponsor page.',
+          'Prices show on the site before you pay. Current prices are: battle entry $5.00 per battle (new creators get 1 free first battle on regular battles only), weekend tournament entry $5.00 per tournament, Creator Pro $9.99 per month, Artist Store $4.99 per month, Fan Pass $4.99 per month, battle room $9.99 per 30 days, Featured slot $4.99 for 24 hours or $9.99 for 72 hours, Prime Time $14.99 for 72 hours, and sponsor slots as shown on the sponsor page.',
           'How tournament prizes work: each entry pays the card fee first. The rest goes into the prize pool. The platform takes 15% of the pool. The champion gets 70% of what is left, and the runner-up gets 30%.',
-          "Card payments are handled by Stripe on Stripe's secure checkout page. We never see or store your full card number. Apple Pay and Google Pay show at checkout when available.",
+          "Secure checkout by Stripe. Cards are never stored on Song Face-Off. Apple Pay and Google Pay show at checkout when available.",
           'Subscriptions renew each month until you cancel. You can manage or cancel a subscription with the Manage / Cancel Subscription button, which opens the Stripe Customer Portal.',
           'You can request a refund from your wallet page. Approved refunds return the full payment amount. We absorb the card fee. Approved refunds return to your card in 5 to 10 business days after approval.',
           'Fans join free to chat and vote. Creators pay to enter battles after one free first battle.',
@@ -166,7 +166,7 @@ const DOCS: Record<LegalDoc, Doc> = {
       {
         title: '9. Ending your use',
         bullets: [
-          'You can stop using the site at any time. To delete your account, e-mail thunderclapmaster@mail.grokbot.com or use the Report button in the app and write "Delete my account" in the details.',
+          'You can stop using the site at any time. To delete your account, e-mail support@songfaceoff.com or use the Report button in the app and write "Delete my account" in the details.',
           'We can suspend or close an account that breaks these Terms, the Community Rules, or the law.',
           'Sections 2, 3, 4, 5, 8, and 10 stay in force after your account ends.',
         ],
@@ -174,7 +174,7 @@ const DOCS: Record<LegalDoc, Doc> = {
       {
         title: '10. Law and disputes',
         paragraphs: [
-          'These Terms follow the laws of the State of Mississippi, USA. If we have a dispute, first e-mail thunderclapmaster@mail.grokbot.com or use the Report button in the app and write "Legal" in the details. Try to solve it in good faith for 30 days. If we cannot solve it, the dispute goes to the state or federal courts in Mississippi, USA, and you agree to their jurisdiction.',
+          'These Terms follow the laws of the State of Mississippi, USA. If we have a dispute, first e-mail support@songfaceoff.com or use the Report button in the app and write "Legal" in the details. Try to solve it in good faith for 30 days. If we cannot solve it, the dispute goes to the state or federal courts in Mississippi, USA, and you agree to their jurisdiction.',
         ],
       },
       {
@@ -185,7 +185,7 @@ const DOCS: Record<LegalDoc, Doc> = {
       },
       {
         title: '12. Contact',
-        paragraphs: ['Questions about these Terms: e-mail thunderclapmaster@mail.grokbot.com or use the Report button in the app and write "Legal" in the details.'],
+        paragraphs: ['Questions about these Terms: e-mail support@songfaceoff.com or use the Report button in the app and write "Legal" in the details.'],
       },
     ],
   },
@@ -200,7 +200,8 @@ const DOCS: Record<LegalDoc, Doc> = {
       {
         title: '1. Data we collect',
         bullets: [
-          'Account data: email, name, handle, password (stored as a one-way hash), role, profile text, and theme color.',
+          'Account data: email, name, handle, password (stored as a one-way hash), role, profile text, theme color, and birth date.',
+          'Birth date: used only to check that you are 13 or older to use the site, and 18 or older to buy, sell, or earn.',
           'Content: songs you upload, cover art, lyrics, chat messages, reports, and category declarations.',
           'Use data: votes, predictions, battles, tips, purchases, points, badges, and notices you turn on.',
           'Technical data: hashed IP address for safety and duplicate-account checks, device and browser information, and push notification subscriptions.',
@@ -219,7 +220,7 @@ const DOCS: Record<LegalDoc, Doc> = {
       {
         title: '3. Who we share it with',
         bullets: [
-          'Service providers that help us run the site: Render (hosting), Stripe (payments), Resend (e-mail), and push notification services.',
+          'Service providers that help us run the site: Render (hosting), Stripe (payments), Resend (e-mail), and push notification services from your browser and device maker (such as Google and Apple). We do not send text messages.',
           'Other users see your public profile, songs, votes after reveal, and chat messages.',
           'We share data when the law requires it or to protect rights and safety.',
           'We do not sell your personal data.',
@@ -235,9 +236,10 @@ const DOCS: Record<LegalDoc, Doc> = {
         title: '5. Your choices and rights',
         bullets: [
           'You can edit your name, bio, and profile settings at any time.',
-          'You can ask to see, correct, export, or delete your data by e-mail to thunderclapmaster@mail.grokbot.com or through the Report button in the app. Write "Privacy request" in the details.',
+          'You can ask to see, correct, export, or delete your data by e-mail to support@songfaceoff.com or through the Report button in the app. Write "Privacy request" in the details.',
           'If you live in a place with privacy laws, such as California or the EEA, you have the rights those laws give you. We do not treat you differently for using them.',
-          'We keep payment, tax, and safety records as long as the law requires.',
+          'We keep account data while your account is open. After you ask us to delete your account, we remove your personal data within 30 days.',
+          'We keep payment, tax, and payout records for 7 years, as the law requires. Safety records are kept for up to 2 years. Daily backups are replaced each day and kept no longer than 30 days.',
         ],
       },
       {
@@ -253,7 +255,7 @@ const DOCS: Record<LegalDoc, Doc> = {
       },
       {
         title: '8. Contact',
-        paragraphs: ['Privacy questions: e-mail thunderclapmaster@mail.grokbot.com or use the Report button in the app and write "Privacy" in the details.'],
+        paragraphs: ['Privacy questions: e-mail support@songfaceoff.com or use the Report button in the app and write "Privacy" in the details.'],
       },
     ],
   },
@@ -277,6 +279,7 @@ const DOCS: Record<LegalDoc, Doc> = {
         title: '2. Post only what is yours',
         bullets: [
           'Upload only songs and art you made or have permission to use.',
+          "Do not upload another person's song, beat, or cover art.",
           'No covers, remixes, or samples without a license.',
           'No another person\'s voice, name, or face without permission.',
           'Declare your category honestly: AI, Hybrid, AI-Assisted, or Organic.',
@@ -303,7 +306,7 @@ const DOCS: Record<LegalDoc, Doc> = {
       },
       {
         title: '5. Appeals',
-        paragraphs: ['If you think a decision was wrong, e-mail thunderclapmaster@mail.grokbot.com or use the Report button in the app and write "Appeal" in the details. We review each appeal once.'],
+        paragraphs: ['If you think a decision was wrong, e-mail support@songfaceoff.com or use the Report button in the app and write "Appeal" in the details. We review each appeal once.'],
       },
     ],
   },
@@ -318,12 +321,12 @@ const DOCS: Record<LegalDoc, Doc> = {
       {
         title: '1. DMCA agent',
         paragraphs: [
-          'Send copyright complaints to thunderclapmaster@mail.grokbot.com, or use the Report button in the app and write "Copyright notice" in the details.',
+          'Send copyright complaints to support@songfaceoff.com, or use the Report button in the app and write "Copyright notice" in the details.',
         ],
         bullets: [
           "Before live payments start, we must complete our DMCA designated agent listing. The listing needs: (1) the designated agent's full legal name, (2) a street address, (3) a phone number, and (4) an e-mail address.",
           'These same four details must show on this page and be registered in the U.S. Copyright Office DMCA Designated Agent Directory. Registration costs $6 and must be renewed every 3 years.',
-          'Current status: those four agent details are not yet filled in. Copyright contact now goes to thunderclapmaster@mail.grokbot.com. Add the full agent details here and register them with the U.S. Copyright Office before live payments start.',
+          'Current status: those four agent details are not yet filled in. Copyright contact now goes to support@songfaceoff.com. Add the full agent details here and register them with the U.S. Copyright Office before live payments start.',
         ],
       },
       {
@@ -363,7 +366,7 @@ const DOCS: Record<LegalDoc, Doc> = {
     kicker: 'Legal',
     title: 'REFUNDS AND BILLING',
     updated: UPDATED,
-    intro: 'This page explains prices, renewals, and refunds. Card payments are handled by Stripe.',
+    intro: 'This page explains prices, renewals, and refunds. Secure checkout by Stripe. Cards are never stored on Song Face-Off.',
     sections: [
       {
         title: '1. Prices',
@@ -372,7 +375,7 @@ const DOCS: Record<LegalDoc, Doc> = {
           'Creator Pro: $9.99 per month.',
           'Artist Store: $4.99 per month. The platform takes no cut on song sales.',
           'Fan Pass: $4.99 per month.',
-          'Battle room: $9.99 for 30 days.',
+          'Battle room: $9.99 per 30 days.',
           'Featured slot: $4.99 for 24 hours or $9.99 for 72 hours. Prime Time: $14.99 for 72 hours.',
           'Sponsor slots: prices show on the sponsor page before you pay.',
           'Tips: from $1.00 to $500.00. A tip never counts as a vote.',
@@ -404,7 +407,7 @@ const DOCS: Record<LegalDoc, Doc> = {
       },
       {
         title: '5. Questions',
-        paragraphs: ['E-mail thunderclapmaster@mail.grokbot.com or use the Report button in the app and write "Billing" in the details. Include the receipt code.'],
+        paragraphs: ['E-mail support@songfaceoff.com or use the Report button in the app and write "Billing" in the details. Include the receipt code.'],
       },
     ],
   },
@@ -459,7 +462,7 @@ const DOCS: Record<LegalDoc, Doc> = {
       },
       {
         title: '6. Payments',
-        paragraphs: ['Card payments are handled by Stripe. Paid entries, prizes, and payouts follow these rules and the Terms of Service.'],
+        paragraphs: ['Secure checkout by Stripe. Cards are never stored on Song Face-Off. Paid entries, prizes, and payouts follow these rules and the Terms of Service.'],
       },
     ],
   },

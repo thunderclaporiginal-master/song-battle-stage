@@ -750,7 +750,7 @@ export default function ProfilePage() {
                         <p className="field-hint">4242 4242 4242 4242 pays. 4000 0000 0000 0002 tests a failed payment.</p>
                       </>
                     ) : (
-                      <p className="field-hint">Secure card checkout by Stripe. Apple Pay and Google Pay show at checkout when available.</p>
+                      <p className="field-hint">Secure checkout by Stripe. Cards are never stored on Song Face-Off.</p>
                     )}
                     <button type="button" className="btn btn-gold btn-block" onClick={subscribeStore} disabled={!!storeBusy}>
                       <CreditCard size={16} /> {storeBusy === 'subscribe' ? 'Processing…' : `Add Artist Store · ${formatCents(storeData?.priceCents ?? 499)} / month`}

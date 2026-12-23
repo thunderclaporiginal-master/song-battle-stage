@@ -578,7 +578,7 @@ export default function RoomDetail() {
                         <input value={cardNumber} onChange={(e) => setCardNumber(e.target.value)} inputMode="numeric" autoComplete="cc-number" placeholder={TEST_CARD} />
                       </label>
                     ) : (
-                      <p className="field-hint">Secure card checkout by Stripe. Apple Pay and Google Pay show at checkout when available.</p>
+                      <p className="field-hint">Secure checkout by Stripe. Cards are never stored on Song Face-Off.</p>
                     ))}
                     <button
                       type="submit"

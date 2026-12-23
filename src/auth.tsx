@@ -9,7 +9,7 @@ interface AuthContextValue {
   loading: boolean;
   login: (email: string, password: string) => Promise<{ twoFactor: boolean; user?: User }>;
   verifyLogin: (email: string, code: string) => Promise<User>;
-  register: (data: { email: string; password: string; name: string; role: 'fan' | 'creator'; handle?: string; website?: string }) => Promise<User>;
+  register: (data: { email: string; password: string; name: string; role: 'fan' | 'creator'; birthdate: string; handle?: string; website?: string }) => Promise<User>;
   logout: () => void;
   refresh: () => Promise<void>;
   setUser: (user: User | null) => void;
@@ -90,7 +90,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const register = useCallback(
-    async (data: { email: string; password: string; name: string; role: 'fan' | 'creator'; handle?: string; website?: string }) => {
+    async (data: { email: string; password: string; name: string; role: 'fan' | 'creator'; birthdate: string; handle?: string; website?: string }) => {
       const res = await api<{ token: string; user: User }>('/api/auth/register', { body: data });
       setToken(res.token);
       setTokenState(res.token);

@@ -31,7 +31,7 @@ export default function Genres() {
       <div className="section-head">
         <div>
           <span className="section-kicker">
-            <Sparkles size={14} /> Locked genres
+            <Sparkles size={14} /> Same-genre match
           </span>
           <h2 className="display section-title">13 GENRES. ONE RULE.</h2>
         </div>
@@ -94,8 +94,8 @@ export default function Genres() {
                 {!g.championHidden && g.topCreator && (!g.champion || g.topCreator.name !== g.champion.userName) && (
                   <span className="muted small">Top creator: {g.topCreator.name}</span>
                 )}
-                <Link to={`/genres/${g.slug}`} className="btn btn-outline btn-sm genre-open-btn">
-                  Open <ArrowRight size={14} />
+                <Link to={`/genres/${g.slug}`} className="btn btn-outline btn-sm genre-open-btn" aria-label={`Open ${g.genre}`}>
+                  Open {g.genre} <ArrowRight size={14} />
                 </Link>
               </div>
             </div>

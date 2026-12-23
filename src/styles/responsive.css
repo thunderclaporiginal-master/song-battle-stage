@@ -65,8 +65,13 @@
   }
 
   .site-footer {
-    padding-bottom: 96px;
+    padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px));
     margin-top: 0;
+  }
+
+  .s5-notices-card,
+  .s5-install-card {
+    scroll-margin-top: 84px;
   }
 
   .hero-grid {

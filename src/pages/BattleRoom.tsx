@@ -1034,7 +1034,7 @@ export default function BattleRoom() {
               <PayLegalLinks />
               <p className="field-hint">
                 {localTest ? 'Test card 4242 4242 4242 4242 pays. 4000 0000 0000 0002 tests a failed payment. No real money moves. ' : ''}
-                {localTest ? 'Promotion' : 'Secure card checkout by Stripe. Apple Pay and Google Pay show at checkout when available. Promotion'} buys stage and reach, never votes or wins.
+                {localTest ? 'Promotion' : 'Secure checkout by Stripe. Cards are never stored on Song Face-Off. Promotion'} buys stage and reach, never votes or wins.
               </p>
               {featureError && (
                 <div className="form-error" role="alert">
@@ -1131,7 +1131,7 @@ export default function BattleRoom() {
               </div>
               <PayLegalLinks />
               <p className="field-hint">
-                {localTest ? 'Test mode only: no real money moves. ' : 'Secure card checkout by Stripe. Apple Pay and Google Pay show at checkout when available. '}
+                {localTest ? 'Test mode only: no real money moves. ' : 'Secure checkout by Stripe. Cards are never stored on Song Face-Off. '}
                 The card fee (2.9% + 30¢) comes off first. Then the artist receives 90% and the platform 10% of the rest. Tips never buy votes or wins. You cannot tip your own song.
               </p>
                 </div>

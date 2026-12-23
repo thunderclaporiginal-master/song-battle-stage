@@ -411,6 +411,7 @@ ensureColumn('sponsors', 'hours', 'INTEGER NOT NULL DEFAULT 0');
 ensureColumn('sponsors', 'prime_time', 'INTEGER NOT NULL DEFAULT 0');
 ensureColumn('payouts', 'dispute_reason', 'TEXT');
 // Stage 3 fixes: pay-to-battle, Artist Store, promotion, and processor payouts.
+ensureColumn('users', 'birthdate', 'TEXT');
 ensureColumn('users', 'store_until', 'TEXT');
 ensureColumn('users', 'processor_account_id', 'TEXT');
 ensureColumn('users', 'payouts_enabled', 'INTEGER NOT NULL DEFAULT 0');

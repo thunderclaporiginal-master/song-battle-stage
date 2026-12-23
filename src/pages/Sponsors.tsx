@@ -443,7 +443,7 @@ export default function Sponsors() {
                       <input value={cardNumber} onChange={(e) => setCardNumber(e.target.value)} inputMode="numeric" autoComplete="cc-number" placeholder={TEST_CARD} />
                     </label>
                   ) : (
-                    <p className="field-hint">Secure card checkout by Stripe. Apple Pay and Google Pay show at checkout when available.</p>
+                    <p className="field-hint">Secure checkout by Stripe. Cards are never stored on Song Face-Off.</p>
                   )}
                   <button type="submit" className="btn btn-gold btn-block" disabled={busy || (slotType === 'battle_slot' && !liveBattles.length)}>
                     <CreditCard size={16} />{' '}

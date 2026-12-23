@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, BellRing, Crown, Globe2, Headphones, Megaphone, Radio, ReceiptText, Smartphone, Sparkles, Ticket, Trophy, Upload, Vote, Zap } from 'lucide-react';
+import { ArrowRight, BellRing, Crown, Globe2, Headphones, Megaphone, Radio, Smartphone, Sparkles, Ticket, Trophy, Upload, Vote } from 'lucide-react';
 import { api, countdown, errorMessage } from '../api';
 import { socket } from '../socket';
 import SongCover from '../components/SongCover';
@@ -202,9 +202,6 @@ export default function Home() {
             </p>
             <div className="hero-proof">
               <span>
-                <Zap size={15} /> 20 seconds on each song to unlock your vote
-              </span>
-              <span>
                 <Vote size={15} /> One vote per account
               </span>
               <span>
@@ -389,12 +386,6 @@ export default function Home() {
             <small>Bars, schools, churches, radio, and creators rent a room with their name, logo, genre rules, and entry price. You run the night. The system automates battles, voting, reveal, chat, and payout records.</small>
             <span className="card-go">Open battle rooms <ArrowRight size={15} /></span>
           </Link>
-          <Link to="/wallet" className="card card-hover m3-home-card">
-            <ReceiptText size={22} />
-            <strong>Analytics & receipts</strong>
-            <small>Sponsor and room analytics: views, votes, shares, clicks, entries, revenue. All payments show receipts in your wallet.</small>
-            <span className="card-go">Open wallet <ArrowRight size={15} /></span>
-          </Link>
         </div>
       </section>
 
@@ -402,7 +393,7 @@ export default function Home() {
         <div className="section-head compact">
           <div>
             <span className="section-kicker">
-              <Globe2 size={14} /> Locked genres
+              <Globe2 size={14} /> Same-genre match
             </span>
             <h2 className="display section-title">PICK YOUR LANE</h2>
           </div>
@@ -483,9 +474,6 @@ export default function Home() {
             ) : (
               <p className="muted small">Finish a battle to put a creator on the board.</p>
             )}
-            <Link to="/leaderboards" className="text-link">
-              Genre, category, top voter, Best Ear <ArrowRight size={14} />
-            </Link>
           </div>
         </div>
       </section>
@@ -535,8 +523,8 @@ export default function Home() {
               </div>
               <h3>Hear both songs, then vote.</h3>
               <p>
-                Both songs play in full. You do not know who made them or how. Your vote unlocks after 20 seconds on Artist A and 20 on Artist B. One vote
-                per account per battle.
+                Both songs play in full. You do not know who made either one, or how. Your vote unlocks after 20 seconds on Artist A and 20 seconds on
+                Artist B. One vote per account per battle.
               </p>
             </div>
             <div className="how-card">
@@ -553,7 +541,10 @@ export default function Home() {
                 <Upload size={24} />
               </div>
               <h3>Upload your song</h3>
-              <p>Create a free account, upload an MP3, WAV, or M4A, and pick your genre. Your first battle is free. After that, $5 per battle.</p>
+              <p>
+                Create a free account, upload an MP3, WAV, or M4A, and pick your genre. First battle free, then $5. The free first battle is for regular
+                battles only. Tournament entry is $5 per tournament.
+              </p>
               <Link to="/upload" className="text-link how-card-link">
                 Upload a song <ArrowRight size={14} />
               </Link>
@@ -565,7 +556,7 @@ export default function Home() {
               </div>
               <h3>Install and get alerts</h3>
               <p>Add Song Face-Off to your home screen. Turn on phone or e-mail notices on Tonight. We tell you when a battle or a room night goes live.</p>
-              <Link to="/tonight" className="text-link how-card-link">
+              <Link to="/tonight#notices" className="text-link how-card-link">
                 <BellRing size={14} /> Install and alert steps
               </Link>
             </div>
@@ -574,7 +565,7 @@ export default function Home() {
             <Link to="/how-it-works" className="btn btn-outline">
               How it works
             </Link>
-            <Link to="/tonight" className="btn btn-gold">
+            <Link to="/tonight#notices" className="btn btn-gold">
               <Smartphone size={16} /> Install app and turn on alerts
             </Link>
           </div>
@@ -603,9 +594,6 @@ export default function Home() {
             <h3>No finished battles yet</h3>
             <p>Be in the first room when the timer hits zero.</p>
             <div className="empty-actions">
-              <Link to="/upload" className="btn btn-gold">
-                <Upload size={16} /> Upload a song
-              </Link>
               <Link to="/tonight" className="btn btn-outline">
                 <Radio size={16} /> See what's on tonight
               </Link>

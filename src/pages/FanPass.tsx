@@ -247,7 +247,7 @@ export default function FanPass() {
                     />
                   </label>
                 ) : (
-                  <p className="field-hint">Secure card checkout by Stripe. Apple Pay and Google Pay show at checkout when available.</p>
+                  <p className="field-hint">Secure checkout by Stripe. Cards are never stored on Song Face-Off.</p>
                 )}
                 <button type="submit" className="btn btn-gold btn-block" disabled={busy}>
                   <CreditCard size={16} /> {busy ? 'Starting Fan Pass…' : `Get Fan Pass · ${price}/month${localTest ? ' (test mode)' : ''}`}

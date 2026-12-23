@@ -242,7 +242,7 @@ export default function Challenges() {
                 <input value={payCard} onChange={(e) => setPayCard(e.target.value)} inputMode="numeric" autoComplete="off" />
               </label>
             ) : (
-              <p className="field-hint">Secure card checkout by Stripe. Apple Pay and Google Pay show at checkout when available.</p>
+              <p className="field-hint">Secure checkout by Stripe. Cards are never stored on Song Face-Off.</p>
             ))}
             <p className="field-hint">
               {pricing.hasFreeBattle

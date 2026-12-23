@@ -141,12 +141,14 @@ export default function CreatorPro() {
       <div className={`card m3-plan-card ${isPro ? 'active' : ''}`}>
         <div className="m3-plan-head">
           <div>
-            <span className="section-kicker">{isPro ? 'Your plan' : 'Current plan'}</span>
-            <h3 className="display m3-plan-title">{isPro ? 'CREATOR PRO' : 'FREE PLAN'}</h3>
+            <span className="section-kicker">{isPro ? 'Your plan' : user ? 'Current plan' : 'Creator Pro'}</span>
+            <h3 className="display m3-plan-title">{isPro ? 'CREATOR PRO' : user ? 'FREE PLAN' : 'CREATOR PRO'}</h3>
             <p className="muted small">
               {isPro
                 ? `Active${user?.planRenewsAt ? ` until ${new Date(user.planRenewsAt).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' })}` : ''}.`
-                : 'Free creators hold 5 active songs and enter tournaments after early access. New creators get 1 free first battle, then battles cost $5.00, and Creator Pro is $9.99 a month.'}
+                : !user
+                  ? 'Log in to see your plan.'
+                  : 'Free creators hold 5 active songs and enter tournaments after early access. New creators get 1 free first battle, then battles cost $5.00, and Creator Pro is $9.99 a month.'}
             </p>
           </div>
           {isPro ? (
@@ -210,7 +212,7 @@ export default function CreatorPro() {
                   </small>
                 </label>
               ) : (
-                <p className="field-hint">Secure card checkout by Stripe. Apple Pay and Google Pay show at checkout when available.</p>
+                <p className="field-hint">Secure checkout by Stripe. Cards are never stored on Song Face-Off.</p>
               )}
               <button type="submit" className="btn btn-gold btn-lg" disabled={busy}>
                 <BadgeCheck size={18} /> {busy ? 'Starting Creator Pro…' : `Subscribe for $9.99${localTest ? ' (test mode)' : ''}`}

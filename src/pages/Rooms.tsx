@@ -198,7 +198,7 @@ export default function Rooms() {
         <div className="notice notice-gold">
           <ShieldCheck size={15} />
           <span>
-            <strong>How the money works{localTest ? ' (test mode)' : ''}:</strong> Platform room fee {fee} for {data?.days ?? 30} days. Entry fees set by the host go to the host
+            <strong>How the money works{localTest ? ' (test mode)' : ''}:</strong> Platform room fee {fee} per {data?.days ?? 30} days. Entry fees set by the host go to the host
             wallet minus card fees. The host can request a payout from the wallet. Platform keeps the room fee. Every host is reviewed first.
             {localTest ? ' No real money moves yet.' : ''}
           </span>
@@ -283,7 +283,7 @@ export default function Rooms() {
                     </div>
                     <p className="field-hint">
                       {openGenre
-                        ? 'Open Genre is on because you chose it. Any locked genre can enter your room.'
+                        ? 'Open Genre is on because you chose it. Any genre can enter your room.'
                         : `Same genre is the default. Only ${genre} songs can enter this room. To open it to all genres, pick Open Genre on purpose.`}{' '}
                       Entry price can be $0.00 to {formatCents(data?.entryMaxCents ?? 10000)}.
                     </p>
@@ -299,7 +299,7 @@ export default function Rooms() {
                         </label>
                       )}
                     </div>
-                    {!localTest && <p className="field-hint">Secure card checkout by Stripe. Apple Pay and Google Pay show at checkout when available.</p>}
+                    {!localTest && <p className="field-hint">Secure checkout by Stripe. Cards are never stored on Song Face-Off.</p>}
                     <button type="submit" className="btn btn-gold btn-block" disabled={busy}>
                       <CreditCard size={16} /> {busy ? 'Booking room…' : `Book room · ${fee} platform fee${localTest ? ' (test mode)' : ''}`}
                     </button>

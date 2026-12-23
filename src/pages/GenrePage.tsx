@@ -93,7 +93,7 @@ export default function GenrePage() {
         <Sparkles size={38} />
         <span className="section-kicker">{serverDown ? 'Stage not ready' : 'Genre unavailable'}</span>
         <h1 className="display">{serverDown ? 'THE STAGE IS NOT READY' : 'WE COULD NOT FIND THAT GENRE'}</h1>
-        <p>{error || 'Pick one of the 13 locked genres.'}</p>
+        <p>{error || 'Pick one of the 13 genres.'}</p>
         {serverDown ? (
           <button type="button" className="btn btn-gold" onClick={() => { setLoading(true); setError(''); load(); }}>
             <ArrowLeft size={17} /> Try again
@@ -121,7 +121,7 @@ export default function GenrePage() {
         <div className="genre-page-head card">
           <div>
             <span className="section-kicker">
-              <Music2 size={14} /> Locked genre
+              <Music2 size={14} /> Same-genre match
             </span>
             <h1 className="display genre-page-title">{data.genre}</h1>
             <p className="genre-page-blurb">{data.blurb}</p>

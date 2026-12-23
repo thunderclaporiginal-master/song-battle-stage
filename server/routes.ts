@@ -9,6 +9,7 @@ import { db, nowIso } from './db.ts';
 import { AUDIO_MAX_BYTES, ADMIN_EMAIL, CATEGORIES, DATA_DIR, GENRES, JWT_SECRET, UPLOAD_LIMITS, AUDIO_MIN_SECONDS, AUDIO_MAX_SECONDS } from './config.ts';
 import { attachUser, requireAuth, requireRole, signToken, type AuthedRequest } from './auth.ts';
 import { HttpError } from './errors.ts';
+import { ageFromBirthdate, MIN_AGE_TO_JOIN, parseBirthdate } from './age.ts';
 import {
   assertAudioFile,
   assertCoverFile,
@@ -196,6 +197,11 @@ api.post(
     if (password.length < 8) throw new HttpError(400, 'Password must be at least 8 characters.');
     if (password.length > 72) throw new HttpError(400, 'Password is too long.');
     if (name.length < 2 || name.length > 40) throw new HttpError(400, 'Name must be 2 to 40 characters.');
+    const birthdate = parseBirthdate(req.body?.birthdate);
+    if (!birthdate) throw new HttpError(400, 'Enter your date of birth.');
+    const age = ageFromBirthdate(birthdate);
+    if (age === null || age < MIN_AGE_TO_JOIN) throw new HttpError(400, 'You must be at least 13 years old to use Song Face-Off.');
+    if (age > 120) throw new HttpError(400, 'Enter a valid date of birth.');
     if (getUserByEmail(email)) throw new HttpError(409, 'An account with this email already exists.');
 
     let handle = String(req.body?.handle || '')
@@ -220,9 +226,9 @@ api.post(
     const hash = await bcrypt.hash(password, 10);
     const info = db
       .prepare(
-        'INSERT INTO users (email, password_hash, name, handle, role, accent_color, last_ip_hash, last_active_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        'INSERT INTO users (email, password_hash, name, handle, role, accent_color, birthdate, last_ip_hash, last_active_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
       )
-      .run(email, hash, name, handle, role, '#f5b942', req.ipHash || null, now, now);
+      .run(email, hash, name, handle, role, '#f5b942', birthdate, req.ipHash || null, now, now);
     const userId = Number(info.lastInsertRowid);
 
     // Duplicate-account heuristic: several new accounts from one network in a day.

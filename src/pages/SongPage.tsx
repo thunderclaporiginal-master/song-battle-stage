@@ -427,7 +427,7 @@ export default function SongPage() {
                           <p className="field-hint">4242 4242 4242 4242 pays. 4000 0000 0000 0002 tests a failed payment.</p>
                         </>
                       ) : (
-                        <p className="field-hint">Secure card checkout by Stripe. Apple Pay and Google Pay show at checkout when available.</p>
+                        <p className="field-hint">Secure checkout by Stripe. Cards are never stored on Song Face-Off.</p>
                       )}
                       <button type="button" className="btn btn-gold btn-block" onClick={buyStoreSong} disabled={storeBuyBusy}>
                         <CreditCard size={16} /> {storeBuyBusy ? 'Processing…' : `Pay ${formatCents(detail.store.priceCents || 0)}${localTest ? ' in test mode' : ''}`}
@@ -626,7 +626,7 @@ export default function SongPage() {
                             <input value={entryCard} onChange={(e) => setEntryCard(e.target.value)} inputMode="numeric" autoComplete="off" />
                           </label>
                         ) : (
-                          <p className="field-hint">Secure card checkout by Stripe. Apple Pay and Google Pay show at checkout when available.</p>
+                          <p className="field-hint">Secure checkout by Stripe. Cards are never stored on Song Face-Off.</p>
                         )}
                         <p className="field-hint">
                           {localTest
@@ -767,7 +767,7 @@ export default function SongPage() {
                   <input value={promoCard} onChange={(e) => setPromoCard(e.target.value)} inputMode="numeric" autoComplete="off" />
                 </label>
               ) : (
-                <p className="field-hint">Secure card checkout by Stripe. Apple Pay and Google Pay show at checkout when available.</p>
+                <p className="field-hint">Secure checkout by Stripe. Cards are never stored on Song Face-Off.</p>
               )}
               {promoNotice && (
                 <div className="notice notice-good" role="status">

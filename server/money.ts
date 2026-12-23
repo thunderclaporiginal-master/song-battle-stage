@@ -12,6 +12,7 @@ import {
   STRIPE_SECRET_KEY,
 } from './config.ts';
 import { HttpError } from './errors.ts';
+import { requireAdult } from './age.ts';
 import {
   CheckoutCapture,
   getFulfillPaymentId,
@@ -166,6 +167,10 @@ export function payAndFulfill(
   fulfill: (payment: any) => void,
 ): PaymentAttempt {
   // Stripe Checkout return path: use the pending payment row that was paid on Stripe.
+  // Only adults can buy, sell, or earn on the site.
+  const buyer = getUserById(input.userId);
+  if (!buyer) throw new HttpError(401, 'Log in to continue.');
+  requireAdult(buyer);
   const fulfillId = getFulfillPaymentId();
   if (fulfillId) {
     const tx = db.transaction(() => {
@@ -1087,6 +1092,7 @@ export function startStorePayoutSetup(userId: number): any {
   const user = getUserById(userId);
   if (!user) throw new HttpError(401, 'Log in to set up payouts.');
   if (user.role === 'fan') throw new HttpError(403, 'Switch to a creator account first.');
+  requireAdult(user);
   if (!isStoreActive(user)) throw new HttpError(403, 'Add the Artist Store add-on before you set up payouts.');
   const token = crypto.randomBytes(18).toString('hex');
   payoutSessions.set(token, { userId, createdAt: Date.now() });
@@ -1819,6 +1825,7 @@ export function requestPayout(userId: number, input: any): any {
   const user = getUserById(userId);
   if (!user) throw new HttpError(401, 'Log in to request a payout.');
   if (user.suspended) throw new HttpError(403, 'This account is suspended.');
+  requireAdult(user);
   const amountCents = Math.round(Number(input?.amountCents));
   const method = String(input?.method || '');
   const destination = String(input?.destination || '').trim();

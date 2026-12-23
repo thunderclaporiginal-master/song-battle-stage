@@ -399,12 +399,16 @@ export default function Layout() {
               </>
             ) : (
               <>
-                <Link to="/login" className="btn btn-ghost btn-sm hide-xs">
-                  Log in
-                </Link>
-                <Link to="/register" className="btn btn-gold btn-sm">
-                  Join free
-                </Link>
+                {location.pathname !== '/login' && (
+                  <Link to="/login" className="btn btn-ghost btn-sm hide-xs">
+                    Log in
+                  </Link>
+                )}
+                {location.pathname !== '/register' && (
+                  <Link to="/register" className="btn btn-gold btn-sm">
+                    Join free
+                  </Link>
+                )}
               </>
             )}
             <button
@@ -504,6 +508,10 @@ export default function Layout() {
           </p>
           <nav className="footer-links" aria-label="Rules and legal">
             <Link to="/how-it-works">How it works</Link>
+            <Link to="/rooms">Battle rooms</Link>
+            <Link to="/pro">Creator Pro</Link>
+            <Link to="/fan-pass">Fan Pass</Link>
+            <Link to="/sponsors">Sponsor slots</Link>
             <Link to="/terms">Terms of Service</Link>
             <Link to="/privacy">Privacy Policy</Link>
             <Link to="/rules">Community Rules</Link>

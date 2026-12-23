@@ -348,7 +348,7 @@ export default function Tonight() {
               )}
             </section>
 
-            <section className="card s5-card s5-notices-card">
+            <section className="card s5-card s5-notices-card" id="notices">
               <span className="section-kicker">
                 <BellRing size={14} /> Notices
               </span>
@@ -462,7 +462,7 @@ export default function Tonight() {
 
       <div className="notice notice-info s5-rule-note">
         <Sparkles size={15} />
-        <span>Notices and the calendar only help you find live battles. Payments are live and safe.</span>
+        <span>Notices and the calendar only help you find live battles. Secure checkout by Stripe. Cards are never stored on Song Face-Off.</span>
       </div>
     </div>
   );
