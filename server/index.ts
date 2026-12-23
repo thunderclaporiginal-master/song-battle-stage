@@ -150,6 +150,8 @@ if (fs.existsSync(path.join(distDir, 'index.html'))) {
         // Hashed assets can cache, but the app shell and service worker must refresh so phones get new builds.
         if (filePath.endsWith('index.html')) res.setHeader('Cache-Control', 'no-store');
         if (filePath.endsWith('sw.js')) res.setHeader('Cache-Control', 'no-cache');
+        // The app file list (manifest) must refresh so phones pick up new names and icons.
+        if (filePath.endsWith('manifest.webmanifest')) res.setHeader('Cache-Control', 'no-cache');
       },
     }),
   );
