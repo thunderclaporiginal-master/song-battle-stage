@@ -169,7 +169,7 @@ export default function Home() {
         <div className="container hero-grid">
           <div className="hero-copy">
             <span className="eyebrow">
-              <span className="live-dot" /> The blind song battle stage
+              <span className="live-dot" /> The blind song face-off
             </span>
             <h1 className="display hero-title">
               HEAR A.
