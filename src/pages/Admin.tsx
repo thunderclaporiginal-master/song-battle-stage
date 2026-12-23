@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { AlertTriangle, Check, Flag, Globe2, HandCoins, Lock, Megaphone, MessageSquare, Radio, RefreshCw, ShieldAlert, Trash2, Undo2, UserX, Wallet, X } from 'lucide-react';
+import { AlertTriangle, Check, Database, Flag, Globe2, HandCoins, Lock, Megaphone, MessageSquare, Radio, RefreshCw, ShieldAlert, Trash2, Undo2, UserX, Wallet, X } from 'lucide-react';
 import { api, errorMessage, formatCents, timeAgo } from '../api';
 import { useAuth } from '../auth';
 import IntroPosterCard from '../components/IntroPosterCard';
@@ -1003,9 +1003,100 @@ function EmailOutbox() {
   );
 }
 
+// Daily off-server backup status: list of saved backups + a "Back up now" button.
+function BackupCard() {
+  const [data, setData] = useState<any>(null);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState('');
+  const [error, setError] = useState('');
+
+  const load = useCallback(async () => {
+    try {
+      const res = await api('/api/admin/backup');
+      setData(res);
+    } catch (err) {
+      setError(errorMessage(err));
+    }
+  }, []);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  async function runNow() {
+    setBusy(true);
+    setMessage('');
+    setError('');
+    try {
+      const res = await api<{ message?: string }>('/api/admin/backup/run', { method: 'POST', body: {} });
+      setMessage(res.message || 'Backup saved.');
+      await load();
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const backups: Array<{ name: string; date: string; size: number }> = data?.backups || [];
+
+  return (
+    <div className="card" style={{ padding: 20, maxWidth: 620 }}>
+      <h3 className="display" style={{ fontSize: '1.5rem', marginBottom: 8 }}>
+        DAILY DATABASE BACKUP
+      </h3>
+      <p className="muted small">
+        A copy of the database is saved once a day in a private GitHub repo, off this server. The last {data?.keepDays ?? 14} days
+        are kept. Old copies are removed by themselves.
+      </p>
+      {data && !data.configured && (
+        <div className="notice notice-info" style={{ margin: '12px 0' }}>
+          Backup is not set up on the server yet. Add the backup key in the server settings.
+        </div>
+      )}
+      {data?.error && (
+        <div className="form-error" role="alert">
+          {data.error}
+        </div>
+      )}
+      {error && (
+        <div className="form-error" role="alert">
+          {error}
+        </div>
+      )}
+      {message && (
+        <div className="notice notice-good" style={{ margin: '12px 0' }}>
+          {message}
+        </div>
+      )}
+      {backups.length ? (
+        <div className="admin-report-list" style={{ margin: '12px 0' }}>
+          {backups.map((b) => (
+            <div key={b.name} className="notice notice-info">
+              <Database size={15} />
+              <span>
+                <strong>{b.date}</strong> · {(b.size / 1024).toFixed(0)} KB
+              </span>
+            </div>
+          ))}
+        </div>
+      ) : (
+        data?.configured && (
+          <p className="muted small" style={{ margin: '12px 0' }}>
+            No backups saved yet. One runs by itself every day, or tap the button now.
+          </p>
+        )
+      )}
+      <button type="button" className="btn btn-gold btn-sm" onClick={runNow} disabled={busy || !data?.configured}>
+        {busy ? 'Backing up…' : 'Back up now'}
+      </button>
+    </div>
+  );
+}
+
 export default function Admin() {
   const { user, loading: authLoading } = useAuth();
-  const [view, setView] = useState<'review' | 'money' | 'stage4' | 'email' | 'poster'>('review');
+  const [view, setView] = useState<'review' | 'money' | 'stage4' | 'email' | 'poster' | 'backup'>('review');
   const [status, setStatus] = useState('open');
   const [data, setData] = useState<{ reports: Report[]; counts: { open: number; resolved: number; dismissed: number; total: number } } | null>(null);
   const [loading, setLoading] = useState(true);
@@ -1098,10 +1189,15 @@ export default function Admin() {
         <button type="button" className={`filter-chip ${view === 'poster' ? 'active' : ''}`} onClick={() => setView('poster')}>
           Intro poster
         </button>
+        <button type="button" className={`filter-chip ${view === 'backup' ? 'active' : ''}`} onClick={() => setView('backup')}>
+          Backups
+        </button>
       </div>
 
       {view === 'poster' ? (
         <IntroPosterCard />
+      ) : view === 'backup' ? (
+        <BackupCard />
       ) : view === 'money' ? (
         <MoneyQueue />
       ) : view === 'email' ? (

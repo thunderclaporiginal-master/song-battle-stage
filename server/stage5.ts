@@ -112,7 +112,7 @@ export async function deliverEmail(id: number): Promise<void> {
   const key = RESEND_API_KEY();
   if (!key) return;
   // Password reset mail is not a notice, so it does not get the notices footer.
-  const footer = row.kind === 'password_reset' ? '' : '\n\nYou get this because you turned on e-mail notices. Turn them off on the Tonight page.';
+  const footer = row.kind === 'password_reset' || row.kind === 'login_code' ? '' : '\n\nYou get this because you turned on e-mail notices. Turn them off on the Tonight page.';
   const text = row.link ? `${row.body}\n\nOpen: ${siteBase()}${row.link}${footer}` : `${row.body}${footer}`;
   try {
     const res = await fetch('https://api.resend.com/emails', {
@@ -130,6 +130,25 @@ export async function deliverEmail(id: number): Promise<void> {
   } catch (err: any) {
     db.prepare("UPDATE email_outbox SET status = 'failed', error = ? WHERE id = ?").run(String(err?.message || 'E-mail sender did not answer.').slice(0, 200), id);
   }
+}
+
+// Login code e-mail for owner (admin) accounts. Sent right away; the reply
+// tells the caller if the sender accepted it.
+export async function sendLoginCodeEmail(user: { id: number; email?: string; name?: string }, code: string): Promise<boolean> {
+  if (!user?.email) return false;
+  const info = db
+    .prepare("INSERT INTO email_outbox (user_id, email, kind, subject, body, link, status, created_at) VALUES (?, ?, 'login_code', ?, ?, '', 'queued', ?)")
+    .run(
+      user.id,
+      user.email,
+      'Your Song Face-Off login code',
+      `Hi ${user.name},\n\nYour login code is: ${code}\n\nIt works once and ends in 10 minutes. If you did not try to log in, change your password right away.`,
+      nowIso(),
+    );
+  const id = Number(info.lastInsertRowid);
+  await deliverEmail(id);
+  const row = db.prepare('SELECT status FROM email_outbox WHERE id = ?').get(id) as any;
+  return row?.status === 'sent';
 }
 
 // Queue one sample e-mail for an admin, so the outbox has a row to check

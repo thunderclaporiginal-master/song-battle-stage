@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { parseBuffer } from 'music-metadata';
 import { db, nowIso } from './db.ts';
-import { AUDIO_MAX_BYTES, ADMIN_EMAIL, CATEGORIES, DATA_DIR, GENRES, UPLOAD_LIMITS, AUDIO_MIN_SECONDS, AUDIO_MAX_SECONDS } from './config.ts';
+import { AUDIO_MAX_BYTES, ADMIN_EMAIL, CATEGORIES, DATA_DIR, GENRES, JWT_SECRET, UPLOAD_LIMITS, AUDIO_MIN_SECONDS, AUDIO_MAX_SECONDS } from './config.ts';
 import { attachUser, requireAuth, requireRole, signToken, type AuthedRequest } from './auth.ts';
 import { HttpError } from './errors.ts';
 import {
@@ -54,6 +54,7 @@ import {
   toggleFollow,
 } from './social.ts';
 import { createReport, getAdminQueue, resolveReport } from './moderation.ts';
+import { backupConfigured, backupRepo, listBackups, runDatabaseBackup } from './backup.ts';
 import {
   bookFeaturedSlot,
   buyStoreSong,
@@ -87,7 +88,7 @@ import {
 import { createShareLink } from './share.ts';
 import { DEMO_LOGIN } from './config.ts';
 import { captureCheckoutSpec, confirmCheckoutSession, createPortalSession, createStripeCheckout, registerPurpose, stripeConfigured } from './checkout.ts';
-import { getNoticeStatus, getTonightCalendar, listEmailOutbox, queueAdminTestEmail, queueEmail, sendTestNotice, setNoticePrefs, subscribeThisDevice, unsubscribeThisDevice } from './stage5.ts';
+import { getNoticeStatus, getTonightCalendar, listEmailOutbox, queueAdminTestEmail, queueEmail, sendLoginCodeEmail, sendTestNotice, setNoticePrefs, subscribeThisDevice, unsubscribeThisDevice } from './stage5.ts';
 import { PRICING } from './config.ts';
 import {
   bookSponsor,
@@ -265,6 +266,55 @@ api.post(
     }
     loginAttempts.delete(key);
     db.prepare('UPDATE users SET last_active_at = ?, last_ip_hash = COALESCE(last_ip_hash, ?) WHERE id = ?').run(nowIso(), req.ipHash || null, user.id);
+    // Owner (admin) accounts need a second step: a 6-digit code sent by e-mail.
+    if (user.role === 'admin') {
+      const code = String(crypto.randomInt(0, 1000000)).padStart(6, '0');
+      const codeHash = crypto.createHash('sha256').update(`${code}:${JWT_SECRET}`).digest('hex');
+      db.prepare('DELETE FROM login_codes WHERE user_id = ?').run(user.id);
+      db.prepare('INSERT INTO login_codes (user_id, code_hash, expires_at, attempts, created_at) VALUES (?, ?, ?, 0, ?)').run(
+        user.id,
+        codeHash,
+        new Date(Date.now() + 10 * 60_000).toISOString(),
+        nowIso(),
+      );
+      const sent = await sendLoginCodeEmail(user, code);
+      if (!sent) {
+        db.prepare('DELETE FROM login_codes WHERE user_id = ?').run(user.id);
+        throw new HttpError(503, 'We could not send your login code by e-mail. Try again in a minute.');
+      }
+      res.json({ twoFactor: true, message: 'We sent a 6-digit code to your e-mail. It ends in 10 minutes.' });
+      return;
+    }
+    res.json({ token: signToken(user.id), user: safeUser(user, true) });
+  }),
+);
+
+// Second step for owner login: check the 6-digit code that was e-mailed.
+api.post(
+  '/auth/login/verify',
+  ah(async (req, res) => {
+    const email = String(req.body?.email || '').trim().toLowerCase();
+    const code = String(req.body?.code || '').replace(/\D/g, '');
+    if (code.length !== 6) throw new HttpError(400, 'Enter the 6-digit code from your e-mail.');
+    const user = getUserByEmail(email);
+    if (!user) throw new HttpError(401, 'That code is not correct. Try again.');
+    const row = db.prepare('SELECT * FROM login_codes WHERE user_id = ? ORDER BY id DESC LIMIT 1').get(user.id) as any;
+    if (!row || row.expires_at < nowIso()) {
+      throw new HttpError(401, 'That code has ended. Log in again to get a new code.');
+    }
+    if (row.attempts >= 5) {
+      throw new HttpError(429, 'Too many tries for this code. Log in again to get a new code.');
+    }
+    const codeHash = crypto.createHash('sha256').update(`${code}:${JWT_SECRET}`).digest('hex');
+    if (codeHash !== row.code_hash) {
+      db.prepare('UPDATE login_codes SET attempts = attempts + 1 WHERE id = ?').run(row.id);
+      throw new HttpError(401, 'That code is not correct. Try again.');
+    }
+    db.prepare('DELETE FROM login_codes WHERE user_id = ?').run(user.id);
+    if (user.suspended) {
+      throw new HttpError(403, `This account is suspended. Reason: ${user.suspended_reason || 'Contact the stage admin.'}`);
+    }
+    db.prepare('UPDATE users SET last_active_at = ? WHERE id = ?').run(nowIso(), user.id);
     res.json({ token: signToken(user.id), user: safeUser(user, true) });
   }),
 );
@@ -1587,6 +1637,36 @@ api.post(
     }
     fs.writeFileSync(path.join(POSTER_DIR, `intro-poster${ext}`), file.buffer);
     res.status(201).json({ ok: true, url: '/api/intro-poster' });
+  }),
+);
+
+// ---------------------------------------------------------------------------
+// Daily database backup to a private GitHub repo (off the server).
+// ---------------------------------------------------------------------------
+api.get(
+  '/admin/backup',
+  requireRole('admin'),
+  ah(async (_req, res) => {
+    let backups: any[] = [];
+    let error = '';
+    if (backupConfigured()) {
+      try {
+        backups = await listBackups();
+      } catch (err: any) {
+        error = String(err?.message || 'Could not list backups.').slice(0, 200);
+      }
+    }
+    res.json({ configured: backupConfigured(), repo: backupRepo(), keepDays: 14, backups, error });
+  }),
+);
+
+api.post(
+  '/admin/backup/run',
+  requireRole('admin'),
+  ah(async (_req, res) => {
+    const result = await runDatabaseBackup('manual');
+    if (!result.ok) throw new HttpError(503, result.message);
+    res.json(result);
   }),
 );
 

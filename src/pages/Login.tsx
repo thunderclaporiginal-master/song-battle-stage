@@ -9,7 +9,7 @@ interface Props {
 }
 
 export default function Login({ mode }: Props) {
-  const { login, register, user } = useAuth();
+  const { login, verifyLogin, register, user } = useAuth();
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const rawNext = params.get('next') || '/';
@@ -27,6 +27,10 @@ export default function Login({ mode }: Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [needsReload, setNeedsReload] = useState(false);
+  // Owner login step 2: the 6-digit code that was e-mailed.
+  const [step, setStep] = useState<'form' | 'code'>('form');
+  const [pendingEmail, setPendingEmail] = useState('');
+  const [code, setCode] = useState('');
 
   const showError = (err: unknown) => {
     setError(errorMessage(err));
@@ -67,8 +71,36 @@ export default function Login({ mode }: Props) {
     }
     setBusy(true);
     try {
-      if (mode === 'login') await login(emailValue, passwordValue);
-      else await register({ email: emailValue, password: passwordValue, name: nameValue, role, website });
+      if (mode === 'login') {
+        const result = await login(emailValue, passwordValue);
+        if (result.twoFactor) {
+          setPendingEmail(emailValue);
+          setCode('');
+          setStep('code');
+          return;
+        }
+      } else {
+        await register({ email: emailValue, password: passwordValue, name: nameValue, role, website });
+      }
+      navigate(next, { replace: true });
+    } catch (err) {
+      showError(err);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleVerify = async (e: FormEvent) => {
+    e.preventDefault();
+    setError('');
+    setNeedsReload(false);
+    if (code.length !== 6) {
+      setError('Enter the 6-digit code from your email.');
+      return;
+    }
+    setBusy(true);
+    try {
+      await verifyLogin(pendingEmail, code);
       navigate(next, { replace: true });
     } catch (err) {
       showError(err);
@@ -151,6 +183,52 @@ export default function Login({ mode }: Props) {
 
           {!user && (
           <>
+          {mode === 'login' && step === 'code' ? (
+            <form onSubmit={handleVerify} className="auth-form" noValidate>
+              <div className="notice notice-info">
+                We sent a 6-digit code to <strong>{pendingEmail}</strong>. Enter it below to finish logging in. The code ends in 10
+                minutes.
+              </div>
+              <label className="field" htmlFor="auth-code">
+                <span>Login code</span>
+                <input
+                  id="auth-code"
+                  name="code"
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  pattern="[0-9]*"
+                  maxLength={6}
+                  placeholder="123456"
+                  value={code}
+                  onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                  autoFocus
+                  required
+                />
+              </label>
+              {error && (
+                <div className="form-error" role="alert">
+                  <span>{error}</span>
+                </div>
+              )}
+              <button type="submit" className="btn btn-gold btn-block btn-lg" disabled={busy}>
+                {busy ? 'Checking…' : 'Verify code'}
+                {!busy && <ArrowRight size={18} />}
+              </button>
+              <button
+                type="button"
+                className="btn btn-ghost btn-block"
+                onClick={() => {
+                  setStep('form');
+                  setCode('');
+                  setError('');
+                }}
+                disabled={busy}
+              >
+                Use a different password
+              </button>
+            </form>
+          ) : (
           <form onSubmit={handleSubmit} className="auth-form" noValidate>
             <div className="hp-field" aria-hidden="true">
               <label htmlFor="website">Website</label>
@@ -295,6 +373,7 @@ export default function Login({ mode }: Props) {
               {!busy && <ArrowRight size={18} />}
             </button>
           </form>
+          )}
 
           <p className="auth-fineprint">
             <Lock size={13} /> Email and password accounts. Card payments are processed securely by Stripe.

@@ -7,7 +7,8 @@ interface AuthContextValue {
   user: User | null;
   token: string | null;
   loading: boolean;
-  login: (email: string, password: string) => Promise<User>;
+  login: (email: string, password: string) => Promise<{ twoFactor: boolean; user?: User }>;
+  verifyLogin: (email: string, code: string) => Promise<User>;
   register: (data: { email: string; password: string; name: string; role: 'fan' | 'creator'; handle?: string; website?: string }) => Promise<User>;
   logout: () => void;
   refresh: () => Promise<void>;
@@ -69,7 +70,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [token]);
 
   const login = useCallback(async (email: string, password: string) => {
-    const res = await api<{ token: string; user: User }>('/api/auth/login', { body: { email, password } });
+    const res = await api<{ token?: string; user?: User; twoFactor?: boolean }>('/api/auth/login', { body: { email, password } });
+    // Owner accounts get a second step: a 6-digit code by e-mail.
+    if (res.twoFactor || !res.token || !res.user) return { twoFactor: true };
+    setToken(res.token);
+    setTokenState(res.token);
+    setUser(res.user);
+    reconnectSocketWithToken(res.token);
+    return { twoFactor: false, user: res.user };
+  }, []);
+
+  const verifyLogin = useCallback(async (email: string, code: string) => {
+    const res = await api<{ token: string; user: User }>('/api/auth/login/verify', { body: { email, code } });
     setToken(res.token);
     setTokenState(res.token);
     setUser(res.user);
@@ -97,8 +109,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo<AuthContextValue>(
-    () => ({ user, token, loading, login, register, logout, refresh, setUser }),
-    [user, token, loading, login, register, logout, refresh],
+    () => ({ user, token, loading, login, verifyLogin, register, logout, refresh, setUser }),
+    [user, token, loading, login, verifyLogin, register, logout, refresh],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

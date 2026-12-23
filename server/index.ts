@@ -18,6 +18,7 @@ import { recordShareClick, getShareLinkByCode } from './share.ts';
 import { recordSponsorClick, runStage4Clock } from './stage4.ts';
 import { buildShareCardData, clipAudioFiles, isPreviewBot, renderShareCard, renderShareClip, renderSharePreviewHtml } from './sharecards.ts';
 import { runStage5Clock } from './stage5.ts';
+import { runDailyBackupIfDue } from './backup.ts';
 import { stripeWebhookHandler } from './checkout.ts';
 
 const app = express();
@@ -210,6 +211,14 @@ setInterval(() => {
     console.error('Stage clock error:', err);
   }
 }, 2000);
+
+// Daily database backup: check every 30 minutes; it runs once per UTC day.
+// A first check runs soon after the server starts, in case the day rolled over.
+const backupTick = () => {
+  runDailyBackupIfDue().catch((err) => console.error('Backup tick error:', err));
+};
+setTimeout(backupTick, 20_000);
+setInterval(backupTick, 30 * 60_000);
 
 // If an admin email is set and that user already exists (for example after a restart), make sure it has the admin role.
 if (ADMIN_EMAIL) {

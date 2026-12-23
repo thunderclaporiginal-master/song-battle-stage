@@ -376,6 +376,19 @@ CREATE INDEX IF NOT EXISTS idx_payouts_user ON payouts(user_id, id);
 CREATE INDEX IF NOT EXISTS idx_ledger_user ON ledger(user_id, id);
 `);
 
+// One-time email login codes for owner (admin) accounts.
+db.exec(`
+CREATE TABLE IF NOT EXISTS login_codes (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL,
+  code_hash TEXT NOT NULL,
+  expires_at TEXT NOT NULL,
+  attempts INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_login_codes_user ON login_codes(user_id, id);
+`);
+
 // Schema upgrades for databases created by earlier stages.
 function ensureColumn(table: string, column: string, definition: string): void {
   const columns = db.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>;
