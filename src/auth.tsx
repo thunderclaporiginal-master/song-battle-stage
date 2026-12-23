@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { api, getToken, setToken } from './api';
+import { api, ApiError, getToken, setToken } from './api';
 import { reconnectSocketWithToken, syncSocket } from './socket';
 import type { User } from './types';
 
@@ -28,15 +28,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setTokenState(null);
       return;
     }
-    try {
-      const res = await api<{ user: User }>('/api/auth/me');
-      setUser(res.user);
-      setTokenState(t);
-    } catch {
-      setToken(null);
-      setUser(null);
-      setTokenState(null);
+    // Only a real "token is bad" answer logs the person out. A short network
+    // blip or a server restart keeps the token for the next try.
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        const res = await api<{ user: User }>('/api/auth/me');
+        setUser(res.user);
+        setTokenState(t);
+        return;
+      } catch (err) {
+        if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
+          setToken(null);
+          setUser(null);
+          setTokenState(null);
+          return;
+        }
+        if (attempt < 2) await new Promise((resolve) => setTimeout(resolve, 1200));
+      }
     }
+    // The server still did not answer. Keep the token, so the next load logs in again.
+    setTokenState(t);
+    setUser(null);
   }, []);
 
   useEffect(() => {
