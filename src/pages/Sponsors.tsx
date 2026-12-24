@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { ArrowRight, BarChart3, Check, CreditCard, Headphones, Image as ImageIcon, Megaphone, ShieldCheck, Sparkles } from 'lucide-react';
 import { api, errorMessage, formatCents } from '../api';
 import PageArt from '../components/PageArt';
-import { PLACEMENT_DETAILS, PLACEMENT_RULE, SPONSOR_RULE } from '../ruleCopy';
+import { SPONSOR_RULE } from '../ruleCopy';
 import { useAuth } from '../auth';
 import { goToCheckout, isLocalTestMode, PayLegalLinks, usePaymentMode } from '../payments';
 import { GENRES } from '../types';
@@ -296,13 +296,6 @@ export default function Sponsors() {
           <Megaphone size={15} />
           <span>
             <strong>Sponsors and prizes:</strong> Sponsor top up is 0%. Sponsors never add to the prize pool.
-          </span>
-        </div>
-
-        <div className="notice notice-info">
-          <Megaphone size={15} />
-          <span>
-            <strong>Paid placement for creators:</strong> {PLACEMENT_RULE} {PLACEMENT_DETAILS}
           </span>
         </div>
 
