@@ -592,6 +592,23 @@
   color: var(--muted);
 }
 
+.auto-checks span.idle svg {
+  color: var(--muted);
+  opacity: 0.6;
+}
+
+.auto-checks span.reading svg {
+  color: var(--gold);
+}
+
+.auto-checks span.ok svg {
+  color: var(--green);
+}
+
+.auto-checks span.bad svg {
+  color: var(--red-2);
+}
+
 .cover-picker {
   display: flex;
   align-items: center;

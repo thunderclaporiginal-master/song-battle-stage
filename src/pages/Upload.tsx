@@ -4,6 +4,7 @@ import {
   AlertCircle,
   ArrowRight,
   Check,
+  Circle,
   FileAudio,
   Image as ImageIcon,
   Info,
@@ -51,6 +52,15 @@ function UploadGateChecklist() {
   );
 }
 
+type CheckState = 'idle' | 'reading' | 'ok' | 'bad';
+
+function checkIcon(state: CheckState) {
+  if (state === 'ok') return <Check size={13} aria-label="passed" />;
+  if (state === 'bad') return <X size={13} aria-label="failed" />;
+  if (state === 'reading') return <Sparkles size={13} className="spin-slow" aria-label="checking" />;
+  return <Circle size={9} aria-label="not checked yet" />;
+}
+
 function formatBytes(bytes: number): string {
   if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
@@ -63,6 +73,10 @@ export default function Upload() {
   const coverRef = useRef<HTMLInputElement>(null);
 
   const [audioFile, setAudioFile] = useState<File | null>(null);
+  const [durationCheck, setDurationCheck] = useState<CheckState>('idle');
+  const [uploadStage, setUploadStage] = useState<'idle' | 'uploading' | 'done'>('idle');
+  const [normalizationOk, setNormalizationOk] = useState(true);
+  const [duplicateCheck, setDuplicateCheck] = useState<CheckState>('idle');
   const [coverFile, setCoverFile] = useState<File | null>(null);
   const [coverPreview, setCoverPreview] = useState<string>('');
   const [title, setTitle] = useState('');
@@ -86,6 +100,46 @@ export default function Upload() {
     setCoverPreview(url);
     return () => URL.revokeObjectURL(url);
   }, [coverFile]);
+
+  // Read the audio length in the browser so the length chip only checks after the file is read.
+  useEffect(() => {
+    if (!audioFile) {
+      setDurationCheck('idle');
+      return;
+    }
+    setDurationCheck('reading');
+    const url = URL.createObjectURL(audioFile);
+    const probe = new Audio();
+    let cancelled = false;
+    probe.preload = 'metadata';
+    probe.onloadedmetadata = () => {
+      if (cancelled) return;
+      const sec = probe.duration;
+      if (!Number.isFinite(sec) || sec <= 0) {
+        setDurationCheck('idle');
+        return;
+      }
+      if (sec < 15) {
+        setDurationCheck('bad');
+        setError('Songs must be at least 15 seconds long.');
+      } else if (sec > 480) {
+        setDurationCheck('bad');
+        setError('Songs can be at most 8 minutes long.');
+      } else {
+        setDurationCheck('ok');
+      }
+    };
+    probe.onerror = () => {
+      if (!cancelled) setDurationCheck('idle');
+    };
+    probe.src = url;
+    return () => {
+      cancelled = true;
+      probe.onloadedmetadata = null;
+      probe.onerror = null;
+      URL.revokeObjectURL(url);
+    };
+  }, [audioFile]);
 
   const songLimit = useMemo(() => (user?.isPro ? 50 : 5), [user]);
   const suggested = suggestedLabel(labelAnswer);
@@ -115,6 +169,9 @@ export default function Upload() {
       }
     }
     setAudioFile(f);
+    setUploadStage('idle');
+    setNormalizationOk(true);
+    setDuplicateCheck('idle');
   };
 
   const pickCover = (e: ChangeEvent<HTMLInputElement>) => {
@@ -153,6 +210,10 @@ export default function Upload() {
     setError('');
     const missing: string[] = [];
     if (!audioFile) missing.push('an audio file');
+    else if (durationCheck === 'bad') {
+      setError('Songs must be 15 seconds to 8 minutes long.');
+      return;
+    }
     if (title.trim().length < 2) missing.push('a title (at least 2 characters)');
     if (!genre) missing.push('a genre');
     if (!category) missing.push('a category');
@@ -174,10 +235,16 @@ export default function Upload() {
     fd.append('declaration', 'true');
 
     setBusy(true);
+    setUploadStage('uploading');
+    setNormalizationOk(true);
+    setDuplicateCheck('idle');
     const startedAt = Date.now();
     const cleanTitle = title.trim();
     try {
       const res = await api<{ song: Song; normalization: boolean }>('/api/songs', { body: fd });
+      setNormalizationOk(res.normalization !== false);
+      setUploadStage('done');
+      await new Promise((r) => setTimeout(r, 900));
       refresh();
       navigate(`/song/${res.song.id}?uploaded=1`);
     } catch (err) {
@@ -201,11 +268,17 @@ export default function Upload() {
       }
       if (found) {
         setError('');
+        setUploadStage('done');
+        await new Promise((r) => setTimeout(r, 900));
         refresh();
         navigate(`/song/${found.id}?uploaded=1`);
         return;
       }
-      setError(`${errorMessage(err) || 'Could not upload the song.'} Your song did not finish uploading. Tap Send my song to the stage again.`);
+      const msg = errorMessage(err) || '';
+      if (/already on stage|exact audio file/i.test(msg)) setDuplicateCheck('bad');
+      if (/audio processing failed/i.test(msg)) setNormalizationOk(false);
+      setUploadStage('idle');
+      setError(`${msg || 'Could not upload the song.'} Your song did not finish uploading. Tap Send my song to the stage again.`);
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } finally {
       setBusy(false);
@@ -345,12 +418,19 @@ export default function Upload() {
             )}
             <input ref={audioRef} type="file" accept={audioAccept} onChange={pickAudio} className="sr-only" aria-label="Audio file" />
 
-            <div className="auto-checks">
-              <span className="auto-checks-note">Automatic checks on upload</span>
-              <span>File type &amp; size</span>
-              <span>Loudness normalized to −14 LUFS</span>
-              <span>Exact-duplicate scan</span>
-              <span>Length 15s–8min</span>
+            <div className="auto-checks" aria-live="polite">
+              <span className="auto-checks-note">Automatic checks</span>
+              <span className={audioFile ? 'ok' : 'idle'}>
+                {checkIcon(audioFile ? 'ok' : 'idle')} File type &amp; size
+              </span>
+              <span className={uploadStage === 'uploading' ? 'reading' : uploadStage === 'done' ? (normalizationOk ? 'ok' : 'bad') : 'idle'}>
+                {checkIcon(uploadStage === 'uploading' ? 'reading' : uploadStage === 'done' ? (normalizationOk ? 'ok' : 'bad') : 'idle')}{' '}
+                {uploadStage === 'done' && !normalizationOk ? 'Loudness was not normalized' : 'Loudness normalized to −14 LUFS'}
+              </span>
+              <span className={duplicateCheck === 'bad' ? 'bad' : uploadStage === 'uploading' ? 'reading' : uploadStage === 'done' ? 'ok' : 'idle'}>
+                {checkIcon(duplicateCheck === 'bad' ? 'bad' : uploadStage === 'uploading' ? 'reading' : uploadStage === 'done' ? 'ok' : 'idle')} Exact-duplicate scan
+              </span>
+              <span className={durationCheck}>{checkIcon(durationCheck)} Length 15s–8min</span>
             </div>
           </section>
 
