@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { ArrowRight, CalendarClock, Crown, RefreshCw, Ticket, Trophy, Users } from 'lucide-react';
 import { api, errorMessage, formatCents } from '../api';
 import PageArt from '../components/PageArt';
-import { FEE_RULE, PRIZE_EXAMPLE, PRIZE_FORMULA } from '../ruleCopy';
+import { BRACKET_RULE, FEE_RULE, PRIZE_EXAMPLE, PRIZE_FORMULA } from '../ruleCopy';
 import type { Tournament } from '../types';
 
 function startLabel(t: Tournament): string {
@@ -111,6 +111,11 @@ export default function Tournaments() {
       <div className="notice notice-gold">
         <Trophy size={15} />
         <span>{PRIZE_EXAMPLE}</span>
+      </div>
+
+      <div className="notice notice-info">
+        <Users size={15} />
+        <span>{BRACKET_RULE}</span>
       </div>
 
       <div className="chip-row">

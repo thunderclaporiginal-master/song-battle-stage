@@ -20,7 +20,7 @@ import {
 import { api, countdown, errorMessage, formatCents, timeAgo } from '../api';
 import { useAuth } from '../auth';
 import { goToCheckout, isLocalTestMode, PayLegalLinks, usePaymentMode } from '../payments';
-import { FEE_RULE, ROOM_RULE } from '../ruleCopy';
+import { FEE_RULE, ROOM_DETAILS, ROOM_RULE } from '../ruleCopy';
 import { socket } from '../socket';
 import ShareMenu from '../components/ShareMenu';
 import ChatPanel from '../components/ChatPanel';
@@ -416,8 +416,8 @@ export default function RoomDetail() {
             <span className="meta-chip">{waitingEntries.length} waiting</span>
           </div>
           <p className="field-hint room-rule">
-            <ShieldCheck size={14} /> {room.rules} Blind vote, reveal after vote, listen 20 seconds to each song to unlock a vote. {ROOM_RULE} Entry fees
-            go to the host minus card fees. Platform keeps the room fee.
+            <ShieldCheck size={14} /> {room.rules} Blind vote, reveal after vote, listen 20 seconds to each song to unlock a vote. {ROOM_RULE} {ROOM_DETAILS}
+            Entry fees go to the host minus card fees. Platform keeps the room fee.
           </p>
         </section>
 

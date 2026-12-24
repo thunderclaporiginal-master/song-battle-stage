@@ -400,8 +400,8 @@ export function getBattleDetail(battleId: number, viewerId: number | null, opts:
     canVote,
     voteBlockReason,
     viewerStreak: viewer ? effectiveVoteStreak(viewer) : 0,
-    winnerSongId: b.status === 'finished' ? b.winner_song_id : null,
-    tieBreak: b.status === 'finished' && aVotes === bVotes ? 'plays' : null,
+    winnerSongId: b.status === 'finished' ? b.winner_song_id || null : null,
+    tieBreak: b.status === 'finished' ? b.tie_break || null : null,
     canRematch,
     viewerIsArtist,
     rematchOf: b.rematch_of || null,
@@ -473,6 +473,27 @@ export function finalizeBattle(battleId: number): any | null {
     const aVotes = (db.prepare('SELECT COUNT(*) AS c FROM votes WHERE battle_id = ? AND song_id = ?').get(b.id, b.song_a_id) as any).c;
     const bVotes = (db.prepare('SELECT COUNT(*) AS c FROM votes WHERE battle_id = ? AND song_id = ?').get(b.id, b.song_b_id) as any).c;
 
+    // Quorum: a battle needs at least 1 valid vote. With zero votes there is no winner.
+    if (aVotes + bVotes === 0) {
+      const noWinnerAt = nowIso();
+      db.prepare("UPDATE battles SET status = 'finished', winner_song_id = NULL, tie_break = NULL, finished_at = ? WHERE id = ?").run(noWinnerAt, b.id);
+      notifications.push({
+        userId: songA.creator_id,
+        kind: 'battle_result',
+        title: 'No winner declared',
+        body: `No valid votes were cast in "${b.title || 'your battle'}". No winner is declared.`,
+        link: `/battle/${b.id}`,
+      });
+      notifications.push({
+        userId: songB.creator_id,
+        kind: 'battle_result',
+        title: 'No winner declared',
+        body: `No valid votes were cast in "${b.title || 'your battle'}". No winner is declared.`,
+        link: `/battle/${b.id}`,
+      });
+      return { winnerId: null, loserId: null, noWinner: true };
+    }
+
     let winnerId: number;
     let loserId: number;
     let tieBreak: string | null = null;
@@ -491,7 +512,7 @@ export function finalizeBattle(battleId: number): any | null {
         winnerId = b.song_b_id;
         loserId = b.song_a_id;
       } else {
-        tieBreak = 'stage draw';
+        tieBreak = 'random stage draw';
         const pickA = (b.id * 2654435761 + aVotes * 31 + bVotes * 17) % 2 === 0;
         winnerId = pickA ? b.song_a_id : b.song_b_id;
         loserId = pickA ? b.song_b_id : b.song_a_id;
@@ -501,7 +522,7 @@ export function finalizeBattle(battleId: number): any | null {
     const loserSong = winnerId === songA.id ? songB : songA;
     const finishedAt = nowIso();
 
-    db.prepare("UPDATE battles SET status = 'finished', winner_song_id = ?, finished_at = ? WHERE id = ?").run(winnerId, finishedAt, b.id);
+    db.prepare("UPDATE battles SET status = 'finished', winner_song_id = ?, tie_break = ?, finished_at = ? WHERE id = ?").run(winnerId, tieBreak, finishedAt, b.id);
     db.prepare('UPDATE songs SET wins = wins + 1 WHERE id = ?').run(winnerId);
     db.prepare('UPDATE songs SET losses = losses + 1 WHERE id = ?').run(loserId);
     db.prepare('UPDATE users SET points = points + 50 WHERE id = ?').run(winnerSong.creator_id);
@@ -570,8 +591,20 @@ export function finalizeBattle(battleId: number): any | null {
     return { winnerId, loserId };
   });
 
-  const result = tx();
+  const result: any = tx();
   if (!result) return null;
+
+  if (result.noWinner) {
+    for (const n of notifications) notify(n.userId, n.kind, n.title, n.body, n.link);
+    broadcast('battle:update', { battleId, status: 'finished', winnerSongId: null, noWinner: true, finishedAt: nowIso() }, battleRoom(battleId));
+    broadcast('lobby:update', { battleId, status: 'finished', noWinner: true });
+    try {
+      runBattleFinalizedHook(battleId);
+    } catch (err) {
+      console.error('Battle finalize hook failed:', err);
+    }
+    return getBattleDetail(battleId, null, { skipFinalize: true });
+  }
 
   for (const n of notifications) notify(n.userId, n.kind, n.title, n.body, n.link);
   // Fan rewards: check badges for voters and predictors now that calls are scored.

@@ -17,7 +17,7 @@ import { api, cleanErrorMessage, errorMessage, formatCents } from '../api';
 import { useAuth } from '../auth';
 import { goToCheckout, isLocalTestMode, PayLegalLinks, usePaymentMode } from '../payments';
 import SongCover from '../components/SongCover';
-import { FEE_RULE, PRIZE_EXAMPLE, PRIZE_FORMULA } from '../ruleCopy';
+import { BRACKET_RULE, FEE_RULE, PRIZE_EXAMPLE, PRIZE_FORMULA } from '../ruleCopy';
 import type { Song, Tournament, TournamentMatch, TournamentSong } from '../types';
 
 const TEST_CARD = '4242 4242 4242 4242';
@@ -261,6 +261,7 @@ export default function TournamentDetail() {
         </div>
         <p className="muted small">{PRIZE_FORMULA}</p>
         <p className="muted small">{PRIZE_EXAMPLE}</p>
+        <p className="muted small">{BRACKET_RULE}</p>
         {t.status === 'upcoming' && t.earlyAccessActive && t.earlyAccessUntil && (
           <div className="notice notice-gold">
             <CalendarClock size={15} />
@@ -273,6 +274,11 @@ export default function TournamentDetail() {
         {t.status === 'upcoming' && (
           <p className="muted small">
             The bracket is made when {t.maxEntries} songs enter or when the start time arrives. Each match ends and the winner advances by itself.
+          </p>
+        )}
+        {t.status === 'cancelled' && (
+          <p className="notice notice-info">
+            This tournament was cancelled at start time with fewer than 2 songs. Every entry fee is refunded in full.
           </p>
         )}
       </div>

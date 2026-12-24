@@ -1252,6 +1252,16 @@ export default function BattleRoom() {
 
             {(isLive || isFinished) && revealed && (
               <section className={`reveal-card card ${isFinished ? 'finished' : 'voted'}`}>
+                {isFinished && !winner && (
+                  <div className="winner-banner no-winner-banner">
+                    <div className="winner-copy">
+                      <span className="section-kicker">Quorum not met</span>
+                      <h3 className="display winner-title">NO WINNER</h3>
+                      <p className="winner-line">No valid votes were cast, so this battle has no winner. No points, prizes, or places changed.</p>
+                    </div>
+                  </div>
+                )}
+
                 {isFinished && winner && (
                   <div className="winner-banner">
                     <div className="winner-crown">
@@ -1369,7 +1379,7 @@ export default function BattleRoom() {
                 )}
 
                 {total === 0 && isFinished && (
-                  <p className="call-result">No votes were cast, so the winner was settled by the stage tie-break.</p>
+                  <p className="call-result">No valid votes were cast, so this battle has no winner.</p>
                 )}
 
                 {isFinished && (

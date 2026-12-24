@@ -17,7 +17,7 @@ import {
 } from 'lucide-react';
 import { api, errorMessage } from '../api';
 import PageArt from '../components/PageArt';
-import { FEE_RULE } from '../ruleCopy';
+import { CATEGORY_GUIDE, CATEGORIES_RULE, FEE_RULE, UPLOAD_LIMITS } from '../ruleCopy';
 import { useAuth } from '../auth';
 import { CATEGORY_META, GENRES, type Song } from '../types';
 
@@ -30,10 +30,7 @@ function UploadGateChecklist() {
       <strong>Upload gate checklist</strong>
       <ul>
         <li>
-          <strong>File type:</strong> MP3, WAV, or M4A audio. Cover image: JPG, PNG, or WebP.
-        </li>
-        <li>
-          <strong>Size:</strong> audio max 20 MB and 15 seconds to 8 minutes. Cover max 3 MB.
+          <strong>File type and size:</strong> {UPLOAD_LIMITS}
         </li>
         <li>
           <strong>Preview:</strong> see your cover preview and check your title, genre, and lyrics before you send.
@@ -42,7 +39,7 @@ function UploadGateChecklist() {
           <strong>Genre matching:</strong> your song battles its own genre by default. Open Genre only happens when both songs choose it.
         </li>
         <li>
-          <strong>AI declaration:</strong> declare AI, Hybrid, AI-Assisted, or Organic, and confirm the label is accurate. The label stays hidden until a voter votes or the battle ends.
+          <strong>AI declaration:</strong> {CATEGORIES_RULE} {CATEGORY_GUIDE}
         </li>
         <li>
           <strong>Rights:</strong> upload only songs, covers, and lyrics you own or have permission to use. No covers, remixes, or samples without a license.
@@ -453,6 +450,7 @@ export default function Upload() {
                 <p>You must declare how this song was made. The label stays hidden from voters until they vote or the battle ends.</p>
               </div>
             </div>
+            <p className="field-hint">{CATEGORY_GUIDE}</p>
             <div className="category-grid" role="radiogroup" aria-label="Song category">
               {CATEGORIES.map((c) => {
                 const meta = CATEGORY_META[c];
@@ -480,8 +478,8 @@ export default function Upload() {
                 <span>
                   <strong>I declare this category is accurate.</strong>
                   <small>
-                    I understand that lying about my category can pull the song from the stage and suspend my creator account. Our team can review
-                    category reports.
+                    I understand that a wrong label can be corrected, the song hidden, entry fees and prizes forfeited, and repeat mislabels can close my
+                    creator account. Keep prompts, project files, stems, or session notes as proof; the stage may ask for them in a review.
                   </small>
                 </span>
               </label>

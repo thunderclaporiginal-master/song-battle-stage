@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom';
 import { ArrowRight, BadgeCheck, BarChart3, Check, CreditCard, ShoppingBag, Sparkles, Wallet as WalletIcon } from 'lucide-react';
 import { useAuth } from '../auth';
-import { ARTIST_STORE_RULE } from '../ruleCopy';
+import { ARTIST_STORE_RULE, STORE_DETAILS } from '../ruleCopy';
 
 const FEATURES = [
   { icon: <ShoppingBag size={18} />, title: 'Sell your own songs', body: 'List any active song on your profile with your own price, from $1.00 to $500.00.' },
@@ -76,6 +76,11 @@ export default function StoreLanding() {
         <p className="field-hint">
           <Check size={13} /> Artist Store never buys votes or wins. Battles stay one account, one blind vote.
         </p>
+      </div>
+
+      <div className="notice notice-info">
+        <Sparkles size={15} />
+        <span>{STORE_DETAILS}</span>
       </div>
 
       <div className="notice notice-gold">

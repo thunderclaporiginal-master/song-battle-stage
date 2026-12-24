@@ -413,13 +413,19 @@ export default function Stage() {
           </section>
         ) : reveal ? (
           <section className="stage-reveal">
-            <div className="stage-reveal-kicker">WINNER</div>
+            <div className="stage-reveal-kicker">{reveal.winner ? 'WINNER' : 'NO WINNER'}</div>
             <div className="stage-reveal-trophy" aria-hidden="true">🏆</div>
-            <h1 className="stage-reveal-title">{reveal.winner?.title || 'Song wins'}</h1>
+            <h1 className="stage-reveal-title">{reveal.winner ? reveal.winner.title : 'No valid votes'}</h1>
             <div className="stage-reveal-artist">
-              {reveal.winner?.creator?.name || 'Artist'}
-              {reveal.winner?.genre ? ` · ${reveal.winner.genre}` : ''}
-              {reveal.winner?.category ? ` · ${reveal.winner.category}` : ''}
+              {reveal.winner ? (
+                <>
+                  {reveal.winner.creator?.name || 'Artist'}
+                  {reveal.winner.genre ? ` · ${reveal.winner.genre}` : ''}
+                  {reveal.winner.category ? ` · ${reveal.winner.category}` : ''}
+                </>
+              ) : (
+                'No winner. No points, prizes, or places changed.'
+              )}
             </div>
             <div className="stage-reveal-score">
               <span className="stage-score-a">

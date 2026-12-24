@@ -17,7 +17,7 @@ import {
 } from 'lucide-react';
 import { api, cleanErrorMessage, errorMessage, formatCents } from '../api';
 import PageArt from '../components/PageArt';
-import { ARTIST_STORE_RULE, FEE_RULE } from '../ruleCopy';
+import { ARTIST_STORE_RULE, FEE_RULE, PRO_CREDITS_RULE } from '../ruleCopy';
 import { useAuth } from '../auth';
 import { goToCheckout, isLocalTestMode, ManageSubscriptionButton, PayLegalLinks, usePaymentMode } from '../payments';
 
@@ -176,6 +176,7 @@ export default function CreatorPro() {
             </li>
           ))}
         </ul>
+        <p className="field-hint">{PRO_CREDITS_RULE}</p>
 
         {!isPro ? (
           !user ? (

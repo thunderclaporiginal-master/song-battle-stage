@@ -624,6 +624,40 @@ export function refundRoomEntryPayment(paymentId: number | null | undefined, rea
   return tx();
 }
 
+// Refund every paid entry when a tournament is cancelled at start time (fewer than 2 songs).
+export function refundTournamentEntries(tournamentId: number, reason: string): number {
+  const tx = db.transaction(() => {
+    const rows = db
+      .prepare("SELECT * FROM payments WHERE purpose = 'tournament_entry' AND status = 'paid'")
+      .all() as any[];
+    let refunded = 0;
+    for (const payment of rows) {
+      const meta = parseJson<Record<string, any>>(payment.meta, {});
+      if (Number(meta.tournamentId) !== Number(tournamentId)) continue;
+      const refundCents = payment.amount_cents || 0;
+      if (refundCents <= 0) continue;
+      const now = nowIso();
+      const info = db
+        .prepare("INSERT INTO refunds (payment_id, user_id, amount_cents, reason, status, admin_note, created_at, resolved_at, resolved_by) VALUES (?, ?, ?, ?, 'approved', ?, ?, ?, NULL)")
+        .run(payment.id, payment.user_id, refundCents, reason, 'Automatic refund.', now, now);
+      const refundId = Number(info.lastInsertRowid);
+      db.prepare("UPDATE payments SET status = 'refunded' WHERE id = ?").run(payment.id);
+      addLedger(payment.user_id, 'refund', refundCents, `Refund · ${meta.summary || 'Tournament entry'} (${reason})`, 'refund', refundId);
+      notify(
+        payment.user_id,
+        'refund_update',
+        'Tournament cancelled, entry refunded',
+        `The tournament was cancelled before the first battle, so your full ${formatMoney(refundCents)} entry fee is refunded. Receipt ${payment.receipt_code || payment.id}.`,
+        '/wallet',
+      );
+      if (payment.provider === 'stripe') refundStripePayment(payment, refundCents);
+      refunded += 1;
+    }
+    return refunded;
+  });
+  return tx();
+}
+
 // ---------------------------------------------------------------------------
 // Featured battle slots (homepage feature + prime time)
 // ---------------------------------------------------------------------------
@@ -1724,7 +1758,10 @@ export function runMoneyClock(): void {
     try {
       const count = tournamentEntries(t.id).length;
       if (count >= 2) startTournament(t.id);
-      else db.prepare("UPDATE tournaments SET status = 'cancelled', finished_at = ? WHERE id = ? AND status = 'upcoming'").run(nowIso(), t.id);
+      else {
+        db.prepare("UPDATE tournaments SET status = 'cancelled', finished_at = ? WHERE id = ? AND status = 'upcoming'").run(nowIso(), t.id);
+        refundTournamentEntries(t.id, 'the tournament was cancelled at start time with fewer than 2 songs');
+      }
     } catch (err) {
       console.error('Tournament start failed', t.id, err);
     }

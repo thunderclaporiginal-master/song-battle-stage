@@ -6,7 +6,7 @@ import { useAuth } from '../auth';
 import { goToCheckout, isLocalTestMode, ManageSubscriptionButton, PayLegalLinks, usePaymentMode } from '../payments';
 import ChatPanel from '../components/ChatPanel';
 import PageArt from '../components/PageArt';
-import { FANPASS_RULE, VOTE_RULE } from '../ruleCopy';
+import { FANPASS_RULE, PREDICTION_POINTS_RULE, VOTE_RULE } from '../ruleCopy';
 
 const TEST_CARD = '4242 4242 4242 4242';
 
@@ -349,7 +349,10 @@ export default function FanPass() {
                   ))}
                 </div>
               )}
-              <p className="field-hint">Predictions are just for fun and Best Ear status. They never change votes or results. Predictions close once you vote.</p>
+              <p className="field-hint">
+                {PREDICTION_POINTS_RULE} Predictions are just for fun and Best Ear status. They never change votes or results. Predictions close once you
+                vote.
+              </p>
             </section>
 
             <section className="card stage4-card">

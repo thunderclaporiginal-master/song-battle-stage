@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { ArrowRight, BarChart3, Check, CreditCard, Image as ImageIcon, Radio, ShieldCheck, Sparkles } from 'lucide-react';
 import { api, errorMessage, formatCents } from '../api';
 import PageArt from '../components/PageArt';
-import { FEE_RULE, ROOM_RULE } from '../ruleCopy';
+import { FEE_RULE, ROOM_DETAILS, ROOM_RULE } from '../ruleCopy';
 import { useAuth } from '../auth';
 import { goToCheckout, isLocalTestMode, PayLegalLinks, usePaymentMode } from '../payments';
 import { GENRES } from '../types';
@@ -203,6 +203,11 @@ export default function Rooms() {
             <strong>Free to fans:</strong> Public chat and voting are free for every account. The paid private room buys host controls only, not votes.
             Hosts and moderators cannot remove a vote.
           </span>
+        </div>
+
+        <div className="notice notice-gold">
+          <ShieldCheck size={15} />
+          <span>{ROOM_DETAILS}</span>
         </div>
 
         <div className="notice notice-gold">
