@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom';
 import { ArrowRight, BarChart3, Check, CreditCard, Headphones, Image as ImageIcon, Megaphone, ShieldCheck, Sparkles } from 'lucide-react';
 import { api, errorMessage, formatCents } from '../api';
+import PageArt from '../components/PageArt';
 import { useAuth } from '../auth';
 import { goToCheckout, isLocalTestMode, PayLegalLinks, usePaymentMode } from '../payments';
 import { GENRES } from '../types';
@@ -279,6 +280,7 @@ export default function Sponsors() {
             Sponsor a genre night, a live battle, or the homepage spotlight. Your banner, logo, name, and button show clean in page flow. They never
             cover a battle. Every sponsor is checked first.
           </p>
+          <PageArt name="sponsors" />
         </div>
 
         <div className="notice notice-gold">

@@ -787,6 +787,7 @@ select option {
   font-size: 14px;
   font-weight: 600;
   color: var(--muted);
+  white-space: nowrap;
   transition: color 0.16s ease, background 0.16s ease;
 }
 
@@ -796,6 +797,50 @@ select option {
 }
 
 .nav-link.active {
+  color: var(--gold-2);
+  background: rgba(247, 183, 51, 0.1);
+}
+
+/* "More" menu for the paid parts: tournaments, rooms, Fan Pass, Creator Pro, sponsors. */
+.nav-more {
+  position: relative;
+  display: inline-flex;
+}
+
+.nav-more-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  font-family: inherit;
+  line-height: inherit;
+}
+
+.nav-more-btn svg {
+  transition: transform 0.16s ease;
+}
+
+.nav-more-btn[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+
+.nav-more-menu {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  top: calc(100% + 12px);
+  width: 220px;
+  padding: 8px;
+  border-radius: 16px;
+  background: #1b1127;
+  border: 1px solid var(--line-strong);
+  box-shadow: var(--shadow);
+  z-index: 70;
+}
+
+.nav-more-menu .dropdown-item.active {
   color: var(--gold-2);
   background: rgba(247, 183, 51, 0.1);
 }
@@ -911,6 +956,16 @@ select option {
   border-bottom: 1px solid var(--line);
   background: none;
   text-align: left;
+}
+
+.mobile-drawer-label {
+  display: block;
+  padding: 14px 8px 4px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--muted-2);
 }
 
 .mobile-drawer-auth {
@@ -1157,6 +1212,18 @@ select option {
   color: var(--gold);
 }
 
+/* One icon style for every inline empty state: a gold icon in a soft round badge. */
+.empty-state > svg:first-child {
+  box-sizing: content-box;
+  width: 26px;
+  height: 26px;
+  padding: 12px;
+  border-radius: 50%;
+  background: rgba(247, 183, 51, 0.08);
+  border: 1px solid rgba(247, 183, 51, 0.24);
+  flex: 0 0 auto;
+}
+
 .empty-state h3 {
   font-family: var(--font-display);
   font-weight: 400;
@@ -1169,6 +1236,142 @@ select option {
   max-width: 430px;
   font-size: 14px;
   margin-bottom: 6px;
+}
+
+/* Poster tile art (Sheet 2 graphics). One tile per page. */
+.page-art {
+  flex: 0 0 auto;
+  width: 300px;
+  max-width: 100%;
+  margin: 0;
+  border-radius: 16px;
+  overflow: hidden;
+  border: 1px solid rgba(245, 185, 66, 0.45);
+  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.5);
+  background: #080604;
+}
+
+.page-art img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.section-head .page-art {
+  align-self: center;
+}
+
+.section-head:has(.page-art) .section-sub {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.empty-state .page-art {
+  width: 260px;
+  margin-bottom: 10px;
+}
+
+.upload-head-art {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+}
+
+.upload-head-art > div {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.upload-head-art .page-art {
+  width: 280px;
+}
+
+@media (max-width: 900px) {
+  .page-art,
+  .upload-head-art .page-art {
+    width: 240px;
+  }
+}
+
+@media (max-width: 720px) {
+  .page-art,
+  .upload-head-art .page-art {
+    width: 100%;
+    max-width: 320px;
+  }
+
+  .section-head .page-art {
+    align-self: center;
+  }
+
+  .empty-state .page-art {
+    width: 100%;
+    max-width: 300px;
+  }
+
+  .upload-head-art {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .upload-head-art .page-art {
+    align-self: center;
+    margin-top: 4px;
+  }
+}
+
+.art-gallery-section {
+  padding-top: 12px;
+}
+
+.art-gallery {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.art-gallery-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  color: var(--text);
+  text-decoration: none;
+}
+
+.art-gallery-card .page-art {
+  width: 100%;
+  transition: transform 0.15s ease;
+}
+
+.art-gallery-card:hover .page-art {
+  transform: translateY(-3px);
+}
+
+.art-gallery-card > span {
+  font-family: var(--font-display);
+  font-size: 1.05rem;
+  letter-spacing: 0.04em;
+  text-align: center;
+  color: var(--gold);
+}
+
+@media (max-width: 900px) {
+  .art-gallery {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+  }
+}
+
+@media (max-width: 560px) {
+  .art-gallery {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .art-gallery-card > span {
+    font-size: 0.92rem;
+  }
 }
 
 .empty-actions {

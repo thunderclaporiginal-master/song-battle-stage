@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { api, countdown, errorMessage, formatCents } from '../api';
 import SiteShareButton from '../components/SiteShareButton';
+import PageArt from '../components/PageArt';
 import { useAuth } from '../auth';
 import {
   canInstall,
@@ -257,6 +258,7 @@ export default function Tonight() {
         <p className="section-sub">
           Live battles, room nights, and what is coming up. Times show in your local time. Join free to listen, chat, and vote.
         </p>
+        <PageArt name="tonight" />
       </div>
 
       {error && (

@@ -15,6 +15,7 @@ import {
   Wallet as WalletIcon,
 } from 'lucide-react';
 import { api, cleanErrorMessage, errorMessage, formatCents, timeAgo } from '../api';
+import PageArt from '../components/PageArt';
 import { useAuth } from '../auth';
 import type { WalletData, WalletPayment, WalletPayout } from '../types';
 
@@ -318,6 +319,7 @@ export default function Wallet() {
         <p className="section-sub">
           Money buys stage, status, and access. It never buys votes or wins.
         </p>
+        <PageArt name="wallet" />
       </div>
 
       {error && (

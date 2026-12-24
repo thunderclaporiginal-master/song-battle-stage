@@ -5,6 +5,7 @@ import { api, errorMessage, formatCents } from '../api';
 import { useAuth } from '../auth';
 import { goToCheckout, isLocalTestMode, ManageSubscriptionButton, PayLegalLinks, usePaymentMode } from '../payments';
 import ChatPanel from '../components/ChatPanel';
+import PageArt from '../components/PageArt';
 
 const TEST_CARD = '4242 4242 4242 4242';
 
@@ -180,6 +181,7 @@ export default function FanPass() {
           <p className="section-sub">
             {price}/month{localTest ? ' in test mode' : ''}. Status and access for real fans.
           </p>
+          <PageArt name="fan-pass" />
         </div>
 
         {error && (

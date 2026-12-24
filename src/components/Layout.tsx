@@ -5,6 +5,7 @@ import {
   Bell,
   CalendarDays,
   CheckCheck,
+  ChevronDown,
   Home,
   LogOut,
   Megaphone,
@@ -45,11 +46,16 @@ export default function Layout() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
   const [notifs, setNotifs] = useState<NotificationItem[]>([]);
   const [unread, setUnread] = useState(0);
   const menuRef = useRef<HTMLDivElement>(null);
   const notifRef = useRef<HTMLDivElement>(null);
+  const moreRef = useRef<HTMLDivElement>(null);
   const location = useLocation();
+  const moreActive = ['/tournaments', '/rooms', '/fan-pass', '/pro', '/sponsors', '/admin'].some(
+    (p) => location.pathname === p || location.pathname.startsWith(`${p}/`)
+  );
   const navigate = useNavigate();
   // The fixed bottom bar covers login fields and demo buttons on phones, so hide it on auth pages.
   const isAuthPage = ['/login', '/register', '/forgot-password', '/reset-password'].includes(location.pathname);
@@ -75,6 +81,7 @@ export default function Layout() {
     setMenuOpen(false);
     setMobileOpen(false);
     setNotifOpen(false);
+    setMoreOpen(false);
   }, [location.pathname, location.search]);
 
   useEffect(() => {
@@ -163,14 +170,15 @@ export default function Layout() {
   }, []);
 
   useEffect(() => {
-    if (!menuOpen && !notifOpen) return;
+    if (!menuOpen && !notifOpen && !moreOpen) return;
     const onClick = (e: MouseEvent) => {
       if (menuOpen && menuRef.current && !menuRef.current.contains(e.target as Node)) setMenuOpen(false);
       if (notifOpen && notifRef.current && !notifRef.current.contains(e.target as Node)) setNotifOpen(false);
+      if (moreOpen && moreRef.current && !moreRef.current.contains(e.target as Node)) setMoreOpen(false);
     };
     document.addEventListener('mousedown', onClick);
     return () => document.removeEventListener('mousedown', onClick);
-  }, [menuOpen, notifOpen]);
+  }, [menuOpen, notifOpen, moreOpen]);
 
   useEffect(() => {
     if (!user) {
@@ -198,6 +206,7 @@ export default function Layout() {
 
   const toggleNotifs = async () => {
     setMenuOpen(false);
+    setMoreOpen(false);
     setNotifOpen((v) => !v);
     await loadNotifs();
   };
@@ -253,33 +262,48 @@ export default function Layout() {
             <NavLink to="/leaderboards" className={navClass}>
               Leaderboards
             </NavLink>
-            <NavLink to="/tournaments" className={navClass}>
-              Tournaments
-            </NavLink>
-            <NavLink to="/rooms" className={navClass}>
-              Rooms
-            </NavLink>
-            <NavLink to="/fan-pass" className={navClass}>
-              Fan Pass
-            </NavLink>
-            {user && (
-              <NavLink to="/challenges" className={navClass}>
-                Challenges
-              </NavLink>
-            )}
             <NavLink to="/upload" className={navClass}>
               Upload
             </NavLink>
-            {user?.role === 'admin' && (
-              <NavLink to="/admin" className={navClass}>
-                Admin
-              </NavLink>
-            )}
-            {user && (
-              <NavLink to="/me" className={navClass}>
-                My Stage
-              </NavLink>
-            )}
+            <div className="nav-more" ref={moreRef}>
+              <button
+                type="button"
+                className={`nav-link nav-more-btn ${moreActive || moreOpen ? 'active' : ''}`}
+                aria-expanded={moreOpen}
+                aria-haspopup="menu"
+                onClick={() => {
+                  setMoreOpen((v) => !v);
+                  setMenuOpen(false);
+                  setNotifOpen(false);
+                }}
+              >
+                More <ChevronDown size={15} />
+              </button>
+              {moreOpen && (
+                <div className="nav-more-menu" role="menu">
+                  <NavLink to="/tournaments" className="dropdown-item" role="menuitem">
+                    <Trophy size={16} /> Tournaments
+                  </NavLink>
+                  <NavLink to="/rooms" className="dropdown-item" role="menuitem">
+                    <Radio size={16} /> Battle rooms
+                  </NavLink>
+                  <NavLink to="/fan-pass" className="dropdown-item" role="menuitem">
+                    <Sparkles size={16} /> Fan Pass
+                  </NavLink>
+                  <NavLink to="/pro" className="dropdown-item" role="menuitem">
+                    <BadgeCheck size={16} /> Creator Pro
+                  </NavLink>
+                  <NavLink to="/sponsors" className="dropdown-item" role="menuitem">
+                    <Megaphone size={16} /> Sponsor slots
+                  </NavLink>
+                  {user?.role === 'admin' && (
+                    <NavLink to="/admin" className="dropdown-item" role="menuitem">
+                      <ShieldAlert size={16} /> Review queue
+                    </NavLink>
+                  )}
+                </div>
+              )}
+            </div>
           </nav>
 
           <div className="header-actions">
@@ -338,6 +362,7 @@ export default function Layout() {
                     onClick={() => {
                       setMenuOpen((v) => !v);
                       setNotifOpen(false);
+                      setMoreOpen(false);
                     }}
                     aria-expanded={menuOpen}
                     aria-label="Account menu"
@@ -439,6 +464,7 @@ export default function Layout() {
             <Link to="/leaderboards" className="mobile-drawer-link">
               <Trophy size={18} /> Leaderboards
             </Link>
+            <span className="mobile-drawer-label">More</span>
             <Link to="/tournaments" className="mobile-drawer-link">
               <CalendarDays size={18} /> Tournaments
             </Link>

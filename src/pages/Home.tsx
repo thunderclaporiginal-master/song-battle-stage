@@ -7,6 +7,8 @@ import SongCover from '../components/SongCover';
 import IntroOverlay from '../components/IntroOverlay';
 import SponsorSlot from '../components/SponsorSlot';
 import SiteShareButton from '../components/SiteShareButton';
+import PageArt from '../components/PageArt';
+import ArtGallery from '../components/ArtGallery';
 import type { Battle, Champion, GenreOverview, LeaderRow, Song } from '../types';
 import { CATEGORY_META } from '../types';
 
@@ -262,7 +264,7 @@ export default function Home() {
               </div>
             ) : (
               <div className="spotlight empty-spotlight card">
-                <Crown size={40} />
+                <PageArt name="home-stage" className="empty-art" />
                 <h3>The stage is warming up</h3>
                 <p>No battle is live right now. Upload a song to start the next one.</p>
                 <Link to="/upload" className="btn btn-gold">
@@ -313,7 +315,7 @@ export default function Home() {
           </div>
         ) : (
           <div className="empty-state card">
-            <Radio size={30} />
+            <PageArt name="live-battles" className="empty-art" />
             <h3>{featured ? 'No other battles live yet' : 'No battles live right now'}</h3>
             <p>
               {featured
@@ -331,7 +333,7 @@ export default function Home() {
         <div className="section-head compact">
           <div>
             <span className="section-kicker">
-              <Sparkles size={14} /> Tournaments · Creator Pro · Wallet
+              <Sparkles size={14} /> More ways on stage
             </span>
             <h2 className="display section-title">MORE STAGE. SAME FAIR VOTES.</h2>
           </div>
@@ -355,19 +357,6 @@ export default function Home() {
             <small>Send an optional tip to an artist during a live battle. A tip never counts as a vote. Book a Featured slot ($4.99 / 24 hours, $9.99 / 72 hours) or Prime Time ($14.99 / 72 hours). Wallet balance, payouts, and receipts.</small>
             <span className="card-go">Open wallet <ArrowRight size={15} /></span>
           </Link>
-        </div>
-      </section>
-
-      <section className="section container m3-home-section stage4-home-section">
-        <div className="section-head compact">
-          <div>
-            <span className="section-kicker">
-              <Sparkles size={14} /> Sponsors · Fan Pass · Battle rooms
-            </span>
-            <h2 className="display section-title">YOUR NIGHT. YOUR ROOM. YOUR FANS.</h2>
-          </div>
-        </div>
-        <div className="m3-home-grid stage4-home-grid">
           <Link to="/sponsors" className="card card-hover m3-home-card">
             <Megaphone size={22} />
             <strong>Sponsor slots</strong>
@@ -602,20 +591,7 @@ export default function Home() {
         )}
       </section>
 
-      <section className="cta-band">
-        <div className="container cta-band-inner">
-          <div>
-            <span className="section-kicker">
-              <Upload size={14} /> For creators
-            </span>
-            <h2 className="display cta-title">THINK YOUR SONG CAN BEAT THE ROOM?</h2>
-            <p>Upload an MP3, WAV, or M4A. Declare your category honestly. We handle the loudness, duplicate scan, and the random side placement for left and right.</p>
-          </div>
-          <Link to="/upload" className="btn btn-gold btn-lg">
-            <Upload size={19} /> Put it on stage
-          </Link>
-        </div>
-      </section>
+      <ArtGallery />
     </div>
   );
 }

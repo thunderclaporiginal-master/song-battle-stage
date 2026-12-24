@@ -106,9 +106,45 @@ export default function ShareMenu({ targetType, targetId, title, label = 'Share'
         return;
       }
       if (channel === 'tiktok') {
+        // Copy the caption + tracked link, then try to open the phone share sheet
+        // with the card image so TikTok opens ready for a photo post.
         const ok = await copyText(shareText);
-        window.open('https://www.tiktok.com/', '_blank', 'noopener,noreferrer');
-        setNotice(ok ? 'Caption and link copied. Paste into TikTok.' : `Opening TikTok. Copy this link: ${url}`);
+        const fileName = `song-face-off-${targetType}-${targetId}.png`;
+        const fallback = (saved: boolean) => {
+          window.open('https://www.tiktok.com/', '_blank', 'noopener,noreferrer');
+          setNotice(
+            ok
+              ? saved
+                ? 'Caption and link copied. Card image saved. Open TikTok and post the image.'
+                : 'Caption and link copied. Paste into TikTok. To post the card image, tap “Save share card” first.'
+              : `Opening TikTok. Copy this link: ${url}`,
+          );
+        };
+        try {
+          const imgRes = await fetch(cardUrl);
+          if (imgRes.ok) {
+            const blob = await imgRes.blob();
+            const file = new File([blob], fileName, { type: 'image/png' });
+            const nav = navigator as any;
+            if (nav.canShare && nav.canShare({ files: [file] })) {
+              await nav.share({ files: [file], text: shareText });
+              setNotice('Card image and caption are ready. Pick TikTok and post.');
+              return;
+            }
+            // No share sheet here: save the card image so it can be posted by hand.
+            const dl = document.createElement('a');
+            dl.href = cardUrl;
+            dl.download = fileName;
+            document.body.appendChild(dl);
+            dl.click();
+            document.body.removeChild(dl);
+            fallback(true);
+            return;
+          }
+        } catch (err: any) {
+          if (err?.name === 'AbortError') return;
+        }
+        fallback(false);
         return;
       }
       if (channel === 'instagram') {

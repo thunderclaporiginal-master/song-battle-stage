@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, CalendarClock, Crown, RefreshCw, Ticket, Trophy, Users } from 'lucide-react';
 import { api, errorMessage, formatCents } from '../api';
+import PageArt from '../components/PageArt';
 import type { Tournament } from '../types';
 
 function startLabel(t: Tournament): string {
@@ -96,6 +97,7 @@ export default function Tournaments() {
           automatically. How prizes work: each entry pays the card fee first. The rest goes into the prize pool. We take a 15% platform
           cut. The champion gets 70% of what is left, and the runner-up gets 30%.
         </p>
+        <PageArt name="tournaments" />
       </div>
 
       <div className="notice notice-info">

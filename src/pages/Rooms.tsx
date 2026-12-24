@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom';
 import { ArrowRight, BarChart3, Check, CreditCard, Image as ImageIcon, Radio, ShieldCheck, Sparkles } from 'lucide-react';
 import { api, errorMessage, formatCents } from '../api';
+import PageArt from '../components/PageArt';
 import { useAuth } from '../auth';
 import { goToCheckout, isLocalTestMode, PayLegalLinks, usePaymentMode } from '../payments';
 import { GENRES } from '../types';
@@ -193,6 +194,7 @@ export default function Rooms() {
             system automates battles, voting, reveal, chat, and the payout record. Join free to chat and vote. New creators get 1 free first battle.
             After that, creators pay $5.00 per battle.
           </p>
+          <PageArt name="rooms" />
         </div>
 
         <div className="notice notice-gold">

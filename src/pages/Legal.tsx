@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
 import { ArrowRight, FileText } from 'lucide-react';
+import PageArt from '../components/PageArt';
 
 export type LegalDoc = 'how' | 'terms' | 'privacy' | 'rules' | 'copyright' | 'refunds' | 'contest';
 
@@ -482,6 +483,7 @@ export default function Legal({ doc }: { doc: LegalDoc }) {
           <h1 className="display section-title">{d.title}</h1>
         </div>
         {d.updated && <p className="section-sub">Last updated: {d.updated}</p>}
+        {doc === 'how' && <PageArt name="how-it-works" />}
       </div>
 
       <div className="card legal-card">

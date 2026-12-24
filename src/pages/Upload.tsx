@@ -16,6 +16,7 @@ import {
   X,
 } from 'lucide-react';
 import { api, errorMessage } from '../api';
+import PageArt from '../components/PageArt';
 import { useAuth } from '../auth';
 import { CATEGORY_META, GENRES, type Song } from '../types';
 
@@ -241,14 +242,17 @@ export default function Upload() {
 
   return (
     <div className="upload-page">
-      <div className="container upload-head">
-        <span className="section-kicker">
-          <UploadCloud size={14} /> Creator studio
-        </span>
-        <h1 className="display upload-title">PUT YOUR SONG ON STAGE</h1>
-        <p>
-          Released as <strong>{user.name}</strong> · {user.isPro ? 'Creator Pro' : 'Free plan'} · {user.songsCount}/{songLimit} active songs used
-        </p>
+      <div className="container upload-head upload-head-art">
+        <div>
+          <span className="section-kicker">
+            <UploadCloud size={14} /> Creator studio
+          </span>
+          <h1 className="display upload-title">PUT YOUR SONG ON STAGE</h1>
+          <p>
+            Released as <strong>{user.name}</strong> · {user.isPro ? 'Creator Pro' : 'Free plan'} · {user.songsCount}/{songLimit} active songs used
+          </p>
+        </div>
+        <PageArt name="upload" />
       </div>
 
       <div className="container upload-layout">

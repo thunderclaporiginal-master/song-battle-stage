@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { Award, Crown, Headphones, Sparkles, Trophy, Vote } from 'lucide-react';
 import { api, errorMessage, timeAgo } from '../api';
+import PageArt from '../components/PageArt';
 import type { LeaderboardData, LeaderRow } from '../types';
 
 function CreatorBoard({ title, subtitle, rows, icon }: { title: string; subtitle: string; rows: LeaderRow[]; icon: ReactNode }) {
@@ -127,6 +128,7 @@ export default function Leaderboards() {
           <h2 className="display section-title">THE BOARDS</h2>
         </div>
         <p className="section-sub">By genre, by category, top voter, and Best Ear. Every finished battle updates the boards automatically.</p>
+        <PageArt name="boards" />
       </div>
 
       <div className="filter-block">

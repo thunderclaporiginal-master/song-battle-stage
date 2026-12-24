@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, Crown, Mic2, Music2, Radio, Sparkles } from 'lucide-react';
 import { api, errorMessage } from '../api';
+import PageArt from '../components/PageArt';
 import type { GenreOverview } from '../types';
 
 export default function Genres() {
@@ -38,6 +39,7 @@ export default function Genres() {
         <p className="section-sub">
           Every song battles its own genre by default. Open Genre is a choice, never a force. What-cha-Wanna-call-it battles What-cha-Wanna-call-it by default.
         </p>
+        <PageArt name="genres" />
       </div>
       {error && (
         <div className="form-error" role="alert">

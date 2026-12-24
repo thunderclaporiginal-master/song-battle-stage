@@ -15,6 +15,7 @@ import {
   Wallet as WalletIcon,
 } from 'lucide-react';
 import { api, cleanErrorMessage, errorMessage, formatCents } from '../api';
+import PageArt from '../components/PageArt';
 import { useAuth } from '../auth';
 import { goToCheckout, isLocalTestMode, ManageSubscriptionButton, PayLegalLinks, usePaymentMode } from '../payments';
 
@@ -136,6 +137,7 @@ export default function CreatorPro() {
           $9.99 per month{localTest ? ' in test mode' : ''}. Money buys stage, status, and access. It never buys votes or wins. Join free to chat and vote.
           New creators get 1 free first battle. After that, creators pay $5.00 per battle.
         </p>
+        <PageArt name="creator-pro" />
       </div>
 
       <div className={`card m3-plan-card ${isPro ? 'active' : ''}`}>
