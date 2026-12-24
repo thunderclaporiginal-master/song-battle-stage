@@ -91,9 +91,9 @@ export const PRICING = {
   // New earnings from tips, song sales, and prizes wait this many days before a payout request.
   payoutHoldDays: Number(process.env.SBS_PAYOUT_HOLD_DAYS ?? 7),
   featured: {
-    feature_24h: { hours: 24, cents: 499, label: 'Featured battle slot · 24 hours', blurb: 'Homepage spotlight for 24 hours.', primeTime: false },
-    feature_72h: { hours: 72, cents: 999, label: 'Featured battle slot · 72 hours', blurb: 'Homepage spotlight for 72 hours.', primeTime: false },
-    prime_time: { hours: 72, cents: 1499, label: 'Prime time slot · 72 hours', blurb: 'Prime Time homepage feature for 72 hours.', primeTime: true },
+    feature_24h: { hours: 24, cents: 499, label: 'Spotlight · 24 hours', blurb: 'Homepage spotlight for 24 hours.', primeTime: false },
+    feature_72h: { hours: 72, cents: 999, label: 'Spotlight · 72 hours', blurb: 'Homepage spotlight for 72 hours.', primeTime: false },
+    prime_time: { hours: 72, cents: 1499, label: 'Prime Time spotlight · 72 hours', blurb: 'Prime Time homepage spotlight for 72 hours.', primeTime: true },
   },
   store: { songMinCents: 100, songMaxCents: 50000, days: 30 },
   // Launch sponsor prices. They are lower on purpose to get the first sponsors on stage.

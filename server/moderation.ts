@@ -83,6 +83,7 @@ function serializeReport(row: any): any {
             creatorId: song.creator_id,
             creatorName: creator?.name || 'Unknown',
             coverUrl: song.cover_url || null,
+            labelNote: song.label_note || null,
           }
         : null,
       creator: publicUser(creator),

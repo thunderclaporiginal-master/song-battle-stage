@@ -26,7 +26,7 @@ const LEDGER_LABELS: Record<string, string> = {
   prize: 'Prize payout',
   entry_fee: 'Tournament entry',
   plan_purchase: 'Creator Pro plan',
-  featured_purchase: 'Paid placement',
+  featured_purchase: 'Paid spotlight',
   payout_requested: 'Payout requested',
   payout_refund: 'Payout returned to wallet',
   refund: 'Refund',
@@ -109,7 +109,7 @@ function ReceiptCard({ p, onRefund, busy }: { p: WalletPayment; onRefund: (p: Wa
         <p className="muted small m3-receipt-note">Artist Store add-on for one month. Sell your own songs on your profile. No platform cut on song sales.</p>
       )}
       {p.purpose === 'promotion' && p.status === 'paid' && (
-        <p className="muted small m3-receipt-note">Paid placement is always labeled. It buys stage and reach only. It cannot pick an opponent, change preview order, give an advantage, or affect matching. It never buys votes or wins.</p>
+        <p className="muted small m3-receipt-note">Paid spotlight is always labeled. It buys stage and reach only. It never enters a song in a battle. Battle entry is separate. It cannot pick an opponent, change preview order, give an advantage, or affect matching. It never buys votes or wins.</p>
       )}
       {p.purpose === 'fan_pass' && p.status === 'paid' && (
         <p className="muted small m3-receipt-note">Fan Pass monthly plan. PASS badge, private Fan Lounge, Finals Night predictions, and battle replay only. Finals Night is free for every verified account: watch, chat, and vote. Regular battle predictions stay free. Fan Pass never buys votes or wins.</p>
@@ -417,7 +417,7 @@ export default function Wallet() {
                 <div className="empty-state card">
                   <ReceiptText size={26} />
                   <h3>No payments yet</h3>
-                  <p>Enter a tournament, book a paid placement slot, or send a tip. Your receipts land here.</p>
+                  <p>Enter a tournament, book a paid spotlight, or send a tip. Your receipts land here.</p>
                   <Link to="/tournaments" className="btn btn-gold">
                     See tournaments <ArrowRight size={15} />
                   </Link>
@@ -499,7 +499,7 @@ export default function Wallet() {
                 <div className="empty-state card">
                   <HandCoins size={26} />
                   <h3>No money activity yet</h3>
-                  <p>Tips, prizes, entries, paid placement, and payouts show up here.</p>
+                  <p>Tips, prizes, entries, paid spotlight, and payouts show up here.</p>
                   <Link to="/upload" className="btn btn-outline">
                     Upload a song <ArrowRight size={15} />
                   </Link>

@@ -706,17 +706,17 @@ function applyFeatured(payment: any, opts: { notifyUser?: boolean } = {}): void 
     hours,
     primeTime ? 1 : 0,
   );
-  addLedger(payment.user_id, 'featured_purchase', -payment.amount_cents, `Featured slot · "${battle.title}"`, 'payment', payment.id);
-  addLedger(platformLedgerUserId(), 'platform_fee', payment.platform_fee_cents, `Featured slot payment #${payment.id} (after card fee)`, 'payment', payment.id);
+  addLedger(payment.user_id, 'featured_purchase', -payment.amount_cents, `Paid spotlight · "${battle.title}"`, 'payment', payment.id);
+  addLedger(platformLedgerUserId(), 'platform_fee', payment.platform_fee_cents, `Paid spotlight payment #${payment.id} (after card fee)`, 'payment', payment.id);
   notify(
     payment.user_id,
     'featured_booked',
-    primeTime ? 'Prime time slot booked' : 'Featured slot booked',
-    `"${battle.title}" is on the homepage${primeTime ? ' in Prime Time' : ''} until ${new Date(until).toLocaleString()}. Receipt ${payment.receipt_code}.`,
+    primeTime ? 'Prime Time spotlight booked' : 'Spotlight booked',
+    `"${battle.title}" has a paid spotlight on the homepage${primeTime ? ' in Prime Time' : ''} until ${new Date(until).toLocaleString()}. Receipt ${payment.receipt_code}.`,
     `/battle/${battle.id}`,
   );
   if (opts.notifyUser) {
-    notify(payment.user_id, 'payment_receipt', 'Payment complete', `Featured slot paid. Receipt ${payment.receipt_code}.`, '/wallet');
+    notify(payment.user_id, 'payment_receipt', 'Payment complete', `Paid spotlight paid. Receipt ${payment.receipt_code}.`, '/wallet');
   }
   broadcast('lobby:update', { battleId: battle.id, event: 'featured' });
 }
@@ -830,13 +830,13 @@ export function promoteTarget(userId: number, input: any): any {
         pkg.primeTime ? 1 : 0,
         song.id,
       );
-      addLedger(userId, 'promotion_purchase', -payment.amount_cents, `Song promotion · "${song.title}"`, 'payment', payment.id);
-      addLedger(platformLedgerUserId(), 'platform_fee', payment.platform_fee_cents, `Song promotion payment #${payment.id} (after card fee)`, 'payment', payment.id);
+      addLedger(userId, 'promotion_purchase', -payment.amount_cents, `Paid spotlight · "${song.title}"`, 'payment', payment.id);
+      addLedger(platformLedgerUserId(), 'platform_fee', payment.platform_fee_cents, `Paid spotlight payment #${payment.id} (after card fee)`, 'payment', payment.id);
       notify(
         userId,
         'promotion_booked',
-        pkg.primeTime ? 'Song Prime Time booked' : 'Song promotion booked',
-        `"${song.title}" is promoted on the stage${pkg.primeTime ? ' in Prime Time' : ''} until ${new Date(until).toLocaleString()}. Receipt ${payment.receipt_code}. Promotion buys reach, never votes or wins.`,
+        pkg.primeTime ? 'Prime Time spotlight booked' : 'Spotlight booked',
+        `"${song.title}" has a paid spotlight on the stage${pkg.primeTime ? ' in Prime Time' : ''} until ${new Date(until).toLocaleString()}. Receipt ${payment.receipt_code}. A paid spotlight buys reach, never votes or wins, and never enters a song in a battle.`,
         `/song/${song.id}`,
       );
       broadcast('lobby:update', { songId: song.id, event: 'promotion' });
@@ -851,8 +851,8 @@ export function promoteTarget(userId: number, input: any): any {
     primeTime: pkg.primeTime,
     promotedUntil: updated.promoted_until,
     message: pkg.primeTime
-      ? `Song Prime Time booked. This song is promoted on the stage in Prime Time. Receipt ${payment.receipt_code}.`
-      : `Song promotion booked. This song is promoted on the stage. Receipt ${payment.receipt_code}.`,
+      ? `Prime Time spotlight booked. This song has a paid spotlight on the stage in Prime Time. Receipt ${payment.receipt_code}.`
+      : `Spotlight booked. This song has a paid spotlight on the stage. Receipt ${payment.receipt_code}.`,
   };
 }
 

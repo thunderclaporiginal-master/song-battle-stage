@@ -79,6 +79,11 @@ function ReportCard({ report, onResolved }: { report: Report; onResolved: () => 
                 by {song.creatorName} · genre: <em>{song.genre}</em> · category: <em>{song.category}</em> · status: {song.status}
                 {song.openGenre ? ' · Open Genre on' : ''}
               </small>
+              {song.labelNote && (
+                <p className="admin-details">
+                  <strong>Upload label note:</strong> {song.labelNote}
+                </p>
+              )}
             </>
           )}
           {report.targetType === 'message' && (

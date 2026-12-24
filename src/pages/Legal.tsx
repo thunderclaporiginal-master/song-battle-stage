@@ -166,7 +166,7 @@ const DOCS: Record<LegalDoc, Doc> = {
       {
         title: '4. Payments, prices, and billing',
         bullets: [
-          'Prices show on the site before you pay. Current prices are: battle entry $5.00 per battle (first regular battle free), weekend tournament entry $5.00 per tournament, Creator Pro $9.99 per month (includes 4 battles monthly), Artist Store $4.99 per month (separate add-on, not included in Creator Pro), Fan Pass $4.99 per month, battle room $9.99 per 30 days, Paid placement slot $4.99 for 24 hours or $9.99 for 72 hours, Prime Time $14.99 for 72 hours, and sponsor slots as shown on the sponsor page.',
+          'Prices show on the site before you pay. Current prices are: battle entry $5.00 per battle (first regular battle free), weekend tournament entry $5.00 per tournament, Creator Pro $9.99 per month (includes 4 battles monthly), Artist Store $4.99 per month (separate add-on, not included in Creator Pro), Fan Pass $4.99 per month, battle room $9.99 per 30 days, Paid spotlight $4.99 for 24 hours or $9.99 for 72 hours, Prime Time spotlight $14.99 for 72 hours, and sponsor slots as shown on the sponsor page.',
           PRIZE_FORMULA + ' ' + PRIZE_EXAMPLE,
           BRACKET_RULE,
           FEE_RULE,
@@ -420,7 +420,7 @@ const DOCS: Record<LegalDoc, Doc> = {
           STORE_DETAILS,
           'Fan Pass: $4.99 per month. Adds status, access, and predictions only. Finals Night voting is free for every verified account. Fan Pass adds no vote gate and no extra vote weight.',
           'Battle room: $9.99 per 30 days. Buys host controls only. Public chat and voting are free for every account. Hosts and moderators cannot remove a vote.',
-          'Paid placement slot: $4.99 for 24 hours or $9.99 for 72 hours. Prime Time: $14.99 for 72 hours. Paid placement is always labeled and never buys votes or wins.',
+          'Paid spotlight: $4.99 for 24 hours or $9.99 for 72 hours. Prime Time spotlight: $14.99 for 72 hours. Paid spotlight is always labeled, never enters a song in a battle, and never buys votes or wins.',
           'Sponsor slots: prices show on the sponsor page before you pay.',
           'Tips: from $1.00 to $500.00. A tip never counts as a vote.',
         ],
@@ -511,7 +511,7 @@ const DOCS: Record<LegalDoc, Doc> = {
         ],
       },
       {
-        title: '6. Paid placement and sponsors',
+        title: '6. Paid spotlight and sponsors',
         paragraphs: [PLACEMENT_RULE + ' ' + PLACEMENT_DETAILS, SPONSOR_RULE],
       },
       {

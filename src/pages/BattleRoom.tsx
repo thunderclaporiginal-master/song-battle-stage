@@ -45,9 +45,9 @@ const REACTIONS = ['🔥', '💀', '❤️', '😱', '👏', '🤯', '😂', '�
 const LISTEN_REQUIRED = 20;
 const TIP_PRESETS = [100, 200, 500, 1000];
 const FEATURE_PACKAGES = [
-  { key: 'feature_24h', label: 'Paid placement · 24 hours', blurb: 'Homepage spotlight', cents: 499 },
-  { key: 'feature_72h', label: 'Paid placement · 72 hours', blurb: 'Homepage spotlight', cents: 999 },
-  { key: 'prime_time', label: 'Prime time · 72 hours', blurb: 'Prime Time homepage feature', cents: 1499 },
+  { key: 'feature_24h', label: 'Spotlight · 24 hours', blurb: 'Homepage spotlight', cents: 499 },
+  { key: 'feature_72h', label: 'Spotlight · 72 hours', blurb: 'Homepage spotlight', cents: 999 },
+  { key: 'prime_time', label: 'Prime Time spotlight · 72 hours', blurb: 'Prime Time homepage feature', cents: 1499 },
 ];
 
 interface FloatingReaction {
@@ -176,7 +176,7 @@ function SideCard({
             <Crown size={14} /> WINNER
           </span>
         )}
-        {battle.isFeatured && side === 'A' && <span className="feature-pill subtle">Paid placement</span>}
+        {battle.isFeatured && side === 'A' && <span className="feature-pill subtle">Paid spotlight</span>}
       </div>
 
       <div className="panel-main">
@@ -987,15 +987,15 @@ export default function BattleRoom() {
             <div className="card m3-feature-card">
               <div className="m3-feature-head">
                 <span className="section-kicker">
-                  <Sparkles size={14} /> Paid placement · your battle
+                  <Sparkles size={14} /> Paid spotlight · your battle
                 </span>
                 {battle.isFeatured ? (
                   <span className="meta-chip gold-chip">
-                    {battle.primeTime ? 'PAID PLACEMENT · PRIME TIME' : 'PAID PLACEMENT'}
+                    {battle.primeTime ? 'PAID SPOTLIGHT · PRIME TIME' : 'PAID SPOTLIGHT'}
                     {battle.featuredUntil ? ` until ${new Date(battle.featuredUntil).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}` : ''}
                   </span>
                 ) : (
-                  <span className="muted small">Book a paid placement for this battle. It is always labeled and buys stage and reach only. It cannot pick an opponent, change preview order, give an advantage, or affect matching. It never buys votes or wins.{localTest ? ' Test mode only.' : ''}</span>
+                  <span className="muted small">Book a paid spotlight for this battle. It never enters your song in the battle. It is always labeled and buys stage and reach only. It cannot pick an opponent, change preview order, give an advantage, or affect matching. It never buys votes or wins.{localTest ? ' Test mode only.' : ''}</span>
                 )}
               </div>
               <div className="m3-feature-pkgs">
@@ -1025,7 +1025,7 @@ export default function BattleRoom() {
                       value={featureCard}
                       onChange={(e) => setFeatureCard(e.target.value)}
                       autoComplete="off"
-                      aria-label="Paid placement test card number"
+                      aria-label="Paid spotlight test card number"
                     />
                   </label>
                 )}

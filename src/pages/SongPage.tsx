@@ -35,9 +35,9 @@ import { CATEGORY_META } from '../types';
 
 const TEST_CARD = '4242 4242 4242 4242';
 const PROMO_PACKAGES = [
-  { key: 'feature_24h', label: 'Paid placement · 24 hours', cents: 499 },
-  { key: 'feature_72h', label: 'Paid placement · 72 hours', cents: 999 },
-  { key: 'prime_time', label: 'Prime Time · 72 hours', cents: 1499 },
+  { key: 'feature_24h', label: 'Spotlight · 24 hours', cents: 499 },
+  { key: 'feature_72h', label: 'Spotlight · 72 hours', cents: 999 },
+  { key: 'prime_time', label: 'Prime Time spotlight · 72 hours', cents: 1499 },
 ];
 
 interface Pricing {
@@ -350,7 +350,7 @@ export default function SongPage() {
                 )}
                 {song.isPromoted && (
                   <span className="open-genre-tag m3-promo-pill">
-                    <Sparkles size={12} /> {song.primeTime ? 'Paid placement · Prime Time' : 'Paid placement'}
+                    <Sparkles size={12} /> {song.primeTime ? 'Paid spotlight · Prime Time' : 'Paid spotlight'}
                   </span>
                 )}
                 {!isOwner && liveBattleId && (
@@ -738,14 +738,14 @@ export default function SongPage() {
           {isOwner && song.status === 'active' && (
             <div className="card aside-card m3-promo-card">
               <span className="section-kicker">
-                <Sparkles size={14} /> Promote this song
+                <Sparkles size={14} /> Paid spotlight
               </span>
               <p className="muted small">
                 {PLACEMENT_RULE}{localTest ? ' Test mode only: no real money moves.' : ''}
               </p>
               {song.isPromoted && (
                 <p className="field-hint">
-                  Paid placement until {new Date(song.promotedUntil || Date.now()).toLocaleString()}.
+                  Spotlight is on until {new Date(song.promotedUntil || Date.now()).toLocaleString()}.
                 </p>
               )}
               <div className="m3-pkg-list">
@@ -781,7 +781,7 @@ export default function SongPage() {
                 </div>
               )}
               <button type="button" className="btn btn-gold btn-block" onClick={promoteSong} disabled={promoBusy}>
-                <Sparkles size={16} /> {promoBusy ? 'Processing…' : `Promote for ${formatCents(PROMO_PACKAGES.find((p) => p.key === promoPkg)?.cents || 499)}`}
+                <Sparkles size={16} /> {promoBusy ? 'Processing…' : `Buy spotlight for ${formatCents(PROMO_PACKAGES.find((p) => p.key === promoPkg)?.cents || 499)}`}
               </button>
               <PayLegalLinks />
               {localTest && <p className="field-hint">4242 4242 4242 4242 pays. 4000 0000 0000 0002 tests a failed payment.</p>}

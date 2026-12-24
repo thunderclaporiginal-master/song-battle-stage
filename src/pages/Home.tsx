@@ -11,6 +11,7 @@ import PageArt from '../components/PageArt';
 import ArtGallery from '../components/ArtGallery';
 import type { Battle, Champion, GenreOverview, LeaderRow, Song } from '../types';
 import { CATEGORY_META } from '../types';
+import { PLACEMENT_RULE } from '../ruleCopy';
 
 function useNow() {
   const [now, setNow] = useState(Date.now());
@@ -35,7 +36,7 @@ function LiveCard({ battle, now }: { battle: Battle; now: number }) {
           </span>
           {battle.isFeatured && (
             <span className="feature-pill">
-              <Sparkles size={12} /> Paid placement
+              <Sparkles size={12} /> Paid spotlight
             </span>
           )}
         </div>
@@ -353,8 +354,8 @@ export default function Home() {
           </Link>
           <Link to="/wallet" className="card card-hover m3-home-card">
             <Sparkles size={22} />
-            <strong>Tips, paid placement, wallet</strong>
-            <small>Send an optional tip to an artist during a live battle. A tip never counts as a vote. Book a Paid placement slot ($4.99 / 24 hours, $9.99 / 72 hours) or Prime Time ($14.99 / 72 hours). Paid placement never changes matching, preview order, votes, or wins. Wallet balance, payouts, and receipts.</small>
+            <strong>Tips, paid spotlight, wallet</strong>
+            <small>Send an optional tip to an artist during a live battle. A tip never counts as a vote. Book a paid spotlight ($4.99 / 24 hours, $9.99 / 72 hours) or Prime Time spotlight ($14.99 / 72 hours). A paid spotlight never enters a song in a battle, and never changes matching, preview order, votes, or wins. Wallet balance, payouts, and receipts.</small>
             <span className="card-go">Open wallet <ArrowRight size={15} /></span>
           </Link>
           <Link to="/sponsors" className="card card-hover m3-home-card">
@@ -468,25 +469,22 @@ export default function Home() {
       </section>
 
       {promotedSongs.length > 0 && (
-        <section className="section container home-promoted" aria-label="Paid placement songs">
+        <section className="section container home-promoted" aria-label="Paid spotlight songs">
           <div className="section-head">
             <div>
               <span className="section-kicker">
-                <Sparkles size={14} /> Paid placement
+                <Sparkles size={14} /> Paid spotlight
               </span>
               <h2 className="display section-title">SPOTLIGHT</h2>
             </div>
           </div>
-          <p className="section-sub home-rule-line">
-            Paid placement is always labeled. It buys stage and reach only. It cannot pick an opponent, change preview order, give an advantage, or affect
-            matching. It never buys votes or wins.
-          </p>
+          <p className="section-sub home-rule-line">{PLACEMENT_RULE}</p>
           <div className="m3-promoted-rail">
             {promotedSongs.map((s) => (
               <Link key={s.id} to={`/song/${s.id}`} className="m3-promoted-card card card-hover">
                 <SongCover coverUrl={s.coverUrl} title={s.title} genre={s.genre} size="md" />
                 <div className="m3-promoted-info">
-                  <span className="feature-pill"><Sparkles size={11} /> {s.primeTime ? 'Paid placement · Prime Time' : 'Paid placement'}</span>
+                  <span className="feature-pill"><Sparkles size={11} /> {s.primeTime ? 'Paid spotlight · Prime Time' : 'Paid spotlight'}</span>
                   <strong>{s.title}</strong>
                   <small>{s.creator?.name ? `by ${s.creator.name} · ` : ''}{s.genre}</small>
                 </div>

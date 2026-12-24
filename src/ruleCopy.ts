@@ -38,10 +38,10 @@ export const ROOM_DETAILS =
   'Room entry price: the host sets $0.00 to $100.00 per song. Refunds: a paid room entry is refunded in full if the host removes it before the night starts, or if the creator requests a refund from the wallet before the night starts. No refund after the night starts. Prize split: rooms have no prize pool and no winner cash share. Entry fees minus card fees all go to the host. The night champion gets the room title only. Host entry: yes. A host can enter their own paid room with their own song and pays the same entry price. Example: 2 entries at $5.00. Card fees are 2 x $0.45 = $0.90. Host gets $10.00 - $0.90 = $9.10. If the host song wins, the host gets the same $9.10 and no extra prize. The host share is paid once, so there is no double counting.';
 
 export const PLACEMENT_RULE =
-  'Paid placement is always labeled. It buys stage and reach only. It cannot pick an opponent, change Artist A and Artist B preview order, give an advantage, or affect matching. It never buys votes or wins.';
+  'Paid spotlight is always labeled. It buys stage and reach only. It never enters a song in a battle. Battle entry is separate. It cannot pick an opponent, change Artist A and Artist B preview order, give an advantage, or affect matching. It never buys votes or wins.';
 
 export const PLACEMENT_DETAILS =
-  'Paid placement prices and time: $4.99 for 24 hours, $9.99 for 72 hours, or Prime Time $14.99 for 72 hours. Every paid spot shows the label "Paid placement". Prime Time also shows "Prime Time". The label shows on Home, the battle page, the song page, and the Stage. Frequency cap: none. You can book again while the battle is live. The end time stays at the longest active booking, so time does not stack. Paid placement is only for a live battle or an active song.';
+  'Paid spotlight prices and time: $4.99 for 24 hours, $9.99 for 72 hours, or Prime Time spotlight $14.99 for 72 hours. Every paid spotlight shows the label "Paid spotlight". Prime Time also shows "Prime Time". The label shows on Home, the battle page, the song page, and the Stage. A paid spotlight never enters a song in a battle. Battle entry is separate: first regular battle free, then $5.00. Frequency cap: none. You can book again while the battle is live. The end time stays at the longest active booking, so time does not stack. Paid spotlight is only for a live battle or an active song.';
 
 export const SPONSOR_RULE =
   'Sponsors do not pick or endorse winners. Sponsor slots buy stage and reach only, and never add votes.';

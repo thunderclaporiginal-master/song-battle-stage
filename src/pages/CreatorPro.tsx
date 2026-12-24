@@ -410,7 +410,7 @@ export default function CreatorPro() {
       <div className="notice notice-info">
         <Megaphone size={15} />
         <span>
-          <strong>Paid placement for creators:</strong> Paid placement is open to every creator. It is not part of Creator Pro. {PLACEMENT_RULE}{' '}
+          <strong>Paid spotlight for creators:</strong> Paid spotlight is open to every creator. It is not part of Creator Pro. {PLACEMENT_RULE}{' '}
           {PLACEMENT_DETAILS}
         </span>
       </div>

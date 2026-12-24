@@ -630,6 +630,245 @@
   flex-shrink: 0;
 }
 
+.label-helper {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 12px;
+  padding: 12px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: rgba(0, 0, 0, 0.2);
+}
+
+.label-helper-question {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--text);
+}
+
+.label-helper-hint {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--muted-2);
+}
+
+.label-helper-options {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.label-helper-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  width: 100%;
+  padding: 10px 11px;
+  border-radius: 11px;
+  border: 1px solid var(--line);
+  background: rgba(0, 0, 0, 0.22);
+  color: var(--text);
+  font-size: 13px;
+  line-height: 1.4;
+  text-align: left;
+  overflow-wrap: anywhere;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.label-helper-option:hover {
+  border-color: rgba(255, 255, 255, 0.3);
+}
+
+.label-helper-option-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.label-helper-option-text strong {
+  font-size: 13.5px;
+  font-weight: 800;
+  color: var(--text);
+}
+
+.label-helper-option.active .label-helper-option-text strong {
+  color: var(--gold-2);
+}
+
+.label-helper-option-text small {
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--muted-2);
+  overflow-wrap: anywhere;
+}
+
+.label-helper-option.active {
+  border-color: var(--gold);
+  background: color-mix(in srgb, var(--gold) 12%, transparent);
+}
+
+.label-helper-dot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 17px;
+  height: 17px;
+  margin-top: 1px;
+  border-radius: 50%;
+  border: 1.5px solid var(--line-strong);
+  color: var(--ink);
+  flex-shrink: 0;
+}
+
+.label-helper-option.active .label-helper-dot {
+  background: var(--gold);
+  border-color: var(--gold);
+}
+
+.label-helper-result {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--muted-2);
+}
+
+.label-helper-result strong {
+  color: var(--text);
+}
+
+.label-skip-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px 12px;
+  border-radius: 14px;
+  border: 1px dashed var(--line-strong);
+  background: rgba(0, 0, 0, 0.2);
+}
+
+.label-skip-row p {
+  margin: 0;
+  flex: 1 1 170px;
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--muted-2);
+}
+
+.label-skip-row .btn {
+  flex-shrink: 0;
+}
+
+.label-picked-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 11px 12px;
+  border-radius: 14px;
+  border: 1px solid var(--gold);
+  background: color-mix(in srgb, var(--gold) 10%, transparent);
+}
+
+.label-picked-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.label-picked-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 14px;
+  font-weight: 800;
+}
+
+.label-picked-meta small {
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--muted-2);
+}
+
+.label-picked-row .btn {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.label-help-row {
+  display: flex;
+  justify-content: flex-start;
+  margin: 8px 0 10px;
+}
+
+.label-help-link {
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: var(--gold-2);
+  font-size: 13px;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.label-help-panel {
+  margin-bottom: 12px;
+  padding: 12px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: rgba(0, 0, 0, 0.25);
+}
+
+.label-help-panel-title {
+  margin: 0 0 8px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--muted-2);
+}
+
+.label-help-panel ul {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.label-help-panel li {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.label-help-panel li strong {
+  font-size: 13.5px;
+  font-weight: 800;
+}
+
+.label-help-panel li span {
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.label-help-panel li small {
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--muted-2);
+  overflow-wrap: anywhere;
+}
+
 .category-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));

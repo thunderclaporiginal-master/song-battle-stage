@@ -20,6 +20,7 @@ import PageArt from '../components/PageArt';
 import { CATEGORY_GUIDE, CATEGORIES_RULE, FEE_RULE, UPLOAD_LIMITS } from '../ruleCopy';
 import { useAuth } from '../auth';
 import { CATEGORY_META, GENRES, type Song } from '../types';
+import { LABEL_EXAMPLES, LABEL_OPTIONS, LABEL_QUESTION, LABEL_QUESTION_HINT, suggestedLabel } from '../../shared/labelHelper';
 
 const CATEGORIES = ['AI', 'Hybrid', 'AI-Assisted', 'Organic'] as const;
 
@@ -69,6 +70,8 @@ export default function Upload() {
   const [title, setTitle] = useState('');
   const [genre, setGenre] = useState('');
   const [category, setCategory] = useState('');
+  const [labelAnswer, setLabelAnswer] = useState('');
+  const [labelHelpOpen, setLabelHelpOpen] = useState(false);
   const [lyrics, setLyrics] = useState('');
   const [explicit, setExplicit] = useState(false);
   const [declaration, setDeclaration] = useState(false);
@@ -88,6 +91,13 @@ export default function Upload() {
   }, [coverFile]);
 
   const songLimit = useMemo(() => (user?.isPro ? 50 : 5), [user]);
+  const suggested = suggestedLabel(labelAnswer);
+
+  // One tap on a helper answer selects the suggested label. The creator can still change it.
+  const chooseLabelAnswer = (id: string, suggestedCategory: string) => {
+    setLabelAnswer(id);
+    setCategory(suggestedCategory);
+  };
   const audioAccept = '.mp3,.wav,.m4a,audio/mpeg,audio/wav,audio/mp4';
   const coverAccept = '.jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp';
 
@@ -163,6 +173,7 @@ export default function Upload() {
     fd.append('lyrics', lyrics.trim());
     fd.append('explicit', explicit ? 'true' : 'false');
     fd.append('openGenre', openGenre ? 'true' : 'false');
+    if (labelAnswer) fd.append('labelAnswer', labelAnswer);
     fd.append('declaration', 'true');
 
     setBusy(true);
@@ -451,27 +462,75 @@ export default function Upload() {
               </div>
             </div>
             <p className="field-hint">{CATEGORY_GUIDE}</p>
-            <div className="category-grid" role="radiogroup" aria-label="Song category">
-              {CATEGORIES.map((c) => {
-                const meta = CATEGORY_META[c];
-                const active = category === c;
-                return (
-                  <button
-                    key={c}
-                    type="button"
-                    role="radio"
-                    aria-checked={active}
-                    className={`category-option ${active ? 'active' : ''}`}
-                    style={{ ['--cat' as any]: meta.color }}
-                    onClick={() => setCategory(c)}
-                  >
-                    <span className="category-radio">{active && <Check size={13} />}</span>
-                    <strong>{c}</strong>
-                    <small>{meta.blurb}</small>
-                  </button>
-                );
-              })}
+            <div className="label-helper">
+              <p className="label-helper-question" id="label-helper-question">
+                {LABEL_QUESTION}
+              </p>
+              <p className="label-helper-hint">{LABEL_QUESTION_HINT}</p>
+              <div className="label-helper-options" role="radiogroup" aria-labelledby="label-helper-question">
+                {LABEL_OPTIONS.map((opt) => {
+                  const chosen = labelAnswer === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={chosen}
+                      className={`label-helper-option ${chosen ? 'active' : ''}`}
+                      onClick={() => chooseLabelAnswer(opt.id, opt.category)}
+                    >
+                      <span className="label-helper-dot">{chosen && <Check size={12} />}</span>
+                      <span className="label-helper-option-text">
+                        <strong>{opt.title}</strong>
+                        <small>{opt.text}</small>
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+              {suggested && (
+                <p className="label-helper-result" role="status">
+                  {category === suggested ? (
+                    <>
+                      Label set to <strong>{suggested}</strong>. Tap another answer to change it.
+                    </>
+                  ) : (
+                    <>
+                      You picked <strong>{category || 'no label yet'}</strong>. The helper suggested <strong>{suggested}</strong>. We keep your answer as a
+                      note for review.
+                    </>
+                  )}
+                </p>
+              )}
             </div>
+            <div className="label-help-row">
+              <button
+                type="button"
+                className="label-help-link"
+                aria-expanded={labelHelpOpen}
+                aria-controls="label-help-panel"
+                onClick={() => setLabelHelpOpen((v) => !v)}
+              >
+                Not sure?
+              </button>
+            </div>
+            {labelHelpOpen && (
+              <div className="label-help-panel" id="label-help-panel">
+                <p className="label-help-panel-title">Read the label, then the example. Pick the one that fits your song.</p>
+                <ul>
+                  {CATEGORIES.map((c) => {
+                    const meta = CATEGORY_META[c];
+                    return (
+                      <li key={c}>
+                        <strong style={{ color: meta.color }}>{c}</strong>
+                        <span>{meta.blurb}</span>
+                        <small>{LABEL_EXAMPLES[c]}</small>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            )}
             <div className="declaration-box">
               <label className="check-row">
                 <input type="checkbox" checked={declaration} onChange={(e) => setDeclaration(e.target.checked)} required />

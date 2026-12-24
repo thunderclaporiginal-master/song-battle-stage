@@ -54,6 +54,7 @@ CREATE TABLE IF NOT EXISTS songs (
   losses INTEGER NOT NULL DEFAULT 0,
   status TEXT NOT NULL DEFAULT 'active',
   flag_reason TEXT,
+  label_note TEXT,
   open_genre INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL
 );
@@ -397,6 +398,7 @@ function ensureColumn(table: string, column: string, definition: string): void {
   }
 }
 ensureColumn('songs', 'open_genre', 'INTEGER NOT NULL DEFAULT 0');
+ensureColumn('songs', 'label_note', 'TEXT');
 ensureColumn('battles', 'battle_genre', 'TEXT');
 ensureColumn('battles', 'match_reason', 'TEXT');
 ensureColumn('battles', 'open_genre_used', 'INTEGER NOT NULL DEFAULT 0');

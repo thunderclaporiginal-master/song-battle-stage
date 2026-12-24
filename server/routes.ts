@@ -89,6 +89,7 @@ import {
 } from './money.ts';
 import { createShareLink } from './share.ts';
 import { DEMO_LOGIN } from './config.ts';
+import { labelNoteFor } from '../shared/labelHelper.ts';
 import { captureCheckoutSpec, confirmCheckoutSession, createPortalSession, createStripeCheckout, registerPurpose, stripeConfigured } from './checkout.ts';
 import { getNoticeStatus, getTonightCalendar, listEmailOutbox, queueAdminTestEmail, queueEmail, sendLoginCodeEmail, sendTestNotice, setNoticePrefs, subscribeThisDevice, unsubscribeThisDevice } from './stage5.ts';
 import { PRICING } from './config.ts';
@@ -537,6 +538,7 @@ api.post(
     const explicit = ['true', '1', 'on', 'yes'].includes(String(req.body?.explicit || '').toLowerCase());
     const declaration = ['true', '1', 'on', 'yes'].includes(String(req.body?.declaration || '').toLowerCase());
     const openGenre = ['true', '1', 'on', 'yes'].includes(String(req.body?.openGenre || '').toLowerCase());
+    const labelAnswer = String(req.body?.labelAnswer || '').trim().slice(0, 40);
 
     const missing: string[] = [];
     if (!audioFile) missing.push('audio file');
@@ -582,11 +584,14 @@ api.post(
     const cover = coverFile && coverExt ? storeCover(coverFile.buffer, coverExt, id) : null;
     const audio = await normalizeAndStoreAudio(audioFile.buffer, audioExt, id);
 
+    // Private review note: only kept when the creator answered the helper and chose a different label.
+    const labelNote = labelNoteFor(labelAnswer, category);
+
     const info = db
       .prepare(
         `INSERT INTO songs
-          (creator_id, title, genre, category, cover_url, audio_url, lyrics, explicit, duration_sec, file_hash, file_size, normalized, open_genre, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          (creator_id, title, genre, category, cover_url, audio_url, lyrics, explicit, duration_sec, file_hash, file_size, normalized, open_genre, label_note, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         req.user.id,
@@ -602,6 +607,7 @@ api.post(
         audio.size,
         audio.normalized ? 1 : 0,
         openGenre ? 1 : 0,
+        labelNote,
         nowIso(),
       );
     const song = db.prepare('SELECT * FROM songs WHERE id = ?').get(info.lastInsertRowid);
@@ -628,7 +634,7 @@ api.get(
     res.json({
       song: hideBlind
         ? { ...serializeSong(song, creator, false), category: null, creator: null, creatorId: null, storeActive: false, storePriceCents: null }
-        : { ...serializeSong(song, creator), flagReason: isOwner || isAdmin ? song.flag_reason : undefined },
+        : { ...serializeSong(song, creator), flagReason: isOwner || isAdmin ? song.flag_reason : undefined, labelNote: isOwner || isAdmin ? song.label_note || null : undefined },
       creator: hideBlind ? null : safeUser(creator),
       hidden: hideBlind,
       liveBattleId: live ? live.id : null,
