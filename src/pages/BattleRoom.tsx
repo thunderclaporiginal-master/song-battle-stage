@@ -33,6 +33,7 @@ import { useAuth } from '../auth';
 import { goToCheckout, isLocalTestMode, PayLegalLinks, usePaymentMode } from '../payments';
 import { socket } from '../socket';
 import SongCover from '../components/SongCover';
+import { PLACEMENT_RULE, VOTE_RULE } from '../ruleCopy';
 import AudioPlayer from '../components/AudioPlayer';
 import ShareMenu from '../components/ShareMenu';
 import ResultCard, { type CardData } from '../components/ResultCard';
@@ -44,8 +45,8 @@ const REACTIONS = ['🔥', '💀', '❤️', '😱', '👏', '🤯', '😂', '�
 const LISTEN_REQUIRED = 20;
 const TIP_PRESETS = [100, 200, 500, 1000];
 const FEATURE_PACKAGES = [
-  { key: 'feature_24h', label: 'Featured · 24 hours', blurb: 'Homepage spotlight', cents: 499 },
-  { key: 'feature_72h', label: 'Featured · 72 hours', blurb: 'Homepage spotlight', cents: 999 },
+  { key: 'feature_24h', label: 'Paid placement · 24 hours', blurb: 'Homepage spotlight', cents: 499 },
+  { key: 'feature_72h', label: 'Paid placement · 72 hours', blurb: 'Homepage spotlight', cents: 999 },
   { key: 'prime_time', label: 'Prime time · 72 hours', blurb: 'Prime Time homepage feature', cents: 1499 },
 ];
 
@@ -175,7 +176,7 @@ function SideCard({
             <Crown size={14} /> WINNER
           </span>
         )}
-        {battle.isFeatured && side === 'A' && <span className="feature-pill subtle">Featured</span>}
+        {battle.isFeatured && side === 'A' && <span className="feature-pill subtle">Paid placement</span>}
       </div>
 
       <div className="panel-main">
@@ -915,7 +916,7 @@ export default function BattleRoom() {
               <div className="listen-meter-head">
                 <span className="listen-meter-label">
                   {remaining === 0 ? <Unlock size={16} /> : <Headphones size={16} />}
-                  {remaining === 0 ? 'Vote unlocked — lock in your pick' : `Listening: A ${heardA}/${needA}s · B ${heardB}/${needB}s`}
+                  {remaining === 0 ? 'Vote unlocked. Lock in your pick' : `Listening: A ${heardA}/${needA}s · B ${heardB}/${needB}s`}
                 </span>
                 <span className="listen-meter-time">{remaining === 0 ? 'Ready' : `${remaining}s left`}</span>
               </div>
@@ -927,9 +928,10 @@ export default function BattleRoom() {
                   ? 'Tap VOTE ARTIST A or VOTE ARTIST B to lock in your pick.'
                   : `Play both songs to unlock voting. ${remainingA > 0 ? `Artist A needs ${remainingA} more second${remainingA === 1 ? '' : 's'}. ` : ''}${remainingB > 0 ? `Artist B needs ${remainingB} more second${remainingB === 1 ? '' : 's'}.` : ''}`}{' '}
                 <span className="listen-note-extra">
-                  {user ? 'One vote per account per battle.' : 'You can start listening now — log in when you are ready to vote.'}
+                  {user ? 'One vote per account per battle.' : 'You can start listening now. Log in when you are ready to vote.'}
                 </span>
               </p>
+              <p className="listen-note listen-rule">{VOTE_RULE}</p>
             </div>
           </div>
         </div>
@@ -976,8 +978,8 @@ export default function BattleRoom() {
             <div className="notice notice-gold">
               <Sparkles size={15} />
               {user
-                ? 'Finals Night voting and predictions are for Fan Pass holders. You can still listen and chat.'
-                : 'Log in with a Fan Pass to vote and predict in Finals Night.'}
+                ? 'Finals Night voting is free for every verified account. Fan Pass adds predictions only. You can vote now.'
+                : 'Finals Night voting is free for every verified account. Log in to vote. Fan Pass adds predictions only.'}
             </div>
           )}
 
@@ -985,15 +987,15 @@ export default function BattleRoom() {
             <div className="card m3-feature-card">
               <div className="m3-feature-head">
                 <span className="section-kicker">
-                  <Sparkles size={14} /> Featured slot · your battle
+                  <Sparkles size={14} /> Paid placement · your battle
                 </span>
                 {battle.isFeatured ? (
                   <span className="meta-chip gold-chip">
-                    {battle.primeTime ? 'PRIME TIME' : 'FEATURED'}
+                    {battle.primeTime ? 'PAID PLACEMENT · PRIME TIME' : 'PAID PLACEMENT'}
                     {battle.featuredUntil ? ` until ${new Date(battle.featuredUntil).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}` : ''}
                   </span>
                 ) : (
-                  <span className="muted small">Book the homepage spotlight for this battle.{localTest ? ' Test mode only.' : ''}</span>
+                  <span className="muted small">Book a paid placement for this battle. It is always labeled and buys stage and reach only. It cannot pick an opponent, change preview order, give an advantage, or affect matching. It never buys votes or wins.{localTest ? ' Test mode only.' : ''}</span>
                 )}
               </div>
               <div className="m3-feature-pkgs">
@@ -1023,7 +1025,7 @@ export default function BattleRoom() {
                       value={featureCard}
                       onChange={(e) => setFeatureCard(e.target.value)}
                       autoComplete="off"
-                      aria-label="Featured slot test card number"
+                      aria-label="Paid placement test card number"
                     />
                   </label>
                 )}
@@ -1341,8 +1343,8 @@ export default function BattleRoom() {
                     <div className="score-fill-b" style={{ width: `${bPct}%` }} />
                   </div>
                   <div className="score-legend">
-                    <span>{total > 0 ? `${aPct}%` : '—'}</span>
-                    <span>{total > 0 ? `${bPct}%` : '—'}</span>
+                    <span>{total > 0 ? `${aPct}%` : '-'}</span>
+                    <span>{total > 0 ? `${bPct}%` : '-'}</span>
                   </div>
                 </div>
 
@@ -1353,7 +1355,7 @@ export default function BattleRoom() {
                       myCall.correct ? (
                         <span>
                           You called it: <strong>{myCall.songId === battle.songA.id ? 'Artist A' : 'Artist B'}</strong>. +25 points
-                          {battle.songA.category && battle.songB.category && CATEGORY_META[battle.songA.category] && CATEGORY_META[battle.songB.category] ? ' (plus Best Ear credit when the AI vs human sides differed)' : ''}.
+                          {battle.songA.category && battle.songB.category && CATEGORY_META[battle.songA.category] && CATEGORY_META[battle.songB.category] ? ' (plus Best Ear credit when the AI group and Organic sides differed)' : ''}.
                         </span>
                       ) : (
                         <span>Your call did not land this time. The crowd went the other way.</span>
@@ -1404,7 +1406,7 @@ export default function BattleRoom() {
                     ) : battle.canRematch ? (
                       <>
                         <div>
-                          <strong>Your song lost — want another shot?</strong>
+                          <strong>Your song lost. Want another shot?</strong>
                           <p>Only the losing creator can request a rematch. The winner accepts or declines.</p>
                         </div>
                         <button type="button" className="btn btn-red btn-lg" onClick={requestRematch} disabled={rematchBusy}>

@@ -363,7 +363,8 @@ export default function Login({ mode }: Props) {
               <p className="auth-free-note">
                 <Ticket size={16} />
                 <span>
-                  <strong>Your first battle is free.</strong> After that, $5 per battle. Fans join free to listen and vote.
+                  <strong>Your first regular battle is free.</strong> Then $5.00 per battle. Tournament entry is $5.00. Creator Pro includes 4 battles
+                  monthly. Fans join free to listen and vote.
                 </span>
               </p>
             )}

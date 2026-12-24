@@ -29,13 +29,14 @@ import { goToCheckout, isLocalTestMode, PayLegalLinks, usePaymentMode } from '..
 import AudioPlayer from '../components/AudioPlayer';
 import ShareMenu from '../components/ShareMenu';
 import SongCover from '../components/SongCover';
+import { FEE_RULE, PLACEMENT_RULE } from '../ruleCopy';
 import type { Battle, QueueEntry, SongDetail } from '../types';
 import { CATEGORY_META } from '../types';
 
 const TEST_CARD = '4242 4242 4242 4242';
 const PROMO_PACKAGES = [
-  { key: 'feature_24h', label: 'Featured · 24 hours', cents: 499 },
-  { key: 'feature_72h', label: 'Featured · 72 hours', cents: 999 },
+  { key: 'feature_24h', label: 'Paid placement · 24 hours', cents: 499 },
+  { key: 'feature_72h', label: 'Paid placement · 72 hours', cents: 999 },
   { key: 'prime_time', label: 'Prime Time · 72 hours', cents: 1499 },
 ];
 
@@ -349,7 +350,7 @@ export default function SongPage() {
                 )}
                 {song.isPromoted && (
                   <span className="open-genre-tag m3-promo-pill">
-                    <Sparkles size={12} /> {song.primeTime ? 'Prime Time feature' : 'Featured song'}
+                    <Sparkles size={12} /> {song.primeTime ? 'Paid placement · Prime Time' : 'Paid placement'}
                   </span>
                 )}
                 {!isOwner && liveBattleId && (
@@ -608,8 +609,8 @@ export default function SongPage() {
                     {pricing.hasFreeBattle ? (
                       <>
                         <p>
-                          <strong>Your first battle is free.</strong> No card is needed for this battle. After it, creators pay{' '}
-                          {formatCents(pricing.battleEntryCents)} per battle. Fans join free to chat and vote.{localTest ? ' Test mode only: no real money moves.' : ''}
+                          <strong>Your first regular battle is free.</strong> No card is needed for this battle. Then{' '}
+                          {formatCents(pricing.battleEntryCents)} per battle. {FEE_RULE} Fans join free to chat and vote.{localTest ? ' Test mode only: no real money moves.' : ''}
                         </p>
                         <p className="field-hint">
                           Leaving the queue before a match gives your free first battle back. A free battle never buys votes or wins.
@@ -740,11 +741,11 @@ export default function SongPage() {
                 <Sparkles size={14} /> Promote this song
               </span>
               <p className="muted small">
-                Featured placement gives this song stage and reach. Promotion never buys votes or wins.{localTest ? ' Test mode only: no real money moves.' : ''}
+                {PLACEMENT_RULE}{localTest ? ' Test mode only: no real money moves.' : ''}
               </p>
               {song.isPromoted && (
                 <p className="field-hint">
-                  Featured until {new Date(song.promotedUntil || Date.now()).toLocaleString()}.
+                  Paid placement until {new Date(song.promotedUntil || Date.now()).toLocaleString()}.
                 </p>
               )}
               <div className="m3-pkg-list">

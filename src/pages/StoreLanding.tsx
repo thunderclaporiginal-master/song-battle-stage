@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import { ArrowRight, BadgeCheck, BarChart3, Check, CreditCard, ShoppingBag, Sparkles, Wallet as WalletIcon } from 'lucide-react';
 import { useAuth } from '../auth';
+import { ARTIST_STORE_RULE } from '../ruleCopy';
 
 const FEATURES = [
   { icon: <ShoppingBag size={18} />, title: 'Sell your own songs', body: 'List any active song on your profile with your own price, from $1.00 to $500.00.' },
@@ -24,7 +25,7 @@ export default function StoreLanding() {
         </div>
         <p className="section-sub">
           {price} per month. Sell your own songs on your profile. You set the prices and keep the sale money minus payment processor fees. No platform cut on
-          song sales.
+          song sales. {ARTIST_STORE_RULE}
         </p>
       </div>
 
@@ -80,7 +81,8 @@ export default function StoreLanding() {
       <div className="notice notice-gold">
         <Sparkles size={15} />
         <span>
-          Artist Store is a monthly add-on for creator accounts. Fan accounts are free to join, chat, and vote.
+          Artist Store is a monthly add-on for creator accounts at {price} per month. It is separate from Creator Pro. Creator Pro does not include Artist
+          Store. Fan accounts are free to join, chat, and vote.
         </span>
       </div>
     </div>

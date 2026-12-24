@@ -11,11 +11,13 @@ import {
   Palette,
   RefreshCw,
   Sparkles,
+  Ticket,
   UploadCloud,
   Wallet as WalletIcon,
 } from 'lucide-react';
 import { api, cleanErrorMessage, errorMessage, formatCents } from '../api';
 import PageArt from '../components/PageArt';
+import { ARTIST_STORE_RULE, FEE_RULE } from '../ruleCopy';
 import { useAuth } from '../auth';
 import { goToCheckout, isLocalTestMode, ManageSubscriptionButton, PayLegalLinks, usePaymentMode } from '../payments';
 
@@ -48,6 +50,7 @@ interface Analytics {
 
 const BENEFITS = [
   { icon: <UploadCloud size={18} />, title: 'Up to 50 active songs', body: 'Free plan holds 5 active songs. Creator Pro holds 50.' },
+  { icon: <Ticket size={18} />, title: '4 battle entries each month', body: 'Creator Pro includes 4 regular battle entries every month. Tournament entry stays $5.00.' },
   { icon: <BarChart3 size={18} />, title: 'Creator analytics', body: 'Plays, votes, win rate, followers, tips, prizes, shares, clicks, store sales, and per-song numbers.' },
   { icon: <Palette size={18} />, title: 'Custom profile', body: 'Pick your profile color and add a tagline on your creator page.' },
   { icon: <BadgeCheck size={18} />, title: 'Verified badge', body: 'A verified badge shows next to your name on profiles, songs, and battle rooms.' },
@@ -134,8 +137,8 @@ export default function CreatorPro() {
           <h2 className="display section-title">MORE STAGE. SAME FAIR VOTES.</h2>
         </div>
         <p className="section-sub">
-          $9.99 per month{localTest ? ' in test mode' : ''}. Money buys stage, status, and access. It never buys votes or wins. Join free to chat and vote.
-          New creators get 1 free first battle. After that, creators pay $5.00 per battle.
+          $9.99 per month{localTest ? ' in test mode' : ''}. Money buys stage, status, and access. It never buys votes or wins. Join free to chat and vote.{' '}
+          {FEE_RULE} {ARTIST_STORE_RULE}
         </p>
         <PageArt name="creator-pro" />
       </div>
@@ -150,7 +153,7 @@ export default function CreatorPro() {
                 ? `Active${user?.planRenewsAt ? ` until ${new Date(user.planRenewsAt).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' })}` : ''}.`
                 : !user
                   ? 'Log in to see your plan.'
-                  : 'Free creators hold 5 active songs and enter tournaments after early access. New creators get 1 free first battle, then battles cost $5.00, and Creator Pro is $9.99 a month.'}
+                  : 'Free creators hold 5 active songs and enter tournaments after early access. First regular battle free, then $5.00 per battle. Tournament entry is $5.00. Creator Pro is $9.99 a month and includes 4 battles monthly. Artist Store is a separate add-on at $4.99 per month.'}
             </p>
           </div>
           {isPro ? (
@@ -271,7 +274,10 @@ export default function CreatorPro() {
           <div className="empty-state card">
             <Lock size={28} />
             <h3>Analytics are a Creator Pro or Artist Store feature</h3>
-            <p>Subscribe to Creator Pro or add Artist Store to see plays, votes, win rate, followers, tips, prizes, shares, clicks, and store sales for every song.</p>
+            <p>
+              Subscribe to Creator Pro or add Artist Store to see plays, votes, win rate, followers, tips, prizes, shares, clicks, and store sales for
+              every song. {ARTIST_STORE_RULE}
+            </p>
           </div>
         ) : analyticsLoading && !analytics ? (
           <div className="m3-stat-grid">

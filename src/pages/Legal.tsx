@@ -1,6 +1,22 @@
 import { Link } from 'react-router-dom';
 import { ArrowRight, FileText } from 'lucide-react';
 import PageArt from '../components/PageArt';
+import {
+  ARTIST_STORE_RULE,
+  CATEGORIES_RULE,
+  DISQUALIFY_RULE,
+  FANPASS_RULE,
+  FEE_RULE,
+  LENGTH_RULE,
+  PLACEMENT_RULE,
+  PRIZE_EXAMPLE,
+  PRIZE_FORMULA,
+  QUORUM_RULE,
+  ROOM_RULE,
+  SPONSOR_RULE,
+  TIE_RULE,
+  VOTE_RULE,
+} from '../ruleCopy';
 
 export type LegalDoc = 'how' | 'terms' | 'privacy' | 'rules' | 'copyright' | 'refunds' | 'contest';
 
@@ -34,7 +50,7 @@ interface Doc {
   sections: Section[];
 }
 
-const UPDATED = 'December 23, 2026';
+const UPDATED = 'December 24, 2026';
 
 const DOCS: Record<LegalDoc, Doc> = {
   how: {
@@ -47,22 +63,23 @@ const DOCS: Record<LegalDoc, Doc> = {
         title: 'For fans',
         bullets: [
           'Joining, chatting, and voting are free. You need one account.',
+          VOTE_RULE,
           'In each battle, the songs from Artist A and Artist B play in full. The creator names, artist names, and category labels stay hidden.',
-          'Your vote unlocks after 20 seconds on Artist A and 20 seconds on Artist B. One vote per account per battle.',
           'After you vote, the labels drop: AI, Hybrid, AI-Assisted, or Organic. Then you see who made each song and who won.',
           'You can also call the winner for points, send an optional tip, and use chat. A tip never counts as a vote.',
-          'Some extra features are paid passes, such as Fan Pass.',
+          FANPASS_RULE,
+          'Battle rooms: public chat and voting are free for every account. The paid private room buys host controls only. Hosts and moderators cannot remove a vote.',
         ],
       },
       {
         title: 'For creators',
         bullets: [
-          'Upload your song and declare its category honestly: AI, Hybrid, AI-Assisted, or Organic.',
+          'Upload your song and declare its category honestly. ' + CATEGORIES_RULE,
           'Battles use the same genre by default. Open Genre is a choice both songs make.',
-          'Creators pay $5.00 per battle entry. Each new creator gets 1 free first battle on regular battles only. Tournament entry is $5.00 per tournament.',
+          FEE_RULE,
           'You can battle in quick matches, challenges, rematches, tournaments, and weekly genre brackets.',
-          'Creator Pro is $9.99 per month. It adds more uploads, analytics, a custom profile, a verified badge, and early tournament access.',
-          'Artist Store is $4.99 per month. You set your own prices and keep your song sales. The platform takes no cut on song sales.',
+          'Creator Pro is $9.99 per month. It adds more uploads, analytics, a custom profile, a verified badge, early tournament access, and 4 battles monthly.',
+          ARTIST_STORE_RULE + ' You set your own prices and keep your song sales. The platform takes no cut on song sales.',
         ],
       },
       {
@@ -70,7 +87,7 @@ const DOCS: Record<LegalDoc, Doc> = {
         bullets: [
           'Genres include Country, Hip-Hop / Rap, Trap, Rock, Metal, Pop, R&B / Soul, Gospel / Christian, Valentine\'s Day, Comedy, Electronic, Folk / Americana, and What-cha-Wanna-call-it.',
           'Same Genre is the default. Open Genre lets a song battle any genre when both songs choose it.',
-          'Categories are declared by the creator. False labels can be reported, and the stage can review them.',
+          'Categories: AI, Hybrid, AI-Assisted, Organic. They are the same labels on the boards, on the genre pages, and at the upload gate. False labels can be reported, and the stage can review them.',
         ],
       },
       {
@@ -78,7 +95,8 @@ const DOCS: Record<LegalDoc, Doc> = {
         bullets: [
           'Money buys stage, status, and access. It never buys votes or wins.',
           'One account, one vote per battle. Fake accounts and vote rings can be removed.',
-          'Sponsors and featured slots show the sponsor name and logo, but they never change a result.',
+          PLACEMENT_RULE,
+          SPONSOR_RULE,
           'The full rule list is on the Community Rules page.',
         ],
       },
@@ -120,21 +138,26 @@ const DOCS: Record<LegalDoc, Doc> = {
       {
         title: '3. Votes, battles, and fair play',
         bullets: [
-          'Fans must listen 20 seconds to Artist A and 20 seconds to Artist B before voting. One account gets one vote per battle.',
+          VOTE_RULE,
+          FANPASS_RULE,
           'Money buys stage, status, and access. It never buys votes or wins.',
-          'Bots, fake accounts, vote buying, and vote rings are not allowed. Votes from them can be removed, and accounts can be closed.',
+          'Room hosts and moderators cannot remove a vote. ' + ROOM_RULE,
+          PLACEMENT_RULE,
+          SPONSOR_RULE,
+          'Bots, fake accounts, vote buying, and vote rings are not allowed. Votes from them can be removed by the stage team, and accounts can be closed.',
           'We may fix clear errors in scores or results, and we may pause or cancel a battle if something breaks.',
         ],
       },
       {
         title: '4. Payments, prices, and billing',
         bullets: [
-          'Prices show on the site before you pay. Current prices are: battle entry $5.00 per battle (new creators get 1 free first battle on regular battles only), weekend tournament entry $5.00 per tournament, Creator Pro $9.99 per month, Artist Store $4.99 per month, Fan Pass $4.99 per month, battle room $9.99 per 30 days, Featured slot $4.99 for 24 hours or $9.99 for 72 hours, Prime Time $14.99 for 72 hours, and sponsor slots as shown on the sponsor page.',
-          'How tournament prizes work: each entry pays the card fee first. The rest goes into the prize pool. The platform takes 15% of the pool. The champion gets 70% of what is left, and the runner-up gets 30%.',
+          'Prices show on the site before you pay. Current prices are: battle entry $5.00 per battle (first regular battle free), weekend tournament entry $5.00 per tournament, Creator Pro $9.99 per month (includes 4 battles monthly), Artist Store $4.99 per month (separate add-on, not included in Creator Pro), Fan Pass $4.99 per month, battle room $9.99 per 30 days, Paid placement slot $4.99 for 24 hours or $9.99 for 72 hours, Prime Time $14.99 for 72 hours, and sponsor slots as shown on the sponsor page.',
+          PRIZE_FORMULA + ' ' + PRIZE_EXAMPLE,
+          FEE_RULE,
           "Secure checkout by Stripe. Cards are never stored on Song Face-Off. Apple Pay and Google Pay show at checkout when available.",
           'Subscriptions renew each month until you cancel. You can manage or cancel a subscription with the Manage / Cancel Subscription button, which opens the Stripe Customer Portal.',
           'You can request a refund from your wallet page. Approved refunds return the full payment amount. We absorb the card fee. Approved refunds return to your card in 5 to 10 business days after approval.',
-          'Fans join free to chat and vote. Creators pay to enter battles after one free first battle.',
+          'Fans join free to chat and vote. Creators pay to enter regular battles after one free first regular battle. ' + FEE_RULE,
         ],
       },
       {
@@ -303,6 +326,7 @@ const DOCS: Record<LegalDoc, Doc> = {
           'Repeat copyright or rule breaks can lead to a permanent ban.',
           'You can report a song, user, chat message, or label with the Report button.',
           'Reports are reviewed by the stage team. We may keep a record of reports and decisions.',
+          'Room hosts and moderators cannot remove a vote. Moderation never changes a vote or a result. Only the stage team can remove votes from fake accounts, bots, or vote buying.',
         ],
       },
       {
@@ -372,12 +396,12 @@ const DOCS: Record<LegalDoc, Doc> = {
       {
         title: '1. Prices',
         bullets: [
-          'Battle entry: $5.00 per battle. New creators get 1 free first battle. Fans join free to chat and vote.',
-          'Creator Pro: $9.99 per month.',
-          'Artist Store: $4.99 per month. The platform takes no cut on song sales.',
-          'Fan Pass: $4.99 per month.',
-          'Battle room: $9.99 per 30 days.',
-          'Featured slot: $4.99 for 24 hours or $9.99 for 72 hours. Prime Time: $14.99 for 72 hours.',
+          'Battle entry: $5.00 per regular battle. First regular battle free. Tournament entry: $5.00 per tournament. Fans join free to chat and vote.',
+          'Creator Pro: $9.99 per month. Includes 4 battles monthly.',
+          'Artist Store: a separate add-on at $4.99 per month. Creator Pro does not include Artist Store. The platform takes no cut on song sales.',
+          'Fan Pass: $4.99 per month. Adds status, access, and predictions only. Finals Night voting is free for every verified account. Fan Pass adds no vote gate and no extra vote weight.',
+          'Battle room: $9.99 per 30 days. Buys host controls only. Public chat and voting are free for every account. Hosts and moderators cannot remove a vote.',
+          'Paid placement slot: $4.99 for 24 hours or $9.99 for 72 hours. Prime Time: $14.99 for 72 hours. Paid placement is always labeled and never buys votes or wins.',
           'Sponsor slots: prices show on the sponsor page before you pay.',
           'Tips: from $1.00 to $500.00. A tip never counts as a vote.',
         ],
@@ -397,7 +421,7 @@ const DOCS: Record<LegalDoc, Doc> = {
           'You can request a refund from the payment receipt in your wallet.',
           'Approved refunds return the full payment amount. We absorb the card fee. No card fee is taken from your refund.',
           'Approved refunds return to your card in 5 to 10 business days after approval. Your bank may add a short extra time.',
-          'If you leave a battle queue before a match, your battle entry is refunded automatically. A free first battle comes back instead.',
+          'If you leave a battle queue before a match, your battle entry is refunded automatically. A free first battle comes back instead. ' + FEE_RULE,
           'Our team reviews each refund request. You get a message with the decision.',
           'We may deny a refund in a case of clear abuse or fraud.',
         ],
@@ -427,22 +451,31 @@ const DOCS: Record<LegalDoc, Doc> = {
           'You need an account in good standing and an original song, or a song you have permission to use.',
           'The entry fee, start time, and prize are shown on the tournament page before you enter.',
           'No purchase is needed to join the free side of the site, but paid contests need a paid entry.',
+          'First regular battle free is for regular battles only. Tournament entry is $5.00 per tournament. Creator Pro includes 4 battles monthly (regular battles only).',
         ],
       },
       {
-        title: '2. How winners are chosen',
+        title: '2. Votes',
+        paragraphs: [VOTE_RULE, FANPASS_RULE],
+      },
+      {
+        title: '3. How winners are chosen',
         bullets: [
           'Fans listen and vote in blind battles. The song with the most valid votes wins that battle.',
           'In an 8-song bracket, winners move forward until one champion is left. The champion gets the top prize and the runner-up gets the second prize.',
           'No random draw or lottery is used to pick a winner. Left and right song sides are placed at random, and placement never changes the result.',
+          QUORUM_RULE,
+          TIE_RULE,
+          LENGTH_RULE,
+          DISQUALIFY_RULE,
           'Votes from fake accounts, bots, or vote buying are removed. A result may be corrected if these changed it.',
           'The stage team\'s decisions on eligibility and results are final, but you can send an appeal through the Report button in the app and write "Appeal" in the details.',
         ],
       },
       {
-        title: '3. Prizes and payment',
+        title: '4. Prizes and payment',
         bullets: [
-          'The prize pool and split are shown on the tournament page. Each entry pays the card fee first. The rest goes into the prize pool. The platform takes 15% of the pool. The champion gets 70% of what is left, and the runner-up gets 30%.',
+          PRIZE_FORMULA + ' ' + PRIZE_EXAMPLE + ' The prize pool and split are shown on the tournament page before you enter.',
           'Prizes go to your wallet. Payouts follow the wallet rules: a 7-day hold on new earnings, a $10.00 minimum, and the payout method you choose.',
           'We may ask for identity checks before we pay a prize.',
           'We may withhold or take back a prize if we find fraud, fake votes, or a rule break.',
@@ -450,7 +483,7 @@ const DOCS: Record<LegalDoc, Doc> = {
         ],
       },
       {
-        title: '4. Taxes',
+        title: '5. Taxes',
         bullets: [
           'You are responsible for your own taxes on prizes.',
           'In the United States, we may ask for a Form W-9 and report prizes to the IRS on Form 1099-MISC when the law requires it (generally $2,000 or more in a year, for 2026).',
@@ -458,11 +491,15 @@ const DOCS: Record<LegalDoc, Doc> = {
         ],
       },
       {
-        title: '5. Promotion is not a vote',
-        paragraphs: ['Featured slots and sponsor slots can show a song or brand on the site. They never add votes or change a result.'],
+        title: '6. Paid placement and sponsors',
+        paragraphs: [
+          PLACEMENT_RULE,
+          SPONSOR_RULE,
+          'Sponsors never pick or endorse winners. Sponsor slots and paid placement never add votes, change preview order, or change a result.',
+        ],
       },
       {
-        title: '6. Payments',
+        title: '7. Payments',
         paragraphs: ['Secure checkout by Stripe. Cards are never stored on Song Face-Off. Paid entries, prizes, and payouts follow these rules and the Terms of Service.'],
       },
     ],

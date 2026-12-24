@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { Award, Crown, Headphones, Sparkles, Trophy, Vote } from 'lucide-react';
 import { api, errorMessage, timeAgo } from '../api';
 import PageArt from '../components/PageArt';
+import { CATEGORIES_RULE } from '../ruleCopy';
 import type { LeaderboardData, LeaderRow } from '../types';
 
 function CreatorBoard({ title, subtitle, rows, icon }: { title: string; subtitle: string; rows: LeaderRow[]; icon: ReactNode }) {
@@ -76,7 +77,7 @@ function VoterBoard({ title, subtitle, rows, mode, icon }: { title: string; subt
           ))}
         </div>
       ) : (
-        <p className="muted small">{mode === 'voter' ? 'No votes cast yet.' : 'No cross-group AI vs human calls yet.'}</p>
+        <p className="muted small">{mode === 'voter' ? 'No votes cast yet.' : 'No cross-group AI group vs Organic calls yet.'}</p>
       )}
     </div>
   );
@@ -129,6 +130,11 @@ export default function Leaderboards() {
         </div>
         <p className="section-sub">By genre, by category, top voter, and Best Ear. Every finished battle updates the boards automatically.</p>
         <PageArt name="boards" />
+      </div>
+
+      <div className="notice notice-info">
+        <Sparkles size={15} />
+        <span>{CATEGORIES_RULE} The category boards use the same four labels as the upload gate.</span>
       </div>
 
       <div className="filter-block">
@@ -190,7 +196,7 @@ export default function Leaderboards() {
               icon={<Award size={14} />}
             />
             <VoterBoard title="TOP VOTERS" subtitle="Earned by voting and calling winners" rows={data.topVoters} mode="voter" icon={<Vote size={14} />} />
-            <VoterBoard title="BEST EAR" subtitle="AI vs human calls" rows={data.bestEars} mode="ear" icon={<Headphones size={14} />} />
+            <VoterBoard title="BEST EAR" subtitle="AI group vs Organic calls" rows={data.bestEars} mode="ear" icon={<Headphones size={14} />} />
           </div>
 
           <section className="genre-summary-section">

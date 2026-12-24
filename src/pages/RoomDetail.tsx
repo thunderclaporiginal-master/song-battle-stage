@@ -20,6 +20,7 @@ import {
 import { api, countdown, errorMessage, formatCents, timeAgo } from '../api';
 import { useAuth } from '../auth';
 import { goToCheckout, isLocalTestMode, PayLegalLinks, usePaymentMode } from '../payments';
+import { FEE_RULE, ROOM_RULE } from '../ruleCopy';
 import { socket } from '../socket';
 import ShareMenu from '../components/ShareMenu';
 import ChatPanel from '../components/ChatPanel';
@@ -415,8 +416,8 @@ export default function RoomDetail() {
             <span className="meta-chip">{waitingEntries.length} waiting</span>
           </div>
           <p className="field-hint room-rule">
-            <ShieldCheck size={14} /> {room.rules} Blind vote, reveal after vote, listen 20 seconds to each song to unlock a vote. Joining to chat and vote is free.
-            Entry fees go to the host minus card fees. Platform keeps the room fee.
+            <ShieldCheck size={14} /> {room.rules} Blind vote, reveal after vote, listen 20 seconds to each song to unlock a vote. {ROOM_RULE} Entry fees
+            go to the host minus card fees. Platform keeps the room fee.
           </p>
         </section>
 
@@ -595,7 +596,7 @@ export default function RoomDetail() {
                     {room.entryPriceCents > 0 && <PayLegalLinks />}
                     <p className="field-hint">
                       {localTest ? 'Test mode only. 4242 4242 4242 4242 pays. ' : ''}Your song waits for the host to start the night. Entry fees go to the host minus card fees; the platform keeps
-                      only the room fee. Money never buys votes or wins.
+                      only the room fee. {FEE_RULE} Money never buys votes or wins.
                     </p>
                   </form>
                 ) : (

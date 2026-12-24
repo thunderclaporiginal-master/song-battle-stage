@@ -1,4 +1,4 @@
-// /stage — automated host screen for live broadcasts (TikTok LIVE, X, YouTube, etc.).
+// /stage - automated host screen for live broadcasts (TikTok LIVE, X, YouTube, etc.).
 // Log in as admin or a creator host, open this page, press "Clean screen", then share
 // the browser window. It rotates live battles by itself: live score, timer, winner
 // reveal, then the next battle. It plays nothing by itself unless the host turns sound on.
@@ -425,7 +425,7 @@ export default function Stage() {
               <span className="stage-score-a">
                 Artist A · {reveal.score.a} {voteWord(reveal.score.a)}
               </span>
-              <span className="stage-score-dash">—</span>
+              <span className="stage-score-dash">-</span>
               <span className="stage-score-b">
                 Artist B · {reveal.score.b} {voteWord(reveal.score.b)}
               </span>
@@ -442,7 +442,7 @@ export default function Stage() {
                 {detail.battleGenre && <span className="stage-pill">{detail.battleGenre}</span>}
                 {detail.room && <span className="stage-pill stage-pill-room">{detail.room.name}</span>}
                 {detail.tournament && <span className="stage-pill">{detail.tournament.name}</span>}
-                {detail.isFeatured && <span className="stage-pill stage-pill-gold">FEATURED</span>}
+                {detail.isFeatured && <span className="stage-pill stage-pill-gold">PAID PLACEMENT</span>}
               </div>
               <div className={`stage-timer${secondsLeft <= 60 ? ' final' : ''}`}>
                 <small>{secondsLeft <= 0 ? 'TIME UP · TALLYING' : secondsLeft <= 60 ? 'FINAL SECONDS' : 'TIME LEFT'}</small>
@@ -469,7 +469,7 @@ export default function Stage() {
                     <div className="stage-song-artist">{song?.creator?.name || 'Artist hidden until reveal'}</div>
                     {showPct && (
                       <div className="stage-side-result">
-                        <strong>{pct === null ? '—' : `${pct}%`}</strong>
+                        <strong>{pct === null ? '-' : `${pct}%`}</strong>
                         <span>{votes} {voteWord(votes)}</span>
                       </div>
                     )}

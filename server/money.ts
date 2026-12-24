@@ -458,11 +458,49 @@ export function hasFreeFirstBattle(userId: number): boolean {
   return fought + waitingFree < PRICING.freeBattles;
 }
 
+export const PRO_MONTHLY_BATTLES = 4;
+
+// Creator Pro includes 4 regular battle entries each month.
+export function proBattlesLeftThisMonth(userId: number): number {
+  const user = getUserById(userId);
+  if (!user || !isPro(user)) return 0;
+  const monthStart = new Date();
+  monthStart.setUTCDate(1);
+  monthStart.setUTCHours(0, 0, 0, 0);
+  const rows = db
+    .prepare("SELECT meta FROM payments WHERE user_id = ? AND purpose = 'battle_entry' AND status = 'paid' AND created_at >= ?")
+    .all(userId, monthStart.toISOString()) as Array<{ meta: string }>;
+  let used = 0;
+  for (const row of rows) {
+    const meta = parseJson<Record<string, any>>(row.meta, {});
+    if (meta.proFree && (meta.stage === 'matched' || meta.stage === 'queued')) used += 1;
+  }
+  return Math.max(0, PRO_MONTHLY_BATTLES - used);
+}
+
+export function isProFreeEntry(payment: any): boolean {
+  return !!parseJson<Record<string, any>>(payment?.meta || '{}', {}).proFree;
+}
+
 // A free first battle is a paid test receipt with a $0.00 amount and no card charge.
 function createFreeBattleEntry(userId: number, song: any, mode: string): any {
   const now = nowIso();
   const summary = `Free first battle · "${song.title}"`;
   const meta = { songId: song.id, mode, songTitle: song.title, stage: 'queued', summary, freeBattle: true };
+  const info = db
+    .prepare(
+      `INSERT INTO payments (user_id, purpose, amount_cents, platform_fee_cents, processor_fee_cents, creator_id, status, provider, meta, receipt_code, created_at, paid_at)
+       VALUES (?, 'battle_entry', 0, 0, 0, NULL, 'paid', 'test', ?, ?, ?, ?)`,
+    )
+    .run(userId, JSON.stringify(meta), receiptCode(), now, now);
+  return getPaymentRow(Number(info.lastInsertRowid));
+}
+
+// A Creator Pro monthly battle also has a $0.00 amount and no card charge.
+function createProBattleEntry(userId: number, song: any, mode: string): any {
+  const now = nowIso();
+  const summary = `Creator Pro monthly battle · "${song.title}"`;
+  const meta = { songId: song.id, mode, songTitle: song.title, stage: 'queued', summary, proFree: true };
   const info = db
     .prepare(
       `INSERT INTO payments (user_id, purpose, amount_cents, platform_fee_cents, processor_fee_cents, creator_id, status, provider, meta, receipt_code, created_at, paid_at)
@@ -481,6 +519,8 @@ export function chargeBattleEntry(userId: number, songId: number, mode: string, 
   // Free first battle: no card is needed and no money moves.
   // When a Stripe payment is being completed, use the paid row instead.
   if (!getFulfillPaymentId() && hasFreeFirstBattle(userId)) return createFreeBattleEntry(userId, song, mode);
+  // Creator Pro includes 4 regular battles each month.
+  if (!getFulfillPaymentId() && proBattlesLeftThisMonth(userId) > 0) return createProBattleEntry(userId, song, mode);
   const price = PRICING.battleEntryCents;
   const summary = `Battle entry · "${song.title}"`;
   const attempt = payAndFulfill(
@@ -520,15 +560,15 @@ export function refundBattleEntryPayment(paymentId: number | null | undefined, r
     const meta = parseJson<Record<string, any>>(payment.meta, {});
     if (meta.battleId) return 0;
     const now = nowIso();
-    // A free first battle has no money to refund. Give the free battle back instead.
-    if (meta.freeBattle && (payment.amount_cents || 0) === 0) {
+    // A free first battle or a Creator Pro monthly battle has no money to refund. Give the battle back instead.
+    if ((meta.freeBattle || meta.proFree) && (payment.amount_cents || 0) === 0) {
       if (meta.stage !== 'queued') return 0;
       db.prepare('UPDATE payments SET meta = ? WHERE id = ?').run(JSON.stringify({ ...meta, stage: 'cancelled', cancelledAt: now }), payment.id);
       notify(
         payment.user_id,
         'refund_update',
-        'Free first battle is back',
-        `Your free first battle is back because ${reason.toLowerCase()} No money moved.`,
+        meta.proFree ? 'Creator Pro battle is back' : 'Free first battle is back',
+        `${meta.proFree ? 'Your Creator Pro monthly battle is back' : 'Your free first battle is back'} because ${reason.toLowerCase()} No money moved.`,
         '/wallet',
       );
       return 0;

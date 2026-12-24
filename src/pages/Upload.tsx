@@ -17,10 +17,43 @@ import {
 } from 'lucide-react';
 import { api, errorMessage } from '../api';
 import PageArt from '../components/PageArt';
+import { FEE_RULE } from '../ruleCopy';
 import { useAuth } from '../auth';
 import { CATEGORY_META, GENRES, type Song } from '../types';
 
 const CATEGORIES = ['AI', 'Hybrid', 'AI-Assisted', 'Organic'] as const;
+
+// Shown before an account is made, so every creator sees the full gate and the AI declaration first.
+function UploadGateChecklist() {
+  return (
+    <div className="gate-checklist">
+      <strong>Upload gate checklist</strong>
+      <ul>
+        <li>
+          <strong>File type:</strong> MP3, WAV, or M4A audio. Cover image: JPG, PNG, or WebP.
+        </li>
+        <li>
+          <strong>Size:</strong> audio max 20 MB and 15 seconds to 8 minutes. Cover max 3 MB.
+        </li>
+        <li>
+          <strong>Preview:</strong> see your cover preview and check your title, genre, and lyrics before you send.
+        </li>
+        <li>
+          <strong>Genre matching:</strong> your song battles its own genre by default. Open Genre only happens when both songs choose it.
+        </li>
+        <li>
+          <strong>AI declaration:</strong> declare AI, Hybrid, AI-Assisted, or Organic, and confirm the label is accurate. The label stays hidden until a voter votes or the battle ends.
+        </li>
+        <li>
+          <strong>Rights:</strong> upload only songs, covers, and lyrics you own or have permission to use. No covers, remixes, or samples without a license.
+        </li>
+        <li>
+          <strong>Price after the first:</strong> {FEE_RULE}
+        </li>
+      </ul>
+    </div>
+  );
+}
 
 function formatBytes(bytes: number): string {
   if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
@@ -194,7 +227,8 @@ export default function Upload() {
           </span>
           <span className="section-kicker">Creator studio</span>
           <h1 className="display">LOG IN TO UPLOAD A SONG</h1>
-          <p>Only creators can put songs on stage. Create a free account as a creator, or log in to your studio.</p>
+          <p>Only creators can put songs on stage. Create a free account as a creator, or log in to your studio. Here is the gate before you sign up.</p>
+          <UploadGateChecklist />
           <div className="gate-actions">
             <Link to="/login?next=%2Fupload" className="btn btn-gold btn-lg">
               Log in
@@ -221,6 +255,7 @@ export default function Upload() {
             Hi {user.name}. Your account is a fan account. Switch it to a creator account to upload songs and enter blind battles. You can still vote,
             chat, and follow creators exactly the same.
           </p>
+          <UploadGateChecklist />
           {error && (
             <div className="form-error" role="alert">
               {error}
@@ -234,7 +269,10 @@ export default function Upload() {
               Back to the stage
             </Link>
           </div>
-          <p className="gate-fine">Free accounts can hold {songLimit} active songs. Creator Pro raises that to 50 plus analytics and a verified badge.</p>
+          <p className="gate-fine">
+            Free accounts can hold {songLimit} active songs. Creator Pro raises that to 50 plus analytics, a verified badge, and 4 battles monthly.
+            Artist Store is a separate add-on at $4.99 per month.
+          </p>
         </div>
       </div>
     );

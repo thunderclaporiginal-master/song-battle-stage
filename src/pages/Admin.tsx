@@ -147,7 +147,7 @@ function ReportCard({ report, onResolved }: { report: Report; onResolved: () => 
                   <div className="admin-reclassify">
                     <span className="filter-label">Reclassify song</span>
                     <select value={genre} onChange={(e) => setGenre(e.target.value)} aria-label="Correct genre">
-                      <option value="">Keep genre ({song?.genre || '—'})</option>
+                      <option value="">Keep genre ({song?.genre || '-'})</option>
                       {GENRES.map((g) => (
                         <option key={g} value={g}>
                           {g}
@@ -155,7 +155,7 @@ function ReportCard({ report, onResolved }: { report: Report; onResolved: () => 
                       ))}
                     </select>
                     <select value={category} onChange={(e) => setCategory(e.target.value)} aria-label="Correct category">
-                      <option value="">Keep category ({song?.category || '—'})</option>
+                      <option value="">Keep category ({song?.category || '-'})</option>
                       {CATEGORIES.map((c) => (
                         <option key={c} value={c}>
                           {c}

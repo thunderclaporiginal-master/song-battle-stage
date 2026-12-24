@@ -3,7 +3,7 @@ import { GENRES } from './config.ts';
 import { HttpError } from './errors.ts';
 import { broadcast, userRoom } from './bus.ts';
 import { createBattle, getBattleDetail, getUserById } from './engine.ts';
-import { chargeBattleEntry, markBattleEntryMatched, refundBattleEntryPayment } from './money.ts';
+import { chargeBattleEntry, isProFreeEntry, markBattleEntryMatched, refundBattleEntryPayment } from './money.ts';
 
 export type QueueMode = 'quick' | 'open_war' | 'open_genre';
 export const QUEUE_MODES: QueueMode[] = ['quick', 'open_war', 'open_genre'];
@@ -152,7 +152,9 @@ export function enterMatchmaking(userId: number, songId: number, rawMode: string
       message:
         payment.amount_cents > 0
           ? `Match found! Your $${(payment.amount_cents / 100).toFixed(2)} battle entry was paid. Receipt ${payment.receipt_code}. Your battle is live.`
-          : `Match found! Your free first battle is used. Receipt ${payment.receipt_code}. Your battle is live.`,
+          : isProFreeEntry(payment)
+            ? `Match found! One of your 4 monthly Creator Pro battles is used. Receipt ${payment.receipt_code}. Your battle is live.`
+            : `Match found! Your free first battle is used. Receipt ${payment.receipt_code}. Your battle is live.`,
     };
   }
   if (row?.status !== 'waiting') {
@@ -164,7 +166,9 @@ export function enterMatchmaking(userId: number, songId: number, rawMode: string
       message:
         payment.amount_cents > 0
           ? 'No opponent is available right now. Your battle entry was refunded.'
-          : 'No opponent is available right now. Your free first battle is back.',
+          : isProFreeEntry(payment)
+            ? 'No opponent is available right now. Your Creator Pro monthly battle is back.'
+            : 'No opponent is available right now. Your free first battle is back.',
     };
   }
   return {
@@ -176,7 +180,9 @@ export function enterMatchmaking(userId: number, songId: number, rawMode: string
     message:
       payment.amount_cents > 0
         ? `You are in the queue. Entry paid: $${(payment.amount_cents / 100).toFixed(2)}. Receipt ${payment.receipt_code}. We match you by genre, category, win record, and recent activity. Leaving the queue refunds your entry before a match.`
-        : `You are in the queue with your free first battle. Receipt ${payment.receipt_code}. We match you by genre, category, win record, and recent activity. Leaving the queue before a match gives the free battle back.`,
+        : isProFreeEntry(payment)
+          ? `You are in the queue with one of your 4 monthly Creator Pro battles. Receipt ${payment.receipt_code}. We match you by genre, category, win record, and recent activity. Leaving the queue before a match gives the battle back.`
+          : `You are in the queue with your free first battle. Receipt ${payment.receipt_code}. We match you by genre, category, win record, and recent activity. Leaving the queue before a match gives the free battle back.`,
   };
 }
 
@@ -383,7 +389,9 @@ export function enterQuickBattle(userId: number, songId: number, rawMode: string
     message:
       payment.amount_cents > 0
         ? `Match found! Your $${(payment.amount_cents / 100).toFixed(2)} battle entry was paid. Receipt ${payment.receipt_code}. Your battle is live.`
-        : `Match found! Your free first battle is used. Receipt ${payment.receipt_code}. Your battle is live.`,
+        : isProFreeEntry(payment)
+          ? `Match found! One of your 4 monthly Creator Pro battles is used. Receipt ${payment.receipt_code}. Your battle is live.`
+          : `Match found! Your free first battle is used. Receipt ${payment.receipt_code}. Your battle is live.`,
   };
 }
 

@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { ArrowRight, Crown, Mic2, Music2, Radio, Sparkles } from 'lucide-react';
 import { api, errorMessage } from '../api';
 import PageArt from '../components/PageArt';
+import { CATEGORIES_RULE, VOTE_RULE } from '../ruleCopy';
 import type { GenreOverview } from '../types';
 
 export default function Genres() {
@@ -40,6 +41,17 @@ export default function Genres() {
           Every song battles its own genre by default. Open Genre is a choice, never a force. What-cha-Wanna-call-it battles What-cha-Wanna-call-it by default.
         </p>
         <PageArt name="genres" />
+      </div>
+
+      <div className="notice notice-info">
+        <Sparkles size={15} />
+        <span>
+          <strong>Vote rule:</strong> {VOTE_RULE}
+        </span>
+      </div>
+      <div className="notice notice-gold">
+        <Sparkles size={15} />
+        <span>{CATEGORIES_RULE} The label stays hidden until you vote or the battle ends.</span>
       </div>
       {error && (
         <div className="form-error" role="alert">

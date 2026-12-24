@@ -63,7 +63,7 @@ function slugify(text: string): string {
 
 // ---------------------------------------------------------------------------
 // Fan Pass ($4.99/month in test mode)
-// Perks: badge, private chat rooms, Finals Night access, prediction game.
+// Perks: badge, private Fan Lounge, prediction game. Finals Night voting is free for every account.
 // Sponsor strips show to every visitor, including Fan Pass holders.
 // Fan Pass never buys votes or wins.
 // ---------------------------------------------------------------------------
@@ -79,7 +79,7 @@ function applyFanPass(payment: any): void {
     user.id,
     'fan_pass_active',
     'Fan Pass is active',
-    `Your Fan Pass is active until ${new Date(until).toLocaleDateString()}. Badge, private Fan Lounge, Finals Night access, prediction game, and no ads. Fan Pass never buys votes or wins. Receipt ${payment.receipt_code}.`,
+    `Your Fan Pass is active until ${new Date(until).toLocaleDateString()}. Badge, private Fan Lounge, and the prediction game. Finals Night voting stays free for every account. Fan Pass adds no vote gate and no extra vote weight. Receipt ${payment.receipt_code}.`,
     '/fan-pass',
   );
   notify(user.id, 'payment_receipt', 'Payment complete', `Fan Pass paid. Receipt ${payment.receipt_code}.`, '/wallet');
@@ -167,10 +167,10 @@ export function getFanPassData(viewerId: number | null): any {
     perks: [
       { key: 'badge', title: 'Fan Pass badge', body: 'A Fan Pass badge sits next to your name in chat, on your profile, and in the header.' },
       { key: 'private_chat', title: 'Private chat rooms', body: 'Open the private Fan Lounge and talk with other Fan Pass holders.' },
-      { key: 'finals', title: 'Finals Night access', body: 'Vote and predict in Finals Night battles. Other battles stay free to vote.' },
+      { key: 'finals', title: 'Finals Night predictions', body: 'Call the winner in Finals Night battles. Voting in Finals Night stays free for every verified account.' },
       { key: 'prediction_game', title: 'Prediction game', body: 'Call the winner before you vote, build your Best Ear score, and climb the prediction board.' },
     ],
-    fairness: 'Fan Pass only adds status and access.',
+    fairness: 'Fan Pass only adds status, access, and predictions. Finals Night voting is free for every verified account, with no vote gate and no extra vote weight. Money never buys votes or wins.',
     finals: finals.map((b) => ({
       id: b.id,
       title: b.title,
@@ -1279,7 +1279,7 @@ export function getAdminStage4Queue(): any {
   };
 }
 
-// Admin can open a Finals Night battle. Voting and predictions need Fan Pass.
+// Admin can open a Finals Night battle. Voting is free for every account. Predictions need Fan Pass.
 export function createFinalsByAdmin(adminId: number, input: any): any {
   finalizeExpiredBattles();
   const admin = getUserById(adminId);
@@ -1299,14 +1299,14 @@ export function createFinalsByAdmin(adminId: number, input: any): any {
     title,
     endsAt: addMinutesIso(minutes),
     battleGenre: sameGenre ? songA.genre : null,
-    matchReason: 'Finals Night · Fan Pass access for voting and predictions. Same genre stays the default.',
+    matchReason: 'Finals Night · Voting is free for every verified account. Fan Pass adds predictions only. Same genre stays the default.',
     openGenreUsed: !sameGenre,
     notifyCreators: true,
     notifyKind: 'finals',
   });
   const battle = getBattleDetail(battleId, adminId);
   broadcast('lobby:update', { battleId, event: 'finals_opened' });
-  return { battle, message: `Finals Night is live: ${battle.title}. Voting and predictions need Fan Pass.` };
+  return { battle, message: `Finals Night is live: ${battle.title}. Voting is free for every verified account. Fan Pass adds predictions only.` };
 }
 
 // Stage clock hook: finalize battles and keep room nights moving in case a hook is missed.

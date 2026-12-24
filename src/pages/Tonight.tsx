@@ -19,6 +19,7 @@ import {
 import { api, countdown, errorMessage, formatCents } from '../api';
 import SiteShareButton from '../components/SiteShareButton';
 import PageArt from '../components/PageArt';
+import { FEE_RULE, VOTE_RULE } from '../ruleCopy';
 import { useAuth } from '../auth';
 import {
   canInstall,
@@ -259,6 +260,19 @@ export default function Tonight() {
           Live battles, room nights, and what is coming up. Times show in your local time. Join free to listen, chat, and vote.
         </p>
         <PageArt name="tonight" />
+      </div>
+
+      <div className="notice notice-info">
+        <Sparkles size={15} />
+        <span>
+          <strong>Vote rule:</strong> {VOTE_RULE}
+        </span>
+      </div>
+      <div className="notice notice-gold">
+        <Sparkles size={15} />
+        <span>
+          <strong>Entry rule:</strong> {FEE_RULE}
+        </span>
       </div>
 
       {error && (

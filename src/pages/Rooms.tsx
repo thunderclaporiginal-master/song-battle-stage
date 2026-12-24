@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { ArrowRight, BarChart3, Check, CreditCard, Image as ImageIcon, Radio, ShieldCheck, Sparkles } from 'lucide-react';
 import { api, errorMessage, formatCents } from '../api';
 import PageArt from '../components/PageArt';
+import { FEE_RULE, ROOM_RULE } from '../ruleCopy';
 import { useAuth } from '../auth';
 import { goToCheckout, isLocalTestMode, PayLegalLinks, usePaymentMode } from '../payments';
 import { GENRES } from '../types';
@@ -177,7 +178,7 @@ export default function Rooms() {
     }
   };
 
-  const fee = formatCents(data?.feeCents ?? 1999);
+  const fee = formatCents(data?.feeCents ?? 999);
 
   return (
     <div className="m3-page stage4-page rooms-page">
@@ -191,16 +192,23 @@ export default function Rooms() {
           </div>
           <p className="section-sub">
             Bars, schools, churches, radio shows, and creators rent a room with their own name, logo, genre rules, and entry price. You run the night. The
-            system automates battles, voting, reveal, chat, and the payout record. Join free to chat and vote. New creators get 1 free first battle.
-            After that, creators pay $5.00 per battle.
+            system automates battles, voting, reveal, chat, and the payout record. {ROOM_RULE} {FEE_RULE}
           </p>
           <PageArt name="rooms" />
+        </div>
+
+        <div className="notice notice-info">
+          <ShieldCheck size={15} />
+          <span>
+            <strong>Free to fans:</strong> Public chat and voting are free for every account. The paid private room buys host controls only, not votes.
+            Hosts and moderators cannot remove a vote.
+          </span>
         </div>
 
         <div className="notice notice-gold">
           <ShieldCheck size={15} />
           <span>
-            <strong>How the money works{localTest ? ' (test mode)' : ''}:</strong> Platform room fee {fee} per {data?.days ?? 30} days. Entry fees set by the host go to the host
+            <strong>How the money works{localTest ? ' (test mode)' : ''}:</strong> Platform room fee {fee} per {data?.days ?? 30} days ({ROOM_RULE}) Entry fees set by the host go to the host
             wallet minus card fees. The host can request a payout from the wallet. Platform keeps the room fee. Every host is reviewed first.
             {localTest ? ' No real money moves yet.' : ''}
           </span>

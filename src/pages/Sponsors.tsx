@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { ArrowRight, BarChart3, Check, CreditCard, Headphones, Image as ImageIcon, Megaphone, ShieldCheck, Sparkles } from 'lucide-react';
 import { api, errorMessage, formatCents } from '../api';
 import PageArt from '../components/PageArt';
+import { PLACEMENT_RULE, PRIZE_EXAMPLE, PRIZE_FORMULA, SPONSOR_RULE } from '../ruleCopy';
 import { useAuth } from '../auth';
 import { goToCheckout, isLocalTestMode, PayLegalLinks, usePaymentMode } from '../payments';
 import { GENRES } from '../types';
@@ -287,7 +288,15 @@ export default function Sponsors() {
           <ShieldCheck size={15} />
           <span>
             {localTest && <strong>Test mode only. No real money moves. </strong>}Sponsor slots buy stage and reach only. They never buy votes or wins. Sponsor strips
-            show to every visitor, including Fan Pass holders.
+            show to every visitor, including Fan Pass holders. {SPONSOR_RULE}
+          </span>
+        </div>
+
+        <div className="notice notice-info">
+          <Megaphone size={15} />
+          <span>
+            <strong>Sponsors and prizes:</strong> {PRIZE_FORMULA} {PRIZE_EXAMPLE} Sponsor top up is 0%, so sponsors never add to the prize pool.
+            {' '}{PLACEMENT_RULE}
           </span>
         </div>
 
@@ -531,7 +540,7 @@ export default function Sponsors() {
                       <Megaphone size={16} /> {inqBusy ? 'Sending request…' : 'Send sponsor request'}
                     </button>
                     <p className="field-hint">
-                      No payment now. No account now. Sponsor slots never buy votes or wins. Have an account already?{' '}
+                      No payment now. No account now. Sponsor slots never buy votes or wins. Sponsors do not pick or endorse winners. Have an account already?{' '}
                       <Link to="/login?next=%2Fsponsors" className="text-link">
                         Log in to book now
                       </Link>

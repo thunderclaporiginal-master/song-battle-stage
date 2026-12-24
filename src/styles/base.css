@@ -802,6 +802,36 @@ select option {
 }
 
 /* "More" menu for the paid parts: tournaments, rooms, Fan Pass, Creator Pro, sponsors. */
+.gate-checklist {
+  margin: 18px 0 4px;
+  padding: 16px 18px;
+  text-align: left;
+  border: 1px solid rgba(247, 183, 51, 0.24);
+  border-radius: 16px;
+  background: rgba(247, 183, 51, 0.05);
+}
+
+.gate-checklist > strong {
+  display: block;
+  margin-bottom: 8px;
+  color: var(--gold, #f7b733);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  font-size: 0.8rem;
+}
+
+.gate-checklist ul {
+  margin: 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 6px;
+}
+
+.gate-checklist li {
+  font-size: 0.9rem;
+  line-height: 1.45;
+}
+
 .nav-more {
   position: relative;
   display: inline-flex;

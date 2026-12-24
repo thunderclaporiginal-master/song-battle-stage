@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { ArrowRight, CalendarClock, Crown, RefreshCw, Ticket, Trophy, Users } from 'lucide-react';
 import { api, errorMessage, formatCents } from '../api';
 import PageArt from '../components/PageArt';
+import { FEE_RULE, PRIZE_EXAMPLE, PRIZE_FORMULA } from '../ruleCopy';
 import type { Tournament } from '../types';
 
 function startLabel(t: Tournament): string {
@@ -94,8 +95,7 @@ export default function Tournaments() {
         </div>
         <p className="section-sub">
           Pay the $5.00 entry fee. The bracket starts when 8 songs enter or the start time arrives. Battles end and winners advance
-          automatically. How prizes work: each entry pays the card fee first. The rest goes into the prize pool. We take a 15% platform
-          cut. The champion gets 70% of what is left, and the runner-up gets 30%.
+          automatically. {PRIZE_FORMULA}
         </p>
         <PageArt name="tournaments" />
       </div>
@@ -103,9 +103,14 @@ export default function Tournaments() {
       <div className="notice notice-info">
         <Ticket size={15} />
         <span>
-          <strong>Payments are live.</strong> Secure checkout by Stripe. Cards are never stored on Song Face-Off. Join free to chat and vote. The free
-          first battle is for regular battles only. Tournament entry is $5.00 per tournament.
+          <strong>Payments are live.</strong> Secure checkout by Stripe. Cards are never stored on Song Face-Off. Join free to chat and vote.{' '}
+          {FEE_RULE}
         </span>
+      </div>
+
+      <div className="notice notice-gold">
+        <Trophy size={15} />
+        <span>{PRIZE_EXAMPLE}</span>
       </div>
 
       <div className="chip-row">

@@ -6,6 +6,7 @@ import { useAuth } from '../auth';
 import { goToCheckout, isLocalTestMode, ManageSubscriptionButton, PayLegalLinks, usePaymentMode } from '../payments';
 import ChatPanel from '../components/ChatPanel';
 import PageArt from '../components/PageArt';
+import { FANPASS_RULE, VOTE_RULE } from '../ruleCopy';
 
 const TEST_CARD = '4242 4242 4242 4242';
 
@@ -179,7 +180,7 @@ export default function FanPass() {
             <h1 className="display section-title">FAN PASS</h1>
           </div>
           <p className="section-sub">
-            {price}/month{localTest ? ' in test mode' : ''}. Status and access for real fans.
+            {price}/month{localTest ? ' in test mode' : ''}. {FANPASS_RULE}
           </p>
           <PageArt name="fan-pass" />
         </div>
@@ -229,7 +230,7 @@ export default function FanPass() {
             {user && data.active ? (
               <>
                 <div className="notice notice-gold">
-                  <BadgeCheck size={15} /> Your PASS badge is on. Private Fan Lounge is open. Finals Night is open for you.
+                  <BadgeCheck size={15} /> Your PASS badge is on. Private Fan Lounge is open. Finals Night predictions are open for you. Finals Night voting stays free for every verified account.
                 </div>
                 <div className="m3-plan-actions">
                   <ManageSubscriptionButton returnTo="/fan-pass" />
@@ -271,7 +272,7 @@ export default function FanPass() {
               </div>
             )}
             <div className="stage4-rule-line">
-              <strong>Fair play rule:</strong> {data.fairness} Joining to chat and vote stays free.
+              <strong>Fair play rule:</strong> {data.fairness} Voting and chat stay free for every verified account.
             </div>
           </section>
 
@@ -357,7 +358,8 @@ export default function FanPass() {
               </div>
               <h2 className="display stage4-card-title">FINALS NIGHT</h2>
               <p className="muted small">
-                Finals Night battles need Fan Pass to vote and predict. You can still listen and chat. Regular battles stay free to vote.
+                Finals Night voting is free for every verified account, with no vote gate and no extra vote weight. Fan Pass adds Finals Night
+                predictions only. Regular battles stay free to vote and predict.
               </p>
               {data.finals.length === 0 ? (
                 <p className="muted">No Finals Night battle is open right now. Finals Night opens when the stage opens it.</p>
@@ -418,13 +420,13 @@ export default function FanPass() {
                 <Check size={15} /> Private Fan Lounge chat room
               </li>
               <li>
-                <Check size={15} /> Finals Night voting and predictions
+                <Check size={15} /> Finals Night predictions (voting stays free)
               </li>
               <li>
                 <Check size={15} /> Prediction game and Best Ear score
               </li>
             </ul>
-            <p className="field-hint">One account, one vote, blind vote, reveal after vote, and listen 20 seconds to each song to unlock a vote all stay the same.</p>
+            <p className="field-hint">{VOTE_RULE}</p>
           </section>
         </div>
       </div>

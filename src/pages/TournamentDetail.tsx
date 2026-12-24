@@ -17,6 +17,7 @@ import { api, cleanErrorMessage, errorMessage, formatCents } from '../api';
 import { useAuth } from '../auth';
 import { goToCheckout, isLocalTestMode, PayLegalLinks, usePaymentMode } from '../payments';
 import SongCover from '../components/SongCover';
+import { FEE_RULE, PRIZE_EXAMPLE, PRIZE_FORMULA } from '../ruleCopy';
 import type { Song, Tournament, TournamentMatch, TournamentSong } from '../types';
 
 const TEST_CARD = '4242 4242 4242 4242';
@@ -258,10 +259,8 @@ export default function TournamentDetail() {
             </strong>
           </div>
         </div>
-        <p className="muted small">
-          How prizes work: each entry pays the card fee first. The rest goes into the prize pool. We take {t.platformFeePct}% of the
-          pool for the platform. The champion gets 70% of what is left, and the runner-up gets 30%.
-        </p>
+        <p className="muted small">{PRIZE_FORMULA}</p>
+        <p className="muted small">{PRIZE_EXAMPLE}</p>
         {t.status === 'upcoming' && t.earlyAccessActive && t.earlyAccessUntil && (
           <div className="notice notice-gold">
             <CalendarClock size={15} />
@@ -323,6 +322,7 @@ export default function TournamentDetail() {
             <Ticket size={14} /> Enter this tournament
           </span>
           <h3 className="display m3-entry-title">PUT ONE SONG IN THE BRACKET</h3>
+          <p className="muted small">{FEE_RULE}</p>
 
           {!user ? (
             <>

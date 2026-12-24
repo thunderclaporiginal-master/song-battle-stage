@@ -12,7 +12,7 @@ import {
   notify,
   serializeSong,
 } from './engine.ts';
-import { chargeBattleEntry, markBattleEntryMatched, refundBattleEntryPayment } from './money.ts';
+import { chargeBattleEntry, isProFreeEntry, markBattleEntryMatched, refundBattleEntryPayment } from './money.ts';
 
 function liveBattleForSong(songId: number): any {
   return db
@@ -363,7 +363,9 @@ export function respondToChallenge(challengeId: number, userId: number, rawActio
     message:
       payment.amount_cents > 0
         ? `Battle entry paid: $${(payment.amount_cents / 100).toFixed(2)}. Receipt ${payment.receipt_code}. Battle is live.`
-        : `Your free first battle is used. Receipt ${payment.receipt_code}. Battle is live.`,
+        : isProFreeEntry(payment)
+          ? `One of your 4 monthly Creator Pro battles is used. Receipt ${payment.receipt_code}. Battle is live.`
+          : `Your free first battle is used. Receipt ${payment.receipt_code}. Battle is live.`,
   };
 }
 

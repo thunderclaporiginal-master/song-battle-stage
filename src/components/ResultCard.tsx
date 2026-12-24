@@ -163,7 +163,7 @@ function drawCard(canvas: HTMLCanvasElement, data: CardData): void {
     ctx.fillStyle = '#ffffff';
     ctx.font = '800 34px Arial, Helvetica, sans-serif';
     const total = data.totalVotes ?? 0;
-    ctx.fillText(`${data.scoreA ?? 0}  —  ${data.scoreB ?? 0}  ·  ${total} vote${total === 1 ? '' : 's'}`, W / 2, panelY + 190);
+    ctx.fillText(`${data.scoreA ?? 0} - ${data.scoreB ?? 0}  ·  ${total} vote${total === 1 ? '' : 's'}`, W / 2, panelY + 190);
     if (data.pickedWinner) {
       ctx.fillStyle = '#4ade80';
       ctx.font = '800 34px Arial, Helvetica, sans-serif';

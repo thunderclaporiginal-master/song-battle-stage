@@ -319,7 +319,6 @@ export function getBattleDetail(battleId: number, viewerId: number | null, opts:
     else if (viewerIsArtist) voteBlockReason = 'Artists cannot vote in their own battle.';
     else if (viewer.suspended) voteBlockReason = 'This account is suspended.';
     else if (viewerVote) voteBlockReason = 'You already voted in this battle.';
-    else if (requiresFanPass && !isFanPass(viewer)) voteBlockReason = 'Fan Pass is required for Finals Night voting.';
   }
 
   const canVote = isLive && !!viewer && !viewerVote && !voteBlockReason;
@@ -636,9 +635,6 @@ export function castVote(
   if (user.suspended) throw new HttpError(403, 'This account is suspended.');
   if (battle.status !== 'live') throw new HttpError(409, 'Voting has closed for this battle.');
   if (songId !== battle.song_a_id && songId !== battle.song_b_id) throw new HttpError(400, 'Pick Artist A or Artist B.');
-  if (battle.mode === 'finals' && !isFanPass(user)) {
-    throw new HttpError(403, 'Fan Pass is required for Finals Night voting.');
-  }
 
   const songA = db.prepare('SELECT * FROM songs WHERE id = ?').get(battle.song_a_id) as any;
   const songB = db.prepare('SELECT * FROM songs WHERE id = ?').get(battle.song_b_id) as any;

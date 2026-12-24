@@ -35,7 +35,7 @@ function LiveCard({ battle, now }: { battle: Battle; now: number }) {
           </span>
           {battle.isFeatured && (
             <span className="feature-pill">
-              <Sparkles size={12} /> Featured
+              <Sparkles size={12} /> Paid placement
             </span>
           )}
         </div>
@@ -198,8 +198,8 @@ export default function Home() {
             <p className="hero-free-hook">
               <Ticket size={16} />
               <span>
-                <strong>Creators:</strong> Your first battle is free. Then $5 per battle. <strong>Fans:</strong> Join free to listen, chat, and
-                vote.
+                <strong>Creators:</strong> Your first regular battle is free. Then $5.00 per battle. Tournament entry is $5.00. Creator Pro
+                includes 4 battles monthly. <strong>Fans:</strong> Join free to listen, chat, and vote.
               </span>
             </p>
             <div className="hero-proof">
@@ -319,7 +319,7 @@ export default function Home() {
             <h3>{featured ? 'No other battles live yet' : 'No battles live right now'}</h3>
             <p>
               {featured
-                ? 'The featured battle is the place to be. Or upload a song and start your own.'
+                ? 'The spotlight battle is the place to be. Or upload a song and start your own.'
                 : 'The stage is open and quiet. Upload a song and be first in the next battle.'}
             </p>
             <Link to="/upload" className="btn btn-gold">
@@ -348,13 +348,13 @@ export default function Home() {
           <Link to="/pro" className="card card-hover m3-home-card">
             <Crown size={22} />
             <strong>Creator Pro</strong>
-            <small>50 active songs, analytics, custom profile color and tagline, verified badge, early tournament access.</small>
+            <small>50 active songs, analytics, custom profile color and tagline, verified badge, early tournament access, and 4 battle entries each month.</small>
             <span className="card-go">See Creator Pro <ArrowRight size={15} /></span>
           </Link>
           <Link to="/wallet" className="card card-hover m3-home-card">
             <Sparkles size={22} />
-            <strong>Tips, featured slots, wallet</strong>
-            <small>Send an optional tip to an artist during a live battle. A tip never counts as a vote. Book a Featured slot ($4.99 / 24 hours, $9.99 / 72 hours) or Prime Time ($14.99 / 72 hours). Wallet balance, payouts, and receipts.</small>
+            <strong>Tips, paid placement, wallet</strong>
+            <small>Send an optional tip to an artist during a live battle. A tip never counts as a vote. Book a Paid placement slot ($4.99 / 24 hours, $9.99 / 72 hours) or Prime Time ($14.99 / 72 hours). Paid placement never changes matching, preview order, votes, or wins. Wallet balance, payouts, and receipts.</small>
             <span className="card-go">Open wallet <ArrowRight size={15} /></span>
           </Link>
           <Link to="/sponsors" className="card card-hover m3-home-card">
@@ -468,22 +468,25 @@ export default function Home() {
       </section>
 
       {promotedSongs.length > 0 && (
-        <section className="section container home-promoted" aria-label="Featured songs">
+        <section className="section container home-promoted" aria-label="Paid placement songs">
           <div className="section-head">
             <div>
               <span className="section-kicker">
-                <Sparkles size={14} /> Featured songs
+                <Sparkles size={14} /> Paid placement
               </span>
               <h2 className="display section-title">SPOTLIGHT</h2>
             </div>
           </div>
-          <p className="section-sub home-rule-line">Artists paid for featured placement. Promotion buys stage and reach, never votes or wins.</p>
+          <p className="section-sub home-rule-line">
+            Paid placement is always labeled. It buys stage and reach only. It cannot pick an opponent, change preview order, give an advantage, or affect
+            matching. It never buys votes or wins.
+          </p>
           <div className="m3-promoted-rail">
             {promotedSongs.map((s) => (
               <Link key={s.id} to={`/song/${s.id}`} className="m3-promoted-card card card-hover">
                 <SongCover coverUrl={s.coverUrl} title={s.title} genre={s.genre} size="md" />
                 <div className="m3-promoted-info">
-                  <span className="feature-pill"><Sparkles size={11} /> {s.primeTime ? 'Prime Time' : 'Featured'}</span>
+                  <span className="feature-pill"><Sparkles size={11} /> {s.primeTime ? 'Paid placement · Prime Time' : 'Paid placement'}</span>
                   <strong>{s.title}</strong>
                   <small>{s.creator?.name ? `by ${s.creator.name} · ` : ''}{s.genre}</small>
                 </div>
@@ -531,8 +534,8 @@ export default function Home() {
               </div>
               <h3>Upload your song</h3>
               <p>
-                Create a free account, upload an MP3, WAV, or M4A, and pick your genre. First battle free, then $5. The free first battle is for regular
-                battles only. Tournament entry is $5 per tournament.
+                Create a free account, upload an MP3, WAV, or M4A, and pick your genre. First regular battle free, then $5.00 per battle. Tournament
+                entry is $5.00. Creator Pro includes 4 battles monthly.
               </p>
               <Link to="/upload" className="text-link how-card-link">
                 Upload a song <ArrowRight size={14} />

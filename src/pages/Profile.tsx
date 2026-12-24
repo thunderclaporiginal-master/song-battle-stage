@@ -600,7 +600,7 @@ export default function ProfilePage() {
               <Flame size={18} />
             </span>
             <strong>
-              {p.stats.streak > 0 ? `${p.stats.streak} ${p.stats.streakType === 'win' ? 'W' : 'L'}` : '—'}
+              {p.stats.streak > 0 ? `${p.stats.streak} ${p.stats.streakType === 'win' ? 'W' : 'L'}` : '-'}
             </strong>
             <small>{p.stats.streak > 0 ? `Current ${p.stats.streakType} streak` : 'No streak yet'}</small>
           </div>
@@ -1007,7 +1007,7 @@ export default function ProfilePage() {
                     {mySongs.length === 0 && <option value="">You need an active song first</option>}
                     {mySongs.map((s) => (
                       <option key={s.id} value={s.id}>
-                        {s.title} — {s.genre} · {s.category}
+                        {s.title} · {s.genre} · {s.category}
                         {s.openGenre ? ' · Open Genre' : ''}
                       </option>
                     ))}
@@ -1019,7 +1019,7 @@ export default function ProfilePage() {
                     {p.songs.length === 0 && <option value="">No active songs to challenge</option>}
                     {p.songs.map((s) => (
                       <option key={s.id} value={s.id}>
-                        {s.title} — {s.genre} · {s.category}
+                        {s.title} · {s.genre} · {s.category}
                         {s.openGenre ? ' · Open Genre' : ''}
                       </option>
                     ))}
