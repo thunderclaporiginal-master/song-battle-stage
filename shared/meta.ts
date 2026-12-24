@@ -12,7 +12,47 @@ export const SITE_ORIGIN = 'https://songfaceoff.com';
 export const SITE_NAME = 'Song Face-Off';
 export const DEFAULT_DESCRIPTION =
   'Song Face-Off: blind song battles. Hear Artist A. Hear Artist B. Vote. Then the labels drop.';
-export const DEFAULT_IMAGE = '/icons/icon-1024.png';
+export const DEFAULT_IMAGE = '/og-image.jpg';
+
+// Genre list for /genres/:slug titles and descriptions. Keep in sync with server/config.ts.
+export const GENRE_NAMES = [
+  'Country',
+  'Hip-Hop / Rap',
+  'Trap',
+  'Rock',
+  'Metal',
+  'Pop',
+  'R&B / Soul',
+  'Gospel / Christian',
+  "Valentine's Day",
+  'Comedy',
+  'Electronic',
+  'Folk / Americana',
+  'What-cha-Wanna-call-it',
+] as const;
+
+export function genrePageSlug(genre: string): string {
+  return genre.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+}
+
+const GENRE_BY_SLUG: Record<string, string> = Object.fromEntries(GENRE_NAMES.map((g) => [genrePageSlug(g), g]));
+
+const STATIC_PATHS = new Set([
+  '/', '/stage', '/login', '/register', '/signup', '/sponsor', '/forgot-password', '/reset-password',
+  '/upload', '/me', '/genres', '/leaderboards', '/challenges', '/tournaments', '/wallet', '/pro',
+  '/creator-pro', '/store', '/store/payouts/connect', '/artist-store', '/payment/complete', '/fan-pass',
+  '/sponsors', '/rooms', '/tonight', '/admin', '/admin-poster', '/how-it-works', '/terms', '/privacy',
+  '/rules', '/community', '/community-rules', '/chat-rules', '/copyright', '/refunds', '/contest-rules',
+]);
+
+// True when the address matches a real app route. Used to send a real 404 for junk addresses.
+export function isKnownPath(pathname: string): boolean {
+  const path = (pathname || '/').replace(/\/+$/, '') || '/';
+  if (STATIC_PATHS.has(path)) return true;
+  if (/^\/(battle|song|u|tournaments|rooms)\/[^/]+$/.test(path)) return true;
+  const genre = /^\/genres\/([^/]+)$/.exec(path);
+  return !!genre && !!GENRE_BY_SLUG[genre[1]];
+}
 
 interface Entry {
   match: (path: string) => boolean;
@@ -37,7 +77,7 @@ const ENTRIES: Entry[] = [
   { match: starts('/battle'), title: 'Blind battle · Song Face-Off', description: 'Two songs. Labels hidden. Both songs play in full. Vote after 20 seconds on each song. Then the labels drop.' },
   { match: starts('/song'), title: 'Song · Song Face-Off', description: 'Listen to a song on Song Face-Off, see its battles, and start a blind battle.' },
   { match: (p) => p === '/me' || starts('/u')(p), title: 'Creator profile · Song Face-Off', description: 'Songs, battles, wins, and badges on Song Face-Off.' },
-  { match: starts('/genres'), title: 'Genres · Song Face-Off', description: 'Pick your lane. Same-genre blind song battles across country, hip-hop, rock, pop, metal, and more.' },
+  { match: exact('/genres'), title: 'Genres · Song Face-Off', description: 'Pick your lane. Same-genre blind song battles across country, hip-hop, rock, pop, metal, and more.' },
   { match: starts('/leaderboards'), title: 'Leaderboards · Song Face-Off', description: 'Top creators, voters, and Best Ear scores on Song Face-Off.' },
   { match: starts('/challenges'), title: 'Challenges · Song Face-Off', description: 'Send a blind song challenge to another creator on Song Face-Off.' },
   { match: (p) => /^\/tournaments\/[^/]+$/.test(p), title: 'Tournament bracket · Song Face-Off', description: '8 songs, one bracket. Entry is $5.00. Card fees come out first, then the 15% platform cut. Champion gets 70% of what is left, runner-up gets 30%.' },
@@ -65,6 +105,17 @@ const ENTRIES: Entry[] = [
 
 export function pageMeta(pathname: string): PageMeta {
   const path = (pathname || '/').replace(/\/+$/, '') || '/';
+  const genreMatch = /^\/genres\/([^/]+)$/.exec(path);
+  if (genreMatch) {
+    const genre = GENRE_BY_SLUG[genreMatch[1]];
+    if (genre) {
+      return {
+        title: `${genre} blind battles · Song Face-Off`,
+        description: `Hear two ${genre} songs blind on Song Face-Off. Vote after 20 seconds on each song. Then the labels drop. Start a ${genre} battle or join the daily ${genre} champion night.`,
+        image: DEFAULT_IMAGE,
+      };
+    }
+  }
   for (const entry of ENTRIES) {
     if (entry.match(path)) {
       return {

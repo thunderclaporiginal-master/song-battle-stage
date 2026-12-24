@@ -20,7 +20,8 @@ import { buildShareCardData, clipAudioFiles, isPreviewBot, renderShareCard, rend
 import { runStage5Clock } from './stage5.ts';
 import { runDailyBackupIfDue } from './backup.ts';
 import { stripeWebhookHandler } from './checkout.ts';
-import { pageMeta, SITE_ORIGIN } from '../shared/meta.ts';
+import { pageMeta, isKnownPath, SITE_ORIGIN, SITE_NAME, DEFAULT_DESCRIPTION } from '../shared/meta.ts';
+import { markStageTick } from './heartbeat.ts';
 
 const app = express();
 const server = http.createServer(app);
@@ -174,7 +175,11 @@ if (fs.existsSync(indexFile)) {
       maxAge: IS_PROD ? '1h' : 0,
       index: false,
       setHeaders: (res, filePath) => {
-        // Hashed assets can cache, but the app shell and service worker must refresh so phones get new builds.
+        // Files under /assets/ have a hash in the name, so they can cache for a year. The name changes with the code.
+        if (filePath.split(path.sep).join('/').includes('/assets/')) {
+          res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+        }
+        // The app shell and service worker must refresh so phones get new builds.
         if (filePath.endsWith('index.html')) res.setHeader('Cache-Control', 'no-store');
         if (filePath.endsWith('sw.js')) res.setHeader('Cache-Control', 'no-cache');
         // The app file list (manifest) must refresh so phones pick up new names and icons.
@@ -185,6 +190,8 @@ if (fs.existsSync(indexFile)) {
   app.get('*', (req, res, next) => {
     if (req.path.startsWith('/api') || req.path.startsWith('/uploads') || req.path.startsWith('/socket.io')) return next();
     res.setHeader('Cache-Control', 'no-store');
+    // A real 404 for unknown addresses, so search engines do not index junk pages.
+    const known = isKnownPath(req.path);
     // Put the page title, description, canonical link, and sharing tags into the HTML
     // before it reaches the browser or a link-preview bot.
     const meta = pageMeta(req.path);
@@ -203,15 +210,19 @@ if (fs.existsSync(indexFile)) {
       `<meta property="og:description" content="${esc(meta.description)}" />`,
       `<meta property="og:url" content="${esc(url)}" />`,
       `<meta property="og:image" content="${esc(image)}" />`,
+      `<meta property="og:image:width" content="1200" />`,
+      `<meta property="og:image:height" content="630" />`,
+      `<meta property="og:image:alt" content="Song Face-Off. Two songs. One winner. Drop your track, listen, vote." />`,
       `<meta name="twitter:card" content="summary_large_image" />`,
       `<meta name="twitter:title" content="${esc(meta.title)}" />`,
       `<meta name="twitter:description" content="${esc(meta.description)}" />`,
       `<meta name="twitter:image" content="${esc(image)}" />`,
+      `<script type="application/ld+json">${structuredData()}</script>`,
     ]
       .filter(Boolean)
       .join('\n    ');
     const html = fs.readFileSync(indexFile, 'utf8').replace(/<!--META_START-->[\s\S]*?<!--META_END-->/, `<!--META_START-->\n    ${tags}\n    <!--META_END-->`);
-    res.type('html').send(html);
+    res.status(known ? 200 : 404).type('html').send(html);
   });
 } else {
   app.get('/', (_req, res) => {
@@ -249,8 +260,32 @@ attachSocket(io);
 
 // The automated stage clock: finalizes battles, runs matchmaking, crowns daily genres,
 // sends battle-start notices, and expires old challenges.
+function structuredData(): string {
+  const data = {
+    '@context': 'https://schema.org',
+    '@graph': [
+      {
+        '@type': 'WebSite',
+        '@id': `${SITE_ORIGIN}/#website`,
+        name: SITE_NAME,
+        url: `${SITE_ORIGIN}/`,
+        description: DEFAULT_DESCRIPTION,
+      },
+      {
+        '@type': 'Organization',
+        '@id': `${SITE_ORIGIN}/#organization`,
+        name: SITE_NAME,
+        url: `${SITE_ORIGIN}/`,
+        logo: `${SITE_ORIGIN}/icons/icon-512.png`,
+      },
+    ],
+  };
+  return JSON.stringify(data).replace(/</g, '\\u003c');
+}
+
 setInterval(() => {
   try {
+    markStageTick();
     finalizeExpiredBattles();
     runMatchmakingQueue();
     if (!process.env.SBS_DISABLE_DAILY) ensureDailyChampions();

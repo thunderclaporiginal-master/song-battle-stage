@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { parseBuffer } from 'music-metadata';
 import { db, nowIso } from './db.ts';
+import { stageTickAgeSeconds } from './heartbeat.ts';
 import { AUDIO_MAX_BYTES, ADMIN_EMAIL, CATEGORIES, DATA_DIR, GENRES, JWT_SECRET, ROOT, UPLOAD_LIMITS, AUDIO_MIN_SECONDS, AUDIO_MAX_SECONDS } from './config.ts';
 import { attachUser, requireAuth, requireRole, signToken, type AuthedRequest } from './auth.ts';
 import { HttpError } from './errors.ts';
@@ -1705,5 +1706,7 @@ api.get('/health', (_req, res) => {
     demoLogin: DEMO_LOGIN,
     paymentMode: paymentsMode(),
     stripeMode: stripeConfigured() ? (paymentsMode() === 'live' ? 'stripe-live' : 'stripe-test') : 'local-test',
+    // Age of the last stage clock run. A monitor can alert if this keeps growing.
+    clockAgeSeconds: stageTickAgeSeconds(),
   });
 });
