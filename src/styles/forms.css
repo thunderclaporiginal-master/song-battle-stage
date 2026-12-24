@@ -580,8 +580,16 @@
   border: 1px solid var(--line);
 }
 
-.auto-checks svg {
-  color: var(--green);
+.auto-checks span.auto-checks-note {
+  flex-basis: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
 }
 
 .cover-picker {

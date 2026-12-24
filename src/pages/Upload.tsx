@@ -346,18 +346,11 @@ export default function Upload() {
             <input ref={audioRef} type="file" accept={audioAccept} onChange={pickAudio} className="sr-only" aria-label="Audio file" />
 
             <div className="auto-checks">
-              <span>
-                <Check size={13} /> File type &amp; size checked
-              </span>
-              <span>
-                <Check size={13} /> Loudness normalized to −14 LUFS
-              </span>
-              <span>
-                <Check size={13} /> Exact-duplicate scan
-              </span>
-              <span>
-                <Check size={13} /> Length 15s–8min
-              </span>
+              <span className="auto-checks-note">Automatic checks on upload</span>
+              <span>File type &amp; size</span>
+              <span>Loudness normalized to −14 LUFS</span>
+              <span>Exact-duplicate scan</span>
+              <span>Length 15s–8min</span>
             </div>
           </section>
 
