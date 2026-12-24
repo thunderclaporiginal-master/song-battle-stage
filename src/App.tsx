@@ -54,6 +54,7 @@ export default function App() {
         <Route path="/tournaments/:id" element={<TournamentDetail />} />
         <Route path="/wallet" element={<Wallet />} />
         <Route path="/pro" element={<CreatorPro />} />
+        <Route path="/creator-pro" element={<Navigate to="/pro" replace />} />
         <Route path="/store/payouts/connect" element={<StoreConnect />} />
         <Route path="/store" element={<StoreLanding />} />
         <Route path="/artist-store" element={<StoreLanding />} />
@@ -69,6 +70,7 @@ export default function App() {
         <Route path="/terms" element={<Legal doc="terms" />} />
         <Route path="/privacy" element={<Legal doc="privacy" />} />
         <Route path="/rules" element={<Legal doc="rules" />} />
+        <Route path="/community" element={<Navigate to="/rules" replace />} />
         <Route path="/copyright" element={<Legal doc="copyright" />} />
         <Route path="/refunds" element={<Legal doc="refunds" />} />
         <Route path="/contest-rules" element={<Legal doc="contest" />} />

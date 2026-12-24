@@ -624,7 +624,7 @@ export function refundRoomEntryPayment(paymentId: number | null | undefined, rea
   return tx();
 }
 
-// Refund every paid entry when a tournament is cancelled at start time (fewer than 2 songs).
+// Refund every paid entry when a tournament is cancelled at start time (2 or fewer songs).
 export function refundTournamentEntries(tournamentId: number, reason: string): number {
   const tx = db.transaction(() => {
     const rows = db
@@ -1549,7 +1549,7 @@ export function maybeStartTournament(tournamentId: number): boolean {
   const t = getTournamentRow(tournamentId);
   if (!t || t.status !== 'upcoming') return false;
   const count = tournamentEntries(t.id).length;
-  if (count < 2) return false;
+  if (count < 3) return false;
   if (count < t.max_entries && t.starts_at > nowIso()) return false;
   startTournament(t.id);
   return true;
@@ -1560,7 +1560,7 @@ function startTournament(tournamentId: number): void {
     const t = getTournamentRow(tournamentId);
     if (!t || t.status !== 'upcoming') return;
     const entries = tournamentEntries(t.id);
-    if (entries.length < 2) return;
+    if (entries.length < 3) return;
     const slots: Array<number | null> = [];
     for (let i = 0; i < t.max_entries; i += 1) slots.push(entries[i]?.song_id ?? null);
     const now = nowIso();
@@ -1757,10 +1757,10 @@ export function runMoneyClock(): void {
   for (const t of due) {
     try {
       const count = tournamentEntries(t.id).length;
-      if (count >= 2) startTournament(t.id);
+      if (count >= 3) startTournament(t.id);
       else {
         db.prepare("UPDATE tournaments SET status = 'cancelled', finished_at = ? WHERE id = ? AND status = 'upcoming'").run(nowIso(), t.id);
-        refundTournamentEntries(t.id, 'the tournament was cancelled at start time with fewer than 2 songs');
+        refundTournamentEntries(t.id, 'the tournament was cancelled at start time with 2 or fewer songs');
       }
     } catch (err) {
       console.error('Tournament start failed', t.id, err);

@@ -58,7 +58,7 @@ interface Doc {
   sections: Section[];
 }
 
-const UPDATED = 'December 24, 2026';
+const UPDATED = 'December 24, 2026 (America/Chicago)';
 
 const DOCS: Record<LegalDoc, Doc> = {
   how: {
@@ -76,6 +76,8 @@ const DOCS: Record<LegalDoc, Doc> = {
           'After you vote, the labels drop: AI, Hybrid, AI-Assisted, or Organic. Then you see who made each song and who won.',
           'You can also call the winner for points, send an optional tip, and use chat. A tip never counts as a vote.',
           FANPASS_RULE,
+          QUORUM_RULE,
+          TIE_RULE,
           'Battle rooms: public chat and voting are free for every account. The paid private room buys host controls only. Hosts and moderators cannot remove a vote.',
         ],
       },
@@ -415,7 +417,6 @@ const DOCS: Record<LegalDoc, Doc> = {
         bullets: [
           'Battle entry: $5.00 per regular battle. First regular battle free. Tournament entry: $5.00 per tournament. Fans join free to chat and vote.',
           'Creator Pro: $9.99 per month. Includes 4 battles monthly.',
-          'Artist Store: a separate add-on at $4.99 per month. Creator Pro does not include Artist Store. The platform takes no cut on song sales.',
           STORE_DETAILS,
           'Fan Pass: $4.99 per month. Adds status, access, and predictions only. Finals Night voting is free for every verified account. Fan Pass adds no vote gate and no extra vote weight.',
           'Battle room: $9.99 per 30 days. Buys host controls only. Public chat and voting are free for every account. Hosts and moderators cannot remove a vote.',

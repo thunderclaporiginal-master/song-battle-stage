@@ -2,7 +2,7 @@
 // Keep these lines free of em dashes and in sync with the server code.
 
 export const VOTE_RULE =
-  'Hear both songs, then vote. Both songs play in full. You do not know who made either one, or how. Your vote unlocks after 20 seconds on Artist A and 20 seconds on Artist B. One vote per account per battle. Songs keep playing full after vote unlocks.';
+  'Hear both songs, then vote. Both songs play in full. You do not know who made either one, or how. Your vote unlocks after 20 seconds on Artist A and 20 seconds on Artist B. One vote per account per battle. Songs keep playing full after vote unlocks. First regular battle free, then $5. Money never buys votes or wins.';
 
 export const FEE_RULE =
   'First regular battle free, then $5.00 per battle. Tournament entry is $5.00. Creator Pro includes 4 battles monthly.';
@@ -29,13 +29,13 @@ export const PRIZE_EXAMPLE =
   'Worked example: 8 entries at $5.00. Card fee $0.45 per entry leaves $4.55. Pool: 8 x $4.55 = $36.40. Platform 15% = $5.46. Left = $30.94. Champion 70% = $21.66. Runner-up 30% = $9.28.';
 
 export const BRACKET_RULE =
-  'Bracket size: 8 songs. The bracket starts when 8 songs enter or the start time arrives, and it needs at least 2 songs. Below 8 songs, empty slots become byes and entered songs advance. If only 1 song is entered at start time, the tournament is cancelled and every entry fee is refunded in full. If the final has only one song, the champion gets 100% of what is left after the platform cut and there is no runner-up prize.';
+  'Bracket size: 8 songs. The bracket starts when 8 songs enter or the start time arrives, and it needs at least 3 songs. If 2 or fewer songs are entered at start time, the tournament is cancelled and every entry fee is refunded in full. With 3 to 7 songs, empty slots become byes and entered songs advance. With 3 or 4 songs the final has one song, so the champion gets 100% of what is left after the 15% platform cut and there is no runner-up prize. With 5 to 7 songs the final has two songs, so the champion gets 70% and the runner-up gets 30% of what is left.';
 
 export const ROOM_RULE =
   'Public chat and voting are free for every account. The paid private room ($9.99 per 30 days) buys host controls only: room name, logo, genre rule, entry price, and room nights. Hosts and moderators cannot remove a vote. Moderation never changes a vote or a result.';
 
 export const ROOM_DETAILS =
-  'Room entry price: the host sets $0.00 to $100.00 per song. Refunds: a paid room entry is refunded in full if the host removes it before the night starts, or if the creator requests a refund from the wallet before the night starts. No refund after the night starts. Prize split: room nights have no prize pool. Entry fees minus card fees go to the host. The night champion gets the room title only. Host entry: yes. A host can enter their own paid room with their own song and pays the same entry price. That entry fee goes back to the host minus the card fee.';
+  'Room entry price: the host sets $0.00 to $100.00 per song. Refunds: a paid room entry is refunded in full if the host removes it before the night starts, or if the creator requests a refund from the wallet before the night starts. No refund after the night starts. Prize split: rooms have no prize pool and no winner cash share. Entry fees minus card fees all go to the host. The night champion gets the room title only. Host entry: yes. A host can enter their own paid room with their own song and pays the same entry price. Example: 2 entries at $5.00. Card fees are 2 x $0.45 = $0.90. Host gets $10.00 - $0.90 = $9.10. If the host song wins, the host gets the same $9.10 and no extra prize. The host share is paid once, so there is no double counting.';
 
 export const PLACEMENT_RULE =
   'Paid placement is always labeled. It buys stage and reach only. It cannot pick an opponent, change Artist A and Artist B preview order, give an advantage, or affect matching. It never buys votes or wins.';

@@ -278,7 +278,7 @@ export default function TournamentDetail() {
         )}
         {t.status === 'cancelled' && (
           <p className="notice notice-info">
-            This tournament was cancelled at start time with fewer than 2 songs. Every entry fee is refunded in full.
+            This tournament was cancelled at start time with 2 or fewer songs. Every entry fee is refunded in full.
           </p>
         )}
       </div>

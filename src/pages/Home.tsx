@@ -366,7 +366,7 @@ export default function Home() {
           <Link to="/fan-pass" className="card card-hover m3-home-card">
             <Sparkles size={22} />
             <strong>Fan Pass · $4.99/month</strong>
-            <small>PASS badge, private Fan Lounge chat, Finals Night access, and the prediction game.</small>
+            <small>PASS badge, private Fan Lounge chat, predictions, and battle replay only. Finals Night is free for everyone: watch, chat, and vote.</small>
             <span className="card-go">See Fan Pass <ArrowRight size={15} /></span>
           </Link>
           <Link to="/rooms" className="card card-hover m3-home-card">

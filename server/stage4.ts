@@ -79,7 +79,7 @@ function applyFanPass(payment: any): void {
     user.id,
     'fan_pass_active',
     'Fan Pass is active',
-    `Your Fan Pass is active until ${new Date(until).toLocaleDateString()}. Badge, private Fan Lounge, and the prediction game. Finals Night voting stays free for every account. Fan Pass adds no vote gate and no extra vote weight. Receipt ${payment.receipt_code}.`,
+    `Your Fan Pass is active until ${new Date(until).toLocaleDateString()}. Badge, private Fan Lounge, and the prediction game. Finals Night is free for fans to watch, chat, and vote. Fan Pass adds no vote gate and no extra vote weight. Receipt ${payment.receipt_code}.`,
     '/fan-pass',
   );
   notify(user.id, 'payment_receipt', 'Payment complete', `Fan Pass paid. Receipt ${payment.receipt_code}.`, '/wallet');
@@ -170,7 +170,7 @@ export function getFanPassData(viewerId: number | null): any {
       { key: 'finals', title: 'Finals Night predictions', body: 'Call the winner in Finals Night battles. Voting in Finals Night stays free for every verified account.' },
       { key: 'prediction_game', title: 'Prediction game', body: 'Call the winner before you vote, build your Best Ear score, and climb the prediction board.' },
     ],
-    fairness: 'Fan Pass only adds status, access, and predictions. Finals Night voting is free for every verified account, with no vote gate and no extra vote weight. Money never buys votes or wins.',
+    fairness: 'Finals Night is free for fans: watch, chat, and vote. Fan Pass adds the private lounge, badge, and predictions only. There is no vote gate and no extra vote weight. Money never buys votes or wins.',
     finals: finals.map((b) => ({
       id: b.id,
       title: b.title,
