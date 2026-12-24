@@ -5,6 +5,7 @@ import {
   ArrowRight,
   Check,
   Circle,
+  Clock,
   FileAudio,
   Image as ImageIcon,
   Info,
@@ -54,10 +55,11 @@ function UploadGateChecklist() {
 
 type CheckState = 'idle' | 'reading' | 'ok' | 'bad';
 
-function checkIcon(state: CheckState) {
+function checkIcon(state: CheckState, pending: 'circle' | 'clock' = 'circle') {
   if (state === 'ok') return <Check size={13} aria-label="passed" />;
   if (state === 'bad') return <X size={13} aria-label="failed" />;
   if (state === 'reading') return <Sparkles size={13} className="spin-slow" aria-label="checking" />;
+  if (pending === 'clock') return <Clock size={12} aria-label="runs when you tap Send" />;
   return <Circle size={9} aria-label="not checked yet" />;
 }
 
@@ -419,18 +421,19 @@ export default function Upload() {
             <input ref={audioRef} type="file" accept={audioAccept} onChange={pickAudio} className="sr-only" aria-label="Audio file" />
 
             <div className="auto-checks" aria-live="polite">
-              <span className="auto-checks-note">Automatic checks</span>
+              <span className="auto-checks-note">Checked on this device</span>
               <span className={audioFile ? 'ok' : 'idle'}>
                 {checkIcon(audioFile ? 'ok' : 'idle')} File type &amp; size
               </span>
+              <span className={durationCheck}>{checkIcon(durationCheck)} Length 15s–8min</span>
+              <span className="auto-checks-note">Done when you tap Send</span>
               <span className={uploadStage === 'uploading' ? 'reading' : uploadStage === 'done' ? (normalizationOk ? 'ok' : 'bad') : 'idle'}>
-                {checkIcon(uploadStage === 'uploading' ? 'reading' : uploadStage === 'done' ? (normalizationOk ? 'ok' : 'bad') : 'idle')}{' '}
+                {checkIcon(uploadStage === 'uploading' ? 'reading' : uploadStage === 'done' ? (normalizationOk ? 'ok' : 'bad') : 'idle', 'clock')}{' '}
                 {uploadStage === 'done' && !normalizationOk ? 'Loudness was not normalized' : 'Loudness normalized to −14 LUFS'}
               </span>
               <span className={duplicateCheck === 'bad' ? 'bad' : uploadStage === 'uploading' ? 'reading' : uploadStage === 'done' ? 'ok' : 'idle'}>
-                {checkIcon(duplicateCheck === 'bad' ? 'bad' : uploadStage === 'uploading' ? 'reading' : uploadStage === 'done' ? 'ok' : 'idle')} Exact-duplicate scan
+                {checkIcon(duplicateCheck === 'bad' ? 'bad' : uploadStage === 'uploading' ? 'reading' : uploadStage === 'done' ? 'ok' : 'idle', 'clock')} Exact-duplicate scan
               </span>
-              <span className={durationCheck}>{checkIcon(durationCheck)} Length 15s–8min</span>
             </div>
           </section>
 
