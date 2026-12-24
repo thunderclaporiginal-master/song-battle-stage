@@ -129,11 +129,10 @@ export function sendChatMessage(input: { roomType: string; roomId: number; userI
   let muteUntil: string | null = null;
 
   if (filtered) {
-    const strikes = addStrike(userId, 'profanity', raw.slice(0, 200));
+    // Masked words are reported for review, but they do not add a strike or a mute.
     db.prepare(
       "INSERT INTO reports (reporter_id, target_type, target_id, reason, details, source, created_at) VALUES (NULL, 'message', ?, 'Profanity filtered', ?, 'auto', ?)",
     ).run(messageId, `Message #${messageId} in ${roomType} room ${roomId} was masked.`, nowIso());
-    muteUntil = autoMuteIfNeeded(userId, strikes);
   }
 
   const message = serializeMessage(db.prepare('SELECT * FROM messages WHERE id = ?').get(messageId));

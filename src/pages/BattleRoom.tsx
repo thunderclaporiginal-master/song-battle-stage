@@ -1570,9 +1570,9 @@ export default function BattleRoom() {
             </div>
           )}
           <p className="chat-rules">
-            Chat rules: no links, no slurs, no bad words. Mild words like damn, hell, crap, and sucks are OK. Bad words are masked for everyone. 3 breaks
-            in 10 minutes = a 15-minute mute. After the mute ends, more breaks can bring another mute. Our team reviews every break, and bad accounts can be
-            suspended or banned.
+            Chat rules: no links, no bad words. Mild words like damn, hell, crap, and sucks are OK. Bad words are masked for everyone, and a masked word
+            does not cause a mute. Links are not allowed. 3 links in 10 minutes = a 15-minute mute. After the mute ends, more links can bring another mute.
+            Our team reviews every report, and bad accounts can be suspended or banned.
           </p>
         </aside>
       </div>
