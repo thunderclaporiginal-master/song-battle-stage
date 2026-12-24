@@ -45,14 +45,6 @@ export const LABEL_OPTIONS: Array<{
   },
 ];
 
-// One short example for each locked label. Used only in the "Not sure?" panel.
-export const LABEL_EXAMPLES: Record<string, string> = {
-  AI: 'Example: you type a prompt and AI makes the beat and the vocals.',
-  Hybrid: 'Example: an AI beat and hook, with your own written and sung verses.',
-  'AI-Assisted': 'Example: you sing and play your song, and AI helps tune the vocals and fix timing.',
-  Organic: 'Example: you wrote, played, and recorded every part with no AI tools.',
-};
-
 // Returns the label suggested by one answer, or null if the answer is missing or unknown.
 export function suggestedLabel(answer: string | null | undefined): string | null {
   const option = LABEL_OPTIONS.find((o) => o.id === answer);

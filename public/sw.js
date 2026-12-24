@@ -10,7 +10,7 @@
      never intercepted, so the server can redirect them or send the file.
 */
 
-const VERSION = 'v65';
+const VERSION = 'v66';
 const SHELL_CACHE = `sbs-shell-${VERSION}`;
 const ASSET_CACHE = `sbs-assets-${VERSION}`;
 const SHELL_KEY = '/__app-shell';

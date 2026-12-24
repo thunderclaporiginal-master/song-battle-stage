@@ -19,10 +19,8 @@ import { api, errorMessage } from '../api';
 import PageArt from '../components/PageArt';
 import { CATEGORY_GUIDE, CATEGORIES_RULE, FEE_RULE, UPLOAD_LIMITS } from '../ruleCopy';
 import { useAuth } from '../auth';
-import { CATEGORY_META, GENRES, type Song } from '../types';
-import { LABEL_EXAMPLES, LABEL_OPTIONS, LABEL_QUESTION, LABEL_QUESTION_HINT, suggestedLabel } from '../../shared/labelHelper';
-
-const CATEGORIES = ['AI', 'Hybrid', 'AI-Assisted', 'Organic'] as const;
+import { GENRES, type Song } from '../types';
+import { LABEL_OPTIONS, LABEL_QUESTION, LABEL_QUESTION_HINT, suggestedLabel } from '../../shared/labelHelper';
 
 // Shown before an account is made, so every creator sees the full gate and the AI declaration first.
 function UploadGateChecklist() {
@@ -71,7 +69,6 @@ export default function Upload() {
   const [genre, setGenre] = useState('');
   const [category, setCategory] = useState('');
   const [labelAnswer, setLabelAnswer] = useState('');
-  const [labelHelpOpen, setLabelHelpOpen] = useState(false);
   const [lyrics, setLyrics] = useState('');
   const [explicit, setExplicit] = useState(false);
   const [declaration, setDeclaration] = useState(false);
@@ -503,34 +500,6 @@ export default function Upload() {
                 </p>
               )}
             </div>
-            <div className="label-help-row">
-              <button
-                type="button"
-                className="label-help-link"
-                aria-expanded={labelHelpOpen}
-                aria-controls="label-help-panel"
-                onClick={() => setLabelHelpOpen((v) => !v)}
-              >
-                Not sure?
-              </button>
-            </div>
-            {labelHelpOpen && (
-              <div className="label-help-panel" id="label-help-panel">
-                <p className="label-help-panel-title">Read the label, then the example. Pick the one that fits your song.</p>
-                <ul>
-                  {CATEGORIES.map((c) => {
-                    const meta = CATEGORY_META[c];
-                    return (
-                      <li key={c}>
-                        <strong style={{ color: meta.color }}>{c}</strong>
-                        <span>{meta.blurb}</span>
-                        <small>{LABEL_EXAMPLES[c]}</small>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </div>
-            )}
             <div className="declaration-box">
               <label className="check-row">
                 <input type="checkbox" checked={declaration} onChange={(e) => setDeclaration(e.target.checked)} required />
