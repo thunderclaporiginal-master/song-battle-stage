@@ -227,7 +227,7 @@
 
 .m3-hero-stats small {
   color: var(--muted-2);
-  font-size: 0.72rem;
+  font-size: 0.75rem;
   text-transform: uppercase;
   letter-spacing: 0.05em;
 }
@@ -382,7 +382,7 @@
 }
 
 .m3-match-label {
-  font-size: 0.72rem;
+  font-size: 0.75rem;
   text-transform: uppercase;
   letter-spacing: 0.07em;
   color: var(--muted-2);
@@ -434,7 +434,7 @@
 }
 
 .m3-bracket-song-info small {
-  font-size: 0.72rem;
+  font-size: 0.75rem;
   color: var(--muted);
   white-space: nowrap;
   overflow: hidden;
@@ -520,7 +520,7 @@
 
 .m3-stat-card small {
   color: var(--muted-2);
-  font-size: 0.74rem;
+  font-size: 0.75rem;
   text-transform: uppercase;
   letter-spacing: 0.06em;
 }
@@ -614,7 +614,7 @@
 }
 
 .m3-receipt-amount .meta-chip {
-  font-size: 0.68rem;
+  font-size: 0.75rem;
   text-align: right;
 }
 
@@ -815,7 +815,7 @@
 .m3-table th {
   text-align: left;
   color: var(--muted-2);
-  font-size: 0.72rem;
+  font-size: 0.75rem;
   text-transform: uppercase;
   letter-spacing: 0.06em;
   font-weight: 600;
@@ -990,7 +990,7 @@
 }
 
 .m3-pkg small {
-  font-size: 0.72rem;
+  font-size: 0.75rem;
   color: var(--muted);
 }
 
@@ -1187,7 +1187,7 @@
 .m3-store-totals { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
 .m3-store-totals span { display: grid; padding: 8px; border-radius: 10px; background: rgba(255,255,255,.04); text-align: center; }
 .m3-store-totals strong { font-size: .95rem; }
-.m3-store-totals small { font-size: .7rem; color: #b9a9c9; }
+.m3-store-totals small { font-size: 0.75rem; color: #b9a9c9; }
 .m3-store-subhead { margin: 6px 0 0; font-size: .95rem; }
 .m3-store-manage-list, .m3-sales-list { display: grid; gap: 8px; }
 .m3-store-manage-row { display: grid; gap: 6px; padding: 10px; border-radius: 12px; background: rgba(255,255,255,.03); border: 1px solid rgba(255,255,255,.08); }
@@ -1232,7 +1232,7 @@
   .m3-song-table td::before {
     content: attr(data-label);
     color: var(--muted-2);
-    font-size: .72rem;
+    font-size: 0.75rem;
     text-transform: uppercase;
     flex-shrink: 0;
   }

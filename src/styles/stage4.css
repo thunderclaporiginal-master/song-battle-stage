@@ -284,7 +284,7 @@ a.stage4-battle-row:hover {
 }
 
 .sponsor-kicker {
-  font-size: 0.68rem;
+  font-size: 0.75rem;
   letter-spacing: 0.14em;
   text-transform: uppercase;
   color: var(--muted, #b7a7c3);
@@ -391,7 +391,7 @@ a.sponsor-card:hover {
 }
 
 .sponsor-slot {
-  font-size: 0.64rem;
+  font-size: 0.75rem;
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--muted, #b7a7c3);
@@ -522,7 +522,7 @@ a.sponsor-card:hover .sponsor-cta {
 .room-logo-sm {
   width: 34px;
   height: 34px;
-  font-size: 0.7rem;
+  font-size: 0.75rem;
   border-radius: 10px;
 }
 
@@ -664,7 +664,7 @@ a.sponsor-card:hover .sponsor-cta {
 }
 
 .room-vs {
-  font-size: 0.7rem;
+  font-size: 0.75rem;
   text-transform: uppercase;
   letter-spacing: 0.12em;
   color: var(--muted, #a7a7b5);

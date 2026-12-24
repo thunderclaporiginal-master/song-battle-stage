@@ -389,7 +389,7 @@ ul {
 
 .category-pill.tiny {
   padding: 2px 8px;
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .explicit-tag {
@@ -399,7 +399,7 @@ ul {
   width: 20px;
   height: 20px;
   border-radius: 5px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 800;
   background: rgba(255, 255, 255, 0.1);
   color: var(--muted);
@@ -411,7 +411,7 @@ ul {
   gap: 3px;
   padding: 2px 7px;
   border-radius: 6px;
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 800;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -472,7 +472,7 @@ ul {
   gap: 6px;
   padding: 4px 10px;
   border-radius: 999px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 800;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -991,7 +991,7 @@ select option {
 .mobile-drawer-label {
   display: block;
   padding: 14px 8px 4px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.12em;
   text-transform: uppercase;
@@ -1161,7 +1161,7 @@ select option {
   flex: 1;
   padding: 5px 2px;
   border-radius: 10px;
-  font-size: 10.5px;
+  font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.02em;
   color: var(--muted);
@@ -1180,7 +1180,7 @@ select option {
   flex: 1;
   padding: 5px 2px;
   border-radius: 10px;
-  font-size: 10.5px;
+  font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.02em;
   color: var(--gold-2);

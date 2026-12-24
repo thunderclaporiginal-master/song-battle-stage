@@ -39,7 +39,7 @@
 }
 
 .mode-badge {
-  font-size: 10.5px;
+  font-size: 12px;
   font-weight: 800;
   letter-spacing: 0.16em;
   text-transform: uppercase;
@@ -75,7 +75,7 @@
 }
 
 .battle-timer small {
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -168,7 +168,7 @@
   gap: 2px;
   margin-left: auto;
   color: var(--gold-2);
-  font-size: 11.5px;
+  font-size: 12px;
   white-space: nowrap;
 }
 
@@ -230,7 +230,7 @@
 .floating-reaction small {
   padding: 2px 8px;
   border-radius: 999px;
-  font-size: 10.5px;
+  font-size: 12px;
   font-weight: 700;
   color: var(--text);
   background: rgba(10, 6, 15, 0.82);
@@ -321,7 +321,7 @@
   border-radius: 999px;
   background: linear-gradient(180deg, var(--gold-2), var(--gold));
   color: var(--ink);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 800;
   letter-spacing: 0.08em;
 }
@@ -446,7 +446,7 @@
   justify-content: space-between;
   gap: 8px;
   margin-bottom: 3px;
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--muted-2);
 }
 
@@ -576,7 +576,7 @@
   border-radius: 5px;
   background: rgba(247, 183, 51, 0.16);
   color: var(--gold-2);
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 800;
 }
 
@@ -900,7 +900,7 @@
   background: rgba(239, 62, 74, 0.12);
   border: 1px solid rgba(239, 62, 74, 0.32);
   color: #ffb7bc;
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 800;
   white-space: nowrap;
 }
@@ -937,7 +937,7 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font-size: 10.5px;
+  font-size: 12px;
   font-weight: 800;
   letter-spacing: 0.07em;
   text-transform: uppercase;
@@ -1178,7 +1178,7 @@
   gap: 5px;
   padding: 4px 8px;
   border-radius: 999px;
-  font-size: 10.5px;
+  font-size: 12px;
   font-weight: 800;
   letter-spacing: 0.07em;
   text-transform: uppercase;
@@ -1217,7 +1217,7 @@
 
 .reaction-label {
   margin-right: 2px;
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 800;
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -1338,7 +1338,7 @@
 
 .chat-time {
   margin-left: auto;
-  font-size: 10.5px;
+  font-size: 12px;
   color: var(--muted-2);
   white-space: nowrap;
 }
@@ -1353,7 +1353,7 @@
 .chat-filter-note {
   display: block;
   margin-top: 3px;
-  font-size: 10px;
+  font-size: 12px;
   font-style: italic;
   color: var(--muted-2);
 }
@@ -1440,7 +1440,7 @@
 
 .chat-rules {
   text-align: center;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--muted-2);
 }
 
@@ -1811,7 +1811,7 @@
   color: #fff;
 }
 .rw-stats small {
-  font-size: 0.72rem;
+  font-size: 0.75rem;
   color: var(--muted);
 }
 .rw-note {
@@ -1864,7 +1864,7 @@
 }
 .rw-badge-text small {
   display: block;
-  font-size: 0.74rem;
+  font-size: 0.75rem;
   color: var(--muted);
   line-height: 1.35;
 }

@@ -8,7 +8,7 @@ export const FEE_RULE =
   'First regular battle free, then $5.00 per battle. Tournament entry is $5.00. Creator Pro includes 4 battles monthly.';
 
 export const FANPASS_RULE =
-  'Finals Night is free for fans: watch, chat, and vote. Fan Pass adds the private lounge, badge, and predictions only. There is no vote gate and no extra vote weight. Money never buys votes or wins.';
+  'Finals Night is free for every verified account: watch, chat, and vote. Fan Pass adds the private lounge, PASS badge, and Finals Night predictions only. Regular battle predictions stay free. There is no vote gate and no extra vote weight. Money never buys votes or wins.';
 
 export const ARTIST_STORE_RULE =
   'Artist Store is a separate add-on at $4.99 per month. Creator Pro does not include Artist Store.';

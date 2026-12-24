@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>https://songfaceoff.com/</loc><changefreq>daily</changefreq><priority>1.0</priority></url>
+  <url><loc>https://songfaceoff.com/how-it-works</loc><changefreq>monthly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://songfaceoff.com/rules</loc><changefreq>monthly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://songfaceoff.com/tournaments</loc><changefreq>daily</changefreq><priority>0.8</priority></url>
+  <url><loc>https://songfaceoff.com/genres</loc><changefreq>weekly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://songfaceoff.com/leaderboards</loc><changefreq>daily</changefreq><priority>0.6</priority></url>
+  <url><loc>https://songfaceoff.com/tonight</loc><changefreq>daily</changefreq><priority>0.7</priority></url>
+  <url><loc>https://songfaceoff.com/stage</loc><changefreq>daily</changefreq><priority>0.7</priority></url>
+  <url><loc>https://songfaceoff.com/pro</loc><changefreq>monthly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://songfaceoff.com/fan-pass</loc><changefreq>monthly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://songfaceoff.com/rooms</loc><changefreq>monthly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://songfaceoff.com/sponsors</loc><changefreq>monthly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://songfaceoff.com/store</loc><changefreq>monthly</changefreq><priority>0.5</priority></url>
+  <url><loc>https://songfaceoff.com/terms</loc><changefreq>yearly</changefreq><priority>0.3</priority></url>
+  <url><loc>https://songfaceoff.com/privacy</loc><changefreq>yearly</changefreq><priority>0.3</priority></url>
+  <url><loc>https://songfaceoff.com/refunds</loc><changefreq>yearly</changefreq><priority>0.3</priority></url>
+  <url><loc>https://songfaceoff.com/contest-rules</loc><changefreq>yearly</changefreq><priority>0.3</priority></url>
+  <url><loc>https://songfaceoff.com/copyright</loc><changefreq>yearly</changefreq><priority>0.3</priority></url>
+</urlset>

@@ -1,0 +1,84 @@
+// Page titles, descriptions, and sharing metadata for the server (link previews)
+// and the client (title updates during in-app navigation).
+
+export interface PageMeta {
+  title: string;
+  description: string;
+  image: string;
+  noindex?: boolean;
+}
+
+export const SITE_ORIGIN = 'https://songfaceoff.com';
+export const SITE_NAME = 'Song Face-Off';
+export const DEFAULT_DESCRIPTION =
+  'Song Face-Off: blind song battles. Hear Artist A. Hear Artist B. Vote. Then the labels drop.';
+export const DEFAULT_IMAGE = '/icons/icon-1024.png';
+
+interface Entry {
+  match: (path: string) => boolean;
+  title: string;
+  description?: string;
+  noindex?: boolean;
+}
+
+const exact = (path: string) => (p: string) => p === path;
+const starts = (prefix: string) => (p: string) => p === prefix || p.startsWith(`${prefix}/`);
+
+const ENTRIES: Entry[] = [
+  {
+    match: exact('/'),
+    title: 'Song Face-Off · Blind song battles',
+    description: DEFAULT_DESCRIPTION,
+  },
+  { match: exact('/login'), title: 'Log in · Song Face-Off', description: 'Log in to Song Face-Off to vote, chat, enter battles, and manage your wallet.' },
+  { match: exact('/register'), title: 'Join free · Song Face-Off', description: 'Create a free Song Face-Off account. Hear both songs, vote blind, chat, and enter your first regular battle free.' },
+  { match: exact('/signup'), title: 'Join free · Song Face-Off' },
+  { match: (p) => p === '/forgot-password' || p === '/reset-password', title: 'Reset password · Song Face-Off', description: 'Reset your Song Face-Off account password.' },
+  { match: starts('/battle'), title: 'Blind battle · Song Face-Off', description: 'Two songs. Labels hidden. Both songs play in full. Vote after 20 seconds on each song. Then the labels drop.' },
+  { match: starts('/song'), title: 'Song · Song Face-Off', description: 'Listen to a song on Song Face-Off, see its battles, and start a blind battle.' },
+  { match: (p) => p === '/me' || starts('/u')(p), title: 'Creator profile · Song Face-Off', description: 'Songs, battles, wins, and badges on Song Face-Off.' },
+  { match: starts('/genres'), title: 'Genres · Song Face-Off', description: 'Pick your lane. Same-genre blind song battles across country, hip-hop, rock, pop, metal, and more.' },
+  { match: starts('/leaderboards'), title: 'Leaderboards · Song Face-Off', description: 'Top creators, voters, and Best Ear scores on Song Face-Off.' },
+  { match: starts('/challenges'), title: 'Challenges · Song Face-Off', description: 'Send a blind song challenge to another creator on Song Face-Off.' },
+  { match: (p) => /^\/tournaments\/[^/]+$/.test(p), title: 'Tournament bracket · Song Face-Off', description: '8 songs, one bracket. Entry is $5.00. Card fees come out first, then the 15% platform cut. Champion gets 70% of what is left, runner-up gets 30%.' },
+  { match: starts('/tournaments'), title: 'Tournaments · Song Face-Off', description: 'Weekend song tournaments. 8 songs, one bracket, $5.00 entry. Full bracket pays the champion $21.66 and the runner-up $9.28.' },
+  { match: starts('/wallet'), title: 'Wallet · Song Face-Off', description: 'Your Song Face-Off wallet, receipts, payouts, and refund requests.', noindex: true },
+  { match: (p) => p === '/pro' || p === '/creator-pro', title: 'Creator Pro · Song Face-Off', description: 'Creator Pro is $9.99 per month: 50 active songs, analytics, verified badge, early tournament access, and 4 regular battle entries each month.' },
+  { match: (p) => starts('/store')(p) || p === '/artist-store', title: 'Artist Store · Song Face-Off', description: 'Artist Store is $4.99 per month. Sell your own songs, keep the price minus the card fee, and get paid from your wallet.', noindex: true },
+  { match: exact('/payment/complete'), title: 'Payment complete · Song Face-Off', noindex: true },
+  { match: starts('/fan-pass'), title: 'Fan Pass · Song Face-Off', description: 'Fan Pass is $4.99 per month. PASS badge, private Fan Lounge, Finals Night predictions, and battle replay only. Finals Night voting stays free for every verified account.' },
+  { match: starts('/sponsors'), title: 'Sponsor slots · Song Face-Off', description: 'Sponsor a genre night, a live battle, or the homepage spotlight. Sponsors never add votes, picks, or wins.' },
+  { match: starts('/rooms'), title: 'Battle rooms · Song Face-Off', description: 'White-label battle rooms for bars, schools, churches, radio, and creators. $9.99 per 30 days buys host controls only.' },
+  { match: starts('/tonight'), title: 'Tonight on stage · Song Face-Off', description: 'See what is live tonight on Song Face-Off. Battles, rooms, tournaments, and Finals Night.' },
+  { match: exact('/stage'), title: 'The Stage · Song Face-Off', description: 'Live blind battles, paid placements, and results on Song Face-Off.' },
+  { match: exact('/admin'), title: 'Owner tools · Song Face-Off', noindex: true },
+  { match: exact('/admin-poster'), title: 'Home intro poster · Song Face-Off', noindex: true },
+  { match: exact('/how-it-works'), title: 'How it works · Song Face-Off', description: 'How Song Face-Off works: hear both songs, vote blind, then the labels drop. Upload a song, install the app, and get alerts.' },
+  { match: exact('/rules'), title: 'Rules · Song Face-Off', description: 'Song Face-Off rules: vote rule, prizes, tournament bracket, rooms, placement, sponsors, and fair play.' },
+  { match: (p) => p === '/community' || p === '/community-rules' || p === '/chat-rules', title: 'Rules · Song Face-Off', description: 'Song Face-Off rules: vote rule, prizes, tournament bracket, rooms, placement, sponsors, and fair play.' },
+  { match: exact('/terms'), title: 'Terms of Service · Song Face-Off', description: 'Terms of Service for Song Face-Off.' },
+  { match: exact('/privacy'), title: 'Privacy Policy · Song Face-Off', description: 'Privacy Policy for Song Face-Off.' },
+  { match: exact('/copyright'), title: 'Copyright · Song Face-Off', description: 'Copyright and DMCA policy for Song Face-Off.' },
+  { match: exact('/refunds'), title: 'Refunds and billing · Song Face-Off', description: 'Prices, renewals, cancellations, and refunds for Song Face-Off.' },
+  { match: exact('/contest-rules'), title: 'Contest rules · Song Face-Off', description: 'Official contest rules for Song Face-Off battles and tournaments.' },
+];
+
+export function pageMeta(pathname: string): PageMeta {
+  const path = (pathname || '/').replace(/\/+$/, '') || '/';
+  for (const entry of ENTRIES) {
+    if (entry.match(path)) {
+      return {
+        title: entry.title,
+        description: entry.description || DEFAULT_DESCRIPTION,
+        image: DEFAULT_IMAGE,
+        noindex: entry.noindex,
+      };
+    }
+  }
+  return {
+    title: 'Page not found · Song Face-Off',
+    description: DEFAULT_DESCRIPTION,
+    image: DEFAULT_IMAGE,
+    noindex: true,
+  };
+}

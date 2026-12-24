@@ -48,6 +48,9 @@ function TournamentCard({ t }: { t: Tournament }) {
           <CalendarClock size={14} /> {startLabel(t)}
         </span>
       </div>
+      <p className="muted small m3-card-payout">
+        Full 8-song bracket: champion $21.66, runner-up $9.28. Card fees (2.9% + $0.30 per entry) and the 15% platform cut come out first.
+      </p>
       <div className="m3-card-foot">
         <small>{t.genre ? `${t.genre} only` : 'Open Genre weekend · by choice'}</small>
         <span className="card-go">

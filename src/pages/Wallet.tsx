@@ -112,7 +112,7 @@ function ReceiptCard({ p, onRefund, busy }: { p: WalletPayment; onRefund: (p: Wa
         <p className="muted small m3-receipt-note">Paid placement is always labeled. It buys stage and reach only. It cannot pick an opponent, change preview order, give an advantage, or affect matching. It never buys votes or wins.</p>
       )}
       {p.purpose === 'fan_pass' && p.status === 'paid' && (
-        <p className="muted small m3-receipt-note">Fan Pass monthly plan. Badge, private Fan Lounge, predictions, and battle replay only. Finals Night is free for everyone: watch, chat, and vote. Fan Pass never buys votes or wins.</p>
+        <p className="muted small m3-receipt-note">Fan Pass monthly plan. PASS badge, private Fan Lounge, Finals Night predictions, and battle replay only. Finals Night is free for every verified account: watch, chat, and vote. Regular battle predictions stay free. Fan Pass never buys votes or wins.</p>
       )}
       {p.purpose === 'sponsor_slot' && p.status === 'paid' && (
         <p className="muted small m3-receipt-note">Sponsor slot paid. Review is needed before it shows on stage. Sponsor slots buy stage and reach only. They never buy votes or wins.</p>

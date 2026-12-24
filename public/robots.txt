@@ -1,0 +1,12 @@
+User-agent: *
+Allow: /
+Disallow: /api/
+Disallow: /admin
+Disallow: /admin-poster
+Disallow: /wallet
+Disallow: /me
+Disallow: /upload
+Disallow: /payment/
+Disallow: /store/payouts/
+
+Sitemap: https://songfaceoff.com/sitemap.xml

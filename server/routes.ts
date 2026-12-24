@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { parseBuffer } from 'music-metadata';
 import { db, nowIso } from './db.ts';
-import { AUDIO_MAX_BYTES, ADMIN_EMAIL, CATEGORIES, DATA_DIR, GENRES, JWT_SECRET, UPLOAD_LIMITS, AUDIO_MIN_SECONDS, AUDIO_MAX_SECONDS } from './config.ts';
+import { AUDIO_MAX_BYTES, ADMIN_EMAIL, CATEGORIES, DATA_DIR, GENRES, JWT_SECRET, ROOT, UPLOAD_LIMITS, AUDIO_MIN_SECONDS, AUDIO_MAX_SECONDS } from './config.ts';
 import { attachUser, requireAuth, requireRole, signToken, type AuthedRequest } from './auth.ts';
 import { HttpError } from './errors.ts';
 import { ageFromBirthdate, MIN_AGE_TO_JOIN, parseBirthdate } from './age.ts';
@@ -1610,22 +1610,35 @@ const uploadIntroPoster = multer({
   limits: { fileSize: 8 * 1024 * 1024, files: 1 },
 }).single('poster');
 
-function findIntroPoster(): string | null {
-  for (const ext of Object.keys(POSTER_EXTS)) {
+function findIntroPoster(): { file: string; type: string } | null {
+  // 1. A picture uploaded by the owner on the Admin page.
+  for (const [ext, type] of Object.entries(POSTER_EXTS)) {
     const p = path.join(POSTER_DIR, `intro-poster${ext}`);
-    if (fs.existsSync(p)) return p;
+    if (fs.existsSync(p)) return { file: p, type };
+  }
+  // 2. The built-in poster, so the first Home visit never gets a 404.
+  const builtIn = path.join(ROOT, 'src', 'assets', 'intro-poster.jpg');
+  if (fs.existsSync(builtIn)) return { file: builtIn, type: 'image/jpeg' };
+  const assetsDir = path.join(ROOT, 'dist', 'assets');
+  if (fs.existsSync(assetsDir)) {
+    const hit = fs.readdirSync(assetsDir).find((name) => /^intro-poster-.*\.(jpg|jpeg|png|webp)$/i.test(name));
+    if (hit) {
+      const ext = path.extname(hit).toLowerCase();
+      return { file: path.join(assetsDir, hit), type: POSTER_EXTS[ext] || 'image/jpeg' };
+    }
   }
   return null;
 }
 
 api.get('/intro-poster', (_req, res) => {
-  const file = findIntroPoster();
-  if (!file) {
-    res.status(404).json({ error: 'No uploaded intro poster.' });
+  const poster = findIntroPoster();
+  if (!poster) {
+    res.status(404).json({ error: 'No intro poster found.' });
     return;
   }
   res.setHeader('Cache-Control', 'no-cache');
-  res.sendFile(file);
+  res.setHeader('Content-Type', poster.type);
+  res.sendFile(poster.file);
 });
 
 api.post(

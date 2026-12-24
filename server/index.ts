@@ -20,6 +20,7 @@ import { buildShareCardData, clipAudioFiles, isPreviewBot, renderShareCard, rend
 import { runStage5Clock } from './stage5.ts';
 import { runDailyBackupIfDue } from './backup.ts';
 import { stripeWebhookHandler } from './checkout.ts';
+import { pageMeta, SITE_ORIGIN } from '../shared/meta.ts';
 
 const app = express();
 const server = http.createServer(app);
@@ -35,6 +36,20 @@ setBroadcaster((event, payload, room) => {
 
 app.disable('x-powered-by');
 app.set('trust proxy', 1);
+
+// Security headers for every response. HSTS is sent only in production.
+app.use((_req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  res.setHeader(
+    'Content-Security-Policy',
+    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' blob:; font-src 'self' data:; connect-src 'self' ws: wss:; frame-ancestors 'self'; base-uri 'self'; form-action 'self'",
+  );
+  if (IS_PROD) res.setHeader('Strict-Transport-Security', 'max-age=63072000; includeSubDomains');
+  next();
+});
 // Stripe webhook needs the raw body for signature checks, so mount it before the JSON parser.
 app.post('/api/stripe/webhook', express.raw({ type: 'application/json' }), stripeWebhookHandler);
 app.use(express.json({ limit: '1mb' }));
@@ -144,10 +159,16 @@ app.get('/sponsor', (_req, res) => {
   res.redirect(301, '/sponsors');
 });
 
+// Old rule links from an earlier menu: send them to the rules page.
+app.get(['/community-rules', '/chat-rules'], (_req, res) => {
+  res.redirect(301, '/rules');
+});
+
 app.use('/api', api);
 
 const distDir = path.join(ROOT, 'dist');
-if (fs.existsSync(path.join(distDir, 'index.html'))) {
+const indexFile = path.join(distDir, 'index.html');
+if (fs.existsSync(indexFile)) {
   app.use(
     express.static(distDir, {
       maxAge: IS_PROD ? '1h' : 0,
@@ -164,7 +185,33 @@ if (fs.existsSync(path.join(distDir, 'index.html'))) {
   app.get('*', (req, res, next) => {
     if (req.path.startsWith('/api') || req.path.startsWith('/uploads') || req.path.startsWith('/socket.io')) return next();
     res.setHeader('Cache-Control', 'no-store');
-    res.sendFile(path.join(distDir, 'index.html'));
+    // Put the page title, description, canonical link, and sharing tags into the HTML
+    // before it reaches the browser or a link-preview bot.
+    const meta = pageMeta(req.path);
+    const cleanPath = req.path === '/' ? '/' : req.path.replace(/\/+$/, '');
+    const url = `${SITE_ORIGIN}${cleanPath}`;
+    const image = meta.image.startsWith('http') ? meta.image : `${SITE_ORIGIN}${meta.image}`;
+    const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    const tags = [
+      `<title>${esc(meta.title)}</title>`,
+      `<meta name="description" content="${esc(meta.description)}" />`,
+      meta.noindex ? '<meta name="robots" content="noindex" />' : '',
+      `<link rel="canonical" href="${esc(url)}" />`,
+      `<meta property="og:type" content="website" />`,
+      `<meta property="og:site_name" content="Song Face-Off" />`,
+      `<meta property="og:title" content="${esc(meta.title)}" />`,
+      `<meta property="og:description" content="${esc(meta.description)}" />`,
+      `<meta property="og:url" content="${esc(url)}" />`,
+      `<meta property="og:image" content="${esc(image)}" />`,
+      `<meta name="twitter:card" content="summary_large_image" />`,
+      `<meta name="twitter:title" content="${esc(meta.title)}" />`,
+      `<meta name="twitter:description" content="${esc(meta.description)}" />`,
+      `<meta name="twitter:image" content="${esc(image)}" />`,
+    ]
+      .filter(Boolean)
+      .join('\n    ');
+    const html = fs.readFileSync(indexFile, 'utf8').replace(/<!--META_START-->[\s\S]*?<!--META_END-->/, `<!--META_START-->\n    ${tags}\n    <!--META_END-->`);
+    res.type('html').send(html);
   });
 } else {
   app.get('/', (_req, res) => {

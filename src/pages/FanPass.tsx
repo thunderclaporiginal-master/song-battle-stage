@@ -423,7 +423,7 @@ export default function FanPass() {
                 <Check size={15} /> Private Fan Lounge chat room
               </li>
               <li>
-                <Check size={15} /> Finals Night predictions (voting stays free)
+                <Check size={15} /> Finals Night predictions (regular battle predictions and all voting stay free)
               </li>
               <li>
                 <Check size={15} /> Prediction game and Best Ear score

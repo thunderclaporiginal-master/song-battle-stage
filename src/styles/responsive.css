@@ -259,7 +259,7 @@
 
   .spotlight-meta {
     margin: 5px 0 10px;
-    font-size: 11.5px;
+    font-size: 12px;
     gap: 3px 6px;
   }
 
@@ -271,7 +271,7 @@
 
   .spotlight-note {
     margin-top: 7px;
-    font-size: 11px;
+    font-size: 12px;
   }
 
   .section {
@@ -343,7 +343,7 @@
   }
 
   .mode-badge {
-    font-size: 8.5px;
+    font-size: 12px;
     letter-spacing: 0.1em;
   }
 
@@ -410,7 +410,7 @@
   }
 
   .battle-listen-shell .listen-note {
-    font-size: 10.5px;
+    font-size: 12px;
     line-height: 1.35;
   }
 
@@ -511,7 +511,7 @@
   }
 
   .listen-note {
-    font-size: 11.5px;
+    font-size: 12px;
   }
 
   .reveal-card {
@@ -607,7 +607,7 @@
   }
 
   .auto-checks span {
-    font-size: 11px;
+    font-size: 12px;
   }
 
   /* Song */
@@ -718,7 +718,7 @@
   }
 
   .audio-topline {
-    font-size: 10.5px;
+    font-size: 12px;
   }
 
   .battle-card-body h3 {

@@ -28,9 +28,12 @@ import Legal from './pages/Legal';
 import PasswordReset from './pages/PasswordReset';
 import PaymentComplete from './pages/PaymentComplete';
 import StoreLanding from './pages/StoreLanding';
+import RouteMeta from './components/RouteMeta';
 
 export default function App() {
   return (
+    <>
+    <RouteMeta />
     <Routes>
       <Route path="/stage" element={<Stage />} />
       <Route element={<Layout />}>
@@ -71,11 +74,14 @@ export default function App() {
         <Route path="/privacy" element={<Legal doc="privacy" />} />
         <Route path="/rules" element={<Legal doc="rules" />} />
         <Route path="/community" element={<Navigate to="/rules" replace />} />
+        <Route path="/community-rules" element={<Navigate to="/rules" replace />} />
+        <Route path="/chat-rules" element={<Navigate to="/rules" replace />} />
         <Route path="/copyright" element={<Legal doc="copyright" />} />
         <Route path="/refunds" element={<Legal doc="refunds" />} />
         <Route path="/contest-rules" element={<Legal doc="contest" />} />
         <Route path="*" element={<NotFound />} />
       </Route>
     </Routes>
+    </>
   );
 }
