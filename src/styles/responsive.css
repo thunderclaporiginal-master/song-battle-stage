@@ -434,10 +434,41 @@
   }
 
   .vs-orb {
-    width: 40px;
-    height: 40px;
-    font-size: 17px;
+    width: 46px;
+    height: 46px;
+    font-size: 19px;
     border-width: 3px;
+  }
+
+  .crowd-reactions {
+    padding: 10px 11px;
+  }
+
+  .crowd-reactions-hint {
+    font-size: 11px;
+  }
+
+  .crowd-reaction-btn {
+    padding: 8px 4px;
+    gap: 5px;
+  }
+
+  .crowd-reaction-emoji {
+    font-size: 20px;
+  }
+
+  .crowd-reaction-label {
+    display: none;
+  }
+
+  .final-countdown {
+    top: 72px;
+    padding: 6px 12px;
+    gap: 8px;
+  }
+
+  .final-countdown strong {
+    font-size: 28px;
   }
 
   /* Compact phone panels: both vote buttons fit on one screen above the bottom nav. */

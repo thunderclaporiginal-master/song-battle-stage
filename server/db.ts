@@ -595,6 +595,19 @@ CREATE TABLE IF NOT EXISTS sponsor_inquiries (
 CREATE INDEX IF NOT EXISTS idx_sponsor_inquiries_status ON sponsor_inquiries(status, id);
 `);
 
+// Crowd reactions: free, one per account per battle, and never counted as votes.
+db.exec(`
+CREATE TABLE IF NOT EXISTS battle_reactions (
+  battle_id INTEGER NOT NULL REFERENCES battles(id),
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  kind TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (battle_id, user_id)
+);
+CREATE INDEX IF NOT EXISTS idx_battle_reactions_battle ON battle_reactions(battle_id, kind);
+`);
+
 // Stage 2 locked genre list: move earlier stage labels to the new names.
 db.prepare(
   `UPDATE songs SET genre = CASE genre

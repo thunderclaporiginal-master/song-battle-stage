@@ -38,10 +38,16 @@ import AudioPlayer from '../components/AudioPlayer';
 import ShareMenu from '../components/ShareMenu';
 import ResultCard, { type CardData } from '../components/ResultCard';
 import SponsorSlot from '../components/SponsorSlot';
-import type { Battle, ChatMessage, Song } from '../types';
+import type { Battle, ChatMessage, CrowdReactionKind, Song } from '../types';
 import { CATEGORY_META } from '../types';
 
 const REACTIONS = ['🔥', '💀', '❤️', '😱', '👏', '🤯', '😂', '🎤'];
+const CROWD_REACTIONS: Array<{ kind: CrowdReactionKind; emoji: string; label: string }> = [
+  { kind: 'fire', emoji: '🔥', label: 'Fire' },
+  { kind: 'laugh', emoji: '😂', label: 'Laugh' },
+  { kind: 'wow', emoji: '🤯', label: 'Wow' },
+  { kind: 'cry', emoji: '😢', label: 'Cry' },
+];
 const LISTEN_REQUIRED = 20;
 const TIP_PRESETS = [100, 200, 500, 1000];
 const FEATURE_PACKAGES = [
@@ -321,6 +327,8 @@ export default function BattleRoom() {
   const [featureNotice, setFeatureNotice] = useState('');
   const [chatNotice, setChatNotice] = useState('');
   const [chatBusyId, setChatBusyId] = useState<number | null>(null);
+  const [reactionError, setReactionError] = useState('');
+  const [reactionBusy, setReactionBusy] = useState<CrowdReactionKind | null>(null);
   const [now, setNow] = useState(Date.now());
   const [reactions, setReactions] = useState<FloatingReaction[]>([]);
   const [voteMoment, setVoteMoment] = useState<{ side: 'A' | 'B'; songTitle: string; artistName: string; rewards: Battle['viewerRewards'] | null } | null>(null);
@@ -378,6 +386,8 @@ export default function BattleRoom() {
     setFeatureNotice('');
     setChatNotice('');
     setChatInput('');
+    setReactionError('');
+    setReactionBusy(null);
     setLoading(true);
     loadBattle();
     loadChat();
@@ -462,12 +472,17 @@ export default function BattleRoom() {
       if (payload?.battleId !== battleId) return;
       loadBattle(true);
     };
+    const onCrowdReactions = (payload: { battleId: number; counts: Battle['reactions']['counts'] }) => {
+      if (payload?.battleId !== battleId) return;
+      setBattle((prev) => (prev ? { ...prev, reactions: { ...prev.reactions, counts: payload.counts } } : prev));
+    };
 
     socket.on('chat:message', onMessage);
     socket.on('chat:deleted', onDeleted);
     socket.on('chat:reaction', onReaction);
     socket.on('battle:update', onUpdate);
     socket.on('battle:score', onScore);
+    socket.on('battle:reactions', onCrowdReactions);
     return () => {
       socket.emit('battle:leave', { battleId });
       socket.emit('chat:leave', { roomType: 'battle', roomId: battleId });
@@ -477,6 +492,7 @@ export default function BattleRoom() {
       socket.off('chat:reaction', onReaction);
       socket.off('battle:update', onUpdate);
       socket.off('battle:score', onScore);
+      socket.off('battle:reactions', onCrowdReactions);
     };
   }, [battleId, loadBattle]);
 
@@ -754,6 +770,28 @@ export default function BattleRoom() {
     socket.emit('chat:react', { battleId, emoji });
   };
 
+  // Free crowd reactions. One per account per battle. They never count as votes.
+  const sendCrowdReaction = async (kind: CrowdReactionKind) => {
+    if (!battle) return;
+    if (!user) {
+      goLogin();
+      return;
+    }
+    setReactionError('');
+    setReactionBusy(kind);
+    try {
+      const nextKind = battle.reactions?.mine === kind ? null : kind;
+      const res = await api<{ reactions: Battle['reactions']; message: string }>(`/api/battles/${battleId}/reactions`, {
+        body: { kind: nextKind },
+      });
+      setBattle((prev) => (prev ? { ...prev, reactions: res.reactions } : prev));
+    } catch (err) {
+      setReactionError(errorMessage(err));
+    } finally {
+      setReactionBusy(null);
+    }
+  };
+
   const voteMeta = useMemo(() => {
     return (side: 'A' | 'B'): { label: string; disabled: boolean; needsLogin: boolean; locked: boolean } => {
       if (!battle) return { label: 'Loading', disabled: true, needsLogin: false, locked: false };
@@ -794,10 +832,11 @@ export default function BattleRoom() {
       battleId: battle.id,
       battleTitle: battle.title,
       modeLabel: battle.modeLabel,
-      songA: { title: sA.title, artist: sA.creator?.name || 'Mystery artist' },
-      songB: { title: sB.title, artist: sB.creator?.name || 'Mystery artist' },
+      songA: { title: sA.title, artist: sA.creator?.name || 'Mystery artist', label: sA.category ?? null },
+      songB: { title: sB.title, artist: sB.creator?.name || 'Mystery artist', label: sB.category ?? null },
       mySide,
       winnerSide: winSide,
+      tieBreak: battle.tieBreak,
       pickedWinner: mySide && winSide ? mySide === winSide : null,
       scoreA: battle.score?.a ?? 0,
       scoreB: battle.score?.b ?? 0,
@@ -1152,6 +1191,45 @@ export default function BattleRoom() {
           )}
 
           <div className="stage-wrap">
+            {(isLive || isFinished) && (
+              <section className="crowd-reactions card" aria-label="Crowd reactions">
+                <div className="crowd-reactions-head">
+                  <span className="section-kicker">
+                    <Sparkles size={14} /> Crowd reactions
+                  </span>
+                  <span className="crowd-reactions-hint">Free. One per account. They never count as votes or change the winner.</span>
+                </div>
+                <div className="crowd-reactions-row" role="group" aria-label="Pick your reaction">
+                  {CROWD_REACTIONS.map((r) => {
+                    const active = battle.reactions?.mine === r.kind;
+                    const count = battle.reactions?.counts?.[r.kind] ?? 0;
+                    return (
+                      <button
+                        key={r.kind}
+                        type="button"
+                        className={`crowd-reaction-btn crowd-reaction-${r.kind} ${active ? 'is-active' : ''}`}
+                        onClick={() => sendCrowdReaction(r.kind)}
+                        disabled={reactionBusy === r.kind}
+                        aria-pressed={active}
+                        aria-label={`${r.label} reaction, ${count} so far${active ? ', selected' : ''}`}
+                      >
+                        <span className="crowd-reaction-emoji" aria-hidden="true">
+                          {r.emoji}
+                        </span>
+                        <span className="crowd-reaction-label">{r.label}</span>
+                        <strong className="crowd-reaction-count">{count}</strong>
+                      </button>
+                    );
+                  })}
+                </div>
+                {reactionError && (
+                  <p className="crowd-reactions-error" role="alert">
+                    {reactionError}
+                  </p>
+                )}
+              </section>
+            )}
+
             <div className="reaction-layer" aria-hidden="true">
               {reactions.map((r) => (
                 <span key={r.id} className="floating-reaction" style={{ left: `${r.x}%` }}>
@@ -1199,8 +1277,8 @@ export default function BattleRoom() {
                 predictionBusy={predicting === battle.songA.id}
                 onPredict={() => predict('A')}
               />
-              <div className="vs-orb" aria-hidden="true">
-                VS
+              <div className={`vs-orb ${isLive ? 'is-live' : ''} ${isFinished && winner ? 'is-done' : ''}`} aria-hidden="true">
+                <span>VS</span>
               </div>
               <SideCard
                 side="B"
@@ -1577,10 +1655,17 @@ export default function BattleRoom() {
         </aside>
       </div>
 
+      {isLive && timeLeft > 0 && timeLeft <= 10_000 && (
+        <div className="final-countdown" aria-hidden="true">
+          <span>Votes close in</span>
+          <strong key={Math.ceil(timeLeft / 1000)}>{Math.ceil(timeLeft / 1000)}</strong>
+        </div>
+      )}
+
       {voteMoment && (
         <div className="moment-backdrop" role="dialog" aria-modal="true" aria-label="Vote locked in" onClick={() => setVoteMoment(null)}>
           <Confetti />
-          <div className="moment-card card" onClick={(e) => e.stopPropagation()}>
+          <div className="moment-card card moment-vote" onClick={(e) => e.stopPropagation()}>
             <button type="button" className="moment-close" onClick={() => setVoteMoment(null)} aria-label="Close vote message">
               <X size={18} />
             </button>
@@ -1652,7 +1737,7 @@ export default function BattleRoom() {
           onClick={() => setWinnerReveal(false)}
         >
           <Confetti count={36} />
-          <div className="moment-card card" onClick={(e) => e.stopPropagation()}>
+          <div className="moment-card card winner-reveal-card" onClick={(e) => e.stopPropagation()}>
             <button type="button" className="moment-close" onClick={() => setWinnerReveal(false)} aria-label="Close winner reveal">
               <X size={18} />
             </button>

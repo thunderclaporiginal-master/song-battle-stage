@@ -120,6 +120,13 @@ export interface VoteRewards {
   newBadges: BadgeInfo[];
 }
 
+export type CrowdReactionKind = 'fire' | 'laugh' | 'wow' | 'cry';
+
+export interface CrowdReactions {
+  counts: Record<CrowdReactionKind, number>;
+  mine: CrowdReactionKind | null;
+}
+
 export interface Battle {
   id: number;
   mode: string;
@@ -143,6 +150,7 @@ export interface Battle {
   viewerVote: { songId: number; listenedA: number; listenedB: number; createdAt: string } | null;
   viewerPrediction: { songId: number; correct: boolean | null } | null;
   predictionsCount: number;
+  reactions: CrowdReactions;
   canVote: boolean;
   voteBlockReason: string | null;
   viewerStreak?: number;

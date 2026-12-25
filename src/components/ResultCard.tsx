@@ -10,8 +10,8 @@ export interface CardData {
   battleId: number;
   battleTitle: string;
   modeLabel: string;
-  songA: { title: string; artist: string };
-  songB: { title: string; artist: string };
+  songA: { title: string; artist: string; label?: string | null };
+  songB: { title: string; artist: string; label?: string | null };
   mySide?: 'A' | 'B' | null;
   winnerSide?: 'A' | 'B' | null;
   pickedWinner?: boolean | null;
@@ -19,10 +19,17 @@ export interface CardData {
   scoreB?: number;
   totalVotes?: number;
   streak?: number;
+  tieBreak?: string | null;
 }
 
 const W = 1080;
 const H = 1350;
+const LABEL_COLORS: Record<string, string> = {
+  AI: '#c084fc',
+  Hybrid: '#38bdf8',
+  'AI-Assisted': '#fbbf24',
+  Organic: '#4ade80',
+};
 
 function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
   ctx.beginPath();
@@ -53,6 +60,15 @@ function wrapLines(ctx: CanvasRenderingContext2D, text: string, maxWidth: number
   }
   if (line) lines.push(line);
   return lines.length ? lines : [''];
+}
+
+function clipText(ctx: CanvasRenderingContext2D, text: string, maxWidth: number): string {
+  if (ctx.measureText(text).width <= maxWidth) return text;
+  let clipped = text;
+  while (clipped.length > 1 && ctx.measureText(`${clipped}…`).width > maxWidth) {
+    clipped = clipped.slice(0, -1);
+  }
+  return `${clipped.trimEnd()}…`;
 }
 
 function drawCard(canvas: HTMLCanvasElement, data: CardData): void {
@@ -103,25 +119,156 @@ function drawCard(canvas: HTMLCanvasElement, data: CardData): void {
   ctx.fillText(battleLine.length > 58 ? `${battleLine.slice(0, 57)}…` : battleLine, W / 2, 166);
 
   const isWinner = data.kind === 'winner';
-  const side = isWinner ? data.winnerSide || 'A' : data.mySide || 'A';
+
+  if (isWinner) {
+    const side = data.winnerSide || 'A';
+    const focusSong = side === 'B' ? data.songB : data.songA;
+    const scoreA = data.scoreA ?? 0;
+    const scoreB = data.scoreB ?? 0;
+    const gap = Math.abs(scoreA - scoreB);
+    const total = data.totalVotes ?? scoreA + scoreB;
+
+    // Headline.
+    ctx.fillStyle = '#f5b942';
+    ctx.font = '900 148px Georgia, "Times New Roman", serif';
+    ctx.fillText('WINNER!', W / 2, 334);
+
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '800 32px Arial, Helvetica, sans-serif';
+    ctx.fillText('THE WINNING SONG', W / 2, 406);
+
+    // Winner song title, fitted to at most two lines.
+    let titleFont = 82;
+    let titleLines: string[] = [];
+    for (; titleFont >= 54; titleFont -= 8) {
+      ctx.font = `900 ${titleFont}px Georgia, "Times New Roman", serif`;
+      titleLines = wrapLines(ctx, `“${focusSong.title}”`, 930);
+      if (titleLines.length <= 2) break;
+    }
+    if (titleLines.length > 2) {
+      const allLines = titleLines;
+      titleLines = [allLines[0], clipText(ctx, allLines[1], 930)];
+    }
+    const titleStep = Math.round(titleFont * 1.06);
+    let y = 502;
+    ctx.fillStyle = '#ffffff';
+    for (const line of titleLines) {
+      ctx.fillText(line, W / 2, y);
+      y += titleStep;
+    }
+    ctx.fillStyle = '#f5b942';
+    ctx.font = '700 42px Arial, Helvetica, sans-serif';
+    ctx.fillText(clipText(ctx, `by ${focusSong.artist || 'Mystery artist'}`, 920), W / 2, y + 2);
+
+    // Fight card: both songs, both artists, both labels, and the vote gap.
+    const panelX = 70;
+    const panelY = 752;
+    const panelW = W - 140;
+    const panelH = 380;
+    roundRect(ctx, panelX, panelY, panelW, panelH, 34);
+    ctx.fillStyle = 'rgba(255,255,255,0.07)';
+    ctx.fill();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = 'rgba(245, 185, 66, 0.45)';
+    ctx.stroke();
+
+    const rows: Array<{ key: 'A' | 'B'; song: CardData['songA']; rowY: number }> = [
+      { key: 'A', song: data.songA, rowY: panelY + 58 },
+      { key: 'B', song: data.songB, rowY: panelY + 166 },
+    ];
+    for (const row of rows) {
+      const isWinRow = row.key === side;
+      const sideColor = row.key === 'A' ? '#f5b942' : '#ff5562';
+      const label = row.song.label || 'Label hidden';
+      const labelColor = LABEL_COLORS[label] || '#f5b942';
+
+      // Label badge on the right.
+      ctx.font = '800 26px Arial, Helvetica, sans-serif';
+      const labelW = Math.min(220, Math.max(128, ctx.measureText(label).width + 32));
+      const labelX = panelX + panelW - 34 - labelW;
+      const labelY = row.rowY - 28;
+      roundRect(ctx, labelX, labelY, labelW, 40, 20);
+      ctx.fillStyle = 'rgba(0,0,0,0.28)';
+      ctx.fill();
+      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = labelColor;
+      ctx.stroke();
+      ctx.fillStyle = labelColor;
+      ctx.textAlign = 'center';
+      ctx.fillText(clipText(ctx, label, labelW - 24), labelX + labelW / 2, row.rowY + 1);
+
+      // Song title on the left.
+      ctx.textAlign = 'left';
+      ctx.fillStyle = isWinRow ? sideColor : 'rgba(255,255,255,0.86)';
+      ctx.font = '800 36px Arial, Helvetica, sans-serif';
+      const titleLine = `${row.key} · ${row.song.title}`;
+      ctx.fillText(clipText(ctx, titleLine, labelX - 24 - (panelX + 34)), panelX + 34, row.rowY);
+
+      // Artist below the song.
+      ctx.fillStyle = 'rgba(255,255,255,0.68)';
+      ctx.font = '600 27px Arial, Helvetica, sans-serif';
+      ctx.fillText(clipText(ctx, `by ${row.song.artist || 'Mystery artist'}`, panelW - 68), panelX + 34, row.rowY + 40);
+    }
+    ctx.textAlign = 'center';
+
+    // Divider.
+    ctx.fillStyle = 'rgba(255,255,255,0.12)';
+    ctx.fillRect(panelX + 34, panelY + 244, panelW - 68, 2);
+
+    // Vote gap.
+    const gapLine = gap > 0
+      ? `WON BY ${gap} VOTE${gap === 1 ? '' : 'S'}`
+      : data.tieBreak
+        ? `TIED VOTE · WON ON ${String(data.tieBreak).toUpperCase()}`
+        : 'TIED VOTE';
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '900 40px Arial, Helvetica, sans-serif';
+    ctx.fillText(clipText(ctx, gapLine, panelW - 68), W / 2, panelY + 296);
+    ctx.fillStyle = 'rgba(255,255,255,0.68)';
+    ctx.font = '700 28px Arial, Helvetica, sans-serif';
+    ctx.fillText(`${scoreA} – ${scoreB}  ·  ${total} vote${total === 1 ? '' : 's'} cast`, W / 2, panelY + 338);
+
+    // Fan pick line below the panel.
+    if (data.pickedWinner) {
+      ctx.fillStyle = '#4ade80';
+      ctx.font = '800 30px Arial, Helvetica, sans-serif';
+      ctx.fillText('✓ I picked the winner', W / 2, 1176);
+    } else {
+      ctx.fillStyle = 'rgba(255,255,255,0.62)';
+      ctx.font = '700 27px Arial, Helvetica, sans-serif';
+      ctx.fillText('The crowd has spoken. Next battle: pick again.', W / 2, 1176);
+    }
+
+    // Footer call to action.
+    const origin = typeof window !== 'undefined' ? window.location.host : 'songfaceoff.com';
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '800 38px Arial, Helvetica, sans-serif';
+    ctx.fillText('Tap to listen. Voting is free.', W / 2, 1232);
+    ctx.fillStyle = '#f5b942';
+    ctx.font = '700 32px Arial, Helvetica, sans-serif';
+    const originSize = Math.min(32, Math.max(18, Math.floor((32 * 880) / Math.max(1, ctx.measureText(origin).width))));
+    ctx.font = `700 ${originSize}px Arial, Helvetica, sans-serif`;
+    ctx.fillText(origin, W / 2, 1280);
+    ctx.fillStyle = 'rgba(255,255,255,0.5)';
+    ctx.font = '500 24px Arial, Helvetica, sans-serif';
+    ctx.fillText('One account. One vote. Every battle.', W / 2, 1322);
+    return;
+  }
+
+  // Vote card layout.
+  const side = data.mySide || 'A';
   const accent = side === 'B' ? '#ff5562' : '#f5b942';
-  const focusSong = isWinner
-    ? side === 'B'
-      ? data.songB
-      : data.songA
-    : data.mySide === 'B'
-      ? data.songB
-      : data.songA;
+  const focusSong = data.mySide === 'B' ? data.songB : data.songA;
 
   // Headline.
   ctx.fillStyle = accent;
   ctx.font = '900 156px Georgia, "Times New Roman", serif';
-  ctx.fillText(isWinner ? 'WINNER!' : 'I VOTED!', W / 2, 356);
+  ctx.fillText('I VOTED!', W / 2, 356);
 
   // Small label.
   ctx.fillStyle = '#ffffff';
   ctx.font = '800 34px Arial, Helvetica, sans-serif';
-  ctx.fillText(isWinner ? 'THE WINNING SONG' : `MY PICK  ·  SONG ${data.mySide || 'A'}`, W / 2, 446);
+  ctx.fillText(`MY PICK  ·  SONG ${data.mySide || 'A'}`, W / 2, 446);
 
   // Song title, wrapped.
   ctx.fillStyle = '#ffffff';
@@ -159,37 +306,23 @@ function drawCard(canvas: HTMLCanvasElement, data: CardData): void {
   ctx.fillStyle = side === 'B' ? accent : 'rgba(255,255,255,0.82)';
   ctx.fillText(clip(lineB), W / 2, panelY + 134);
 
-  if (isWinner) {
-    ctx.fillStyle = '#ffffff';
-    ctx.font = '800 34px Arial, Helvetica, sans-serif';
-    const total = data.totalVotes ?? 0;
-    ctx.fillText(`${data.scoreA ?? 0} - ${data.scoreB ?? 0}  ·  ${total} vote${total === 1 ? '' : 's'}`, W / 2, panelY + 190);
-    if (data.pickedWinner) {
-      ctx.fillStyle = '#4ade80';
-      ctx.font = '800 34px Arial, Helvetica, sans-serif';
-      ctx.fillText('✓ I picked the winner', W / 2, panelY + 232);
-    } else {
-      ctx.fillStyle = 'rgba(255,255,255,0.62)';
-      ctx.font = '700 30px Arial, Helvetica, sans-serif';
-      ctx.fillText('The crowd has spoken. Next battle: pick again.', W / 2, panelY + 232);
-    }
-  } else {
-    ctx.fillStyle = 'rgba(255,255,255,0.65)';
-    ctx.font = '700 30px Arial, Helvetica, sans-serif';
-    ctx.fillText('Blind vote. Labels revealed after I voted.', W / 2, panelY + 196);
-    if (data.streak && data.streak > 1) {
-      ctx.fillStyle = accent;
-      ctx.fillText(`🔥 ${data.streak}-day vote streak`, W / 2, panelY + 236);
-    }
+  ctx.fillStyle = 'rgba(255,255,255,0.65)';
+  ctx.font = '700 30px Arial, Helvetica, sans-serif';
+  ctx.fillText('Blind vote. Labels revealed after I voted.', W / 2, panelY + 196);
+  if (data.streak && data.streak > 1) {
+    ctx.fillStyle = accent;
+    ctx.fillText(`🔥 ${data.streak}-day vote streak`, W / 2, panelY + 236);
   }
 
   // Footer call to action.
   const origin = typeof window !== 'undefined' ? window.location.host : 'songfaceoff.com';
   ctx.fillStyle = '#ffffff';
   ctx.font = '800 40px Arial, Helvetica, sans-serif';
-  ctx.fillText(isWinner ? 'Tap to listen. Voting is free.' : 'Who do you hear? Vote free.', W / 2, 1215);
+  ctx.fillText('Who do you hear? Vote free.', W / 2, 1215);
   ctx.fillStyle = '#f5b942';
   ctx.font = '700 34px Arial, Helvetica, sans-serif';
+  const originSize = Math.min(34, Math.max(18, Math.floor((34 * 880) / Math.max(1, ctx.measureText(origin).width))));
+  ctx.font = `700 ${originSize}px Arial, Helvetica, sans-serif`;
   ctx.fillText(origin, W / 2, 1268);
   ctx.fillStyle = 'rgba(255,255,255,0.5)';
   ctx.font = '500 26px Arial, Helvetica, sans-serif';
@@ -197,9 +330,19 @@ function drawCard(canvas: HTMLCanvasElement, data: CardData): void {
 }
 
 function cardCaption(data: CardData): string {
+  const labelA = data.songA.label || 'Label hidden';
+  const labelB = data.songB.label || 'Label hidden';
   if (data.kind === 'winner') {
     const side = data.winnerSide === 'B' ? data.songB : data.songA;
-    return `🏆 “${side.title}” by ${side.artist} wins ${data.battleTitle} on Song Face-Off! ${data.scoreA ?? 0}–${data.scoreB ?? 0}. Listen and vote free:`;
+    const scoreA = data.scoreA ?? 0;
+    const scoreB = data.scoreB ?? 0;
+    const gap = Math.abs(scoreA - scoreB);
+    const margin = gap > 0
+      ? `won by ${gap} vote${gap === 1 ? '' : 's'}`
+      : data.tieBreak
+        ? `tied vote, won on ${data.tieBreak}`
+        : 'tied vote';
+    return `🏆 “${side.title}” by ${side.artist} wins ${data.battleTitle} on Song Face-Off! ${scoreA}–${scoreB}, ${margin}. A: ${labelA} · B: ${labelB}. Listen and vote free:`;
   }
   const side = data.mySide === 'B' ? data.songB : data.songA;
   return `🗳️ I voted for “${side.title}” by ${side.artist} in ${data.battleTitle} on Song Face-Off. Who do you hear? Listen and vote free:`;

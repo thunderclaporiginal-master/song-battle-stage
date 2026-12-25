@@ -202,6 +202,142 @@
   position: relative;
 }
 
+/* Free crowd reactions. They are stored apart from votes and never change the result. */
+.crowd-reactions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 12px;
+  padding: 12px 14px;
+  background: linear-gradient(180deg, rgba(245, 185, 66, 0.08), rgba(255, 255, 255, 0.02));
+}
+
+.crowd-reactions-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+}
+
+.crowd-reactions-hint {
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.35;
+}
+
+.crowd-reactions-row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.crowd-reaction-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-width: 0;
+  padding: 9px 8px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: rgba(0, 0, 0, 0.28);
+  color: var(--text);
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 0.12s ease, border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
+}
+
+.crowd-reaction-btn:hover:not(:disabled) {
+  transform: translateY(-2px);
+  border-color: rgba(245, 185, 66, 0.5);
+  background: rgba(245, 185, 66, 0.08);
+}
+
+.crowd-reaction-btn:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+.crowd-reaction-btn:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+
+.crowd-reaction-btn.is-active {
+  border-color: var(--gold-2);
+  background: rgba(245, 185, 66, 0.18);
+  box-shadow: 0 0 0 2px rgba(245, 185, 66, 0.15);
+}
+
+.crowd-reaction-emoji {
+  font-size: 22px;
+  line-height: 1;
+}
+
+.crowd-reaction-label {
+  font-size: 12.5px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.crowd-reaction-count {
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+  color: #fff;
+}
+
+.crowd-reaction-btn.is-active .crowd-reaction-label {
+  color: var(--gold-2);
+}
+
+.crowd-reactions-error {
+  margin: 0;
+  font-size: 12.5px;
+  color: #ffb7bc;
+}
+
+/* Final ten seconds: a loud, non-blocking countdown pill. */
+.final-countdown {
+  position: fixed;
+  top: 86px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 90;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 16px 8px 18px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #ff626c, #d92635);
+  color: #fff;
+  border: 2px solid rgba(255, 255, 255, 0.35);
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.55), 0 0 36px rgba(255, 77, 90, 0.45);
+  pointer-events: none;
+}
+
+.final-countdown span {
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.final-countdown strong {
+  font-family: var(--font-display);
+  font-size: 34px;
+  line-height: 1;
+  min-width: 36px;
+  text-align: center;
+  animation: count-pop 0.35s cubic-bezier(0.2, 1.4, 0.4, 1);
+}
+
+@keyframes count-pop {
+  0% { transform: scale(1.55); opacity: 0.4; }
+  100% { transform: scale(1); opacity: 1; }
+}
+
 .reaction-layer {
   position: absolute;
   inset: 0;
@@ -258,21 +394,60 @@
   left: 50%;
   top: 50%;
   transform: translate(-50%, -50%);
-  z-index: 6;
+  z-index: 7;
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 56px;
-  height: 56px;
+  width: 70px;
+  height: 70px;
   border-radius: 50%;
   font-family: var(--font-display);
-  font-size: 25px;
+  font-size: 29px;
   letter-spacing: 0.04em;
   color: var(--ink);
   background: linear-gradient(180deg, var(--gold-2), var(--gold));
   border: 4px solid #0c0712;
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.6), 0 0 30px rgba(247, 183, 51, 0.25);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.6), 0 0 36px rgba(247, 183, 51, 0.35);
   pointer-events: none;
+}
+
+.vs-orb span {
+  position: relative;
+  z-index: 1;
+}
+
+.vs-orb::before,
+.vs-orb::after {
+  content: '';
+  position: absolute;
+  inset: -11px;
+  border-radius: 50%;
+  border: 2px solid rgba(245, 185, 66, 0.38);
+  pointer-events: none;
+}
+
+.vs-orb::after {
+  inset: -20px;
+  border-color: rgba(255, 85, 98, 0.24);
+}
+
+.vs-orb.is-live::before {
+  animation: vs-ring 1.6s ease-out infinite;
+}
+
+.vs-orb.is-live::after {
+  animation: vs-ring 1.6s ease-out 0.5s infinite;
+}
+
+.vs-orb.is-done {
+  background: linear-gradient(180deg, #ffe08a, #f5b942);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.6), 0 0 44px rgba(247, 183, 51, 0.55);
+}
+
+@keyframes vs-ring {
+  0% { transform: scale(0.92); opacity: 0.8; }
+  70% { transform: scale(1.28); opacity: 0; }
+  100% { transform: scale(1.28); opacity: 0; }
 }
 
 .song-panel {
@@ -1540,6 +1715,67 @@
   from { transform: scale(0.9) translateY(14px); opacity: 0; }
   to { transform: scale(1) translateY(0); opacity: 1; }
 }
+
+/* Game feel on the big moments. Motion only; no result changes. */
+.moment-vote .moment-crown {
+  animation: moment-bounce 0.7s cubic-bezier(0.2, 1.5, 0.4, 1) both;
+}
+
+.moment-vote .moment-title {
+  animation: moment-slam 0.45s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}
+
+.winner-reveal-card .moment-crown {
+  animation: winner-crown-spin 0.8s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}
+
+.winner-reveal-card .moment-title {
+  animation: moment-slam 0.5s 0.08s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}
+
+.winner-reveal-card .moment-song {
+  animation: winner-song-in 0.5s 0.1s ease-out both;
+}
+
+.winner-reveal-card .moment-score {
+  animation: moment-score-pop 0.5s 0.16s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}
+
+.winner-banner .winner-crown {
+  animation: winner-crown-spin 0.7s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}
+
+.winner-banner .winner-title {
+  animation: winner-song-in 0.45s ease-out both;
+}
+
+@keyframes moment-slam {
+  0% { transform: scale(1.55) rotate(-3deg); opacity: 0; }
+  60% { transform: scale(0.96) rotate(1deg); opacity: 1; }
+  100% { transform: scale(1) rotate(0); opacity: 1; }
+}
+
+@keyframes moment-bounce {
+  0% { transform: scale(0.2) rotate(-20deg); opacity: 0; }
+  60% { transform: scale(1.18) rotate(6deg); opacity: 1; }
+  100% { transform: scale(1) rotate(0); opacity: 1; }
+}
+
+@keyframes winner-crown-spin {
+  0% { transform: scale(0.3) rotate(-35deg); opacity: 0; }
+  65% { transform: scale(1.15) rotate(6deg); opacity: 1; }
+  100% { transform: scale(1) rotate(0); opacity: 1; }
+}
+
+@keyframes moment-score-pop {
+  0% { transform: scale(0.8); opacity: 0; }
+  100% { transform: scale(1); opacity: 1; }
+}
+
+@keyframes winner-song-in {
+  0% { transform: translateY(10px); opacity: 0; }
+  100% { transform: translateY(0); opacity: 1; }
+}
 .moment-close {
   position: absolute;
   top: 12px;
@@ -1878,5 +2114,21 @@
   }
   .moment-card {
     padding: 22px 16px 16px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vs-orb::before,
+  .vs-orb::after,
+  .final-countdown strong,
+  .moment-vote .moment-crown,
+  .moment-vote .moment-title,
+  .winner-reveal-card .moment-crown,
+  .winner-reveal-card .moment-title,
+  .winner-reveal-card .moment-song,
+  .winner-reveal-card .moment-score,
+  .winner-banner .winner-crown,
+  .winner-banner .winner-title {
+    animation: none;
   }
 }

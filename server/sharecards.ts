@@ -186,11 +186,23 @@ export function buildShareCardData(rawType: string, rawId: number, host = ''): S
     if (!winner && battle.status !== 'finished') throw new HttpError(404, 'Battle not found.');
     const winnerCreator = winner ? getUserRow(winner.creator_id) : null;
     const votes = (db.prepare('SELECT COUNT(*) AS c FROM votes WHERE battle_id = ?').get(battle.id) as any).c || 0;
+    const votesA = (db.prepare('SELECT COUNT(*) AS c FROM votes WHERE battle_id = ? AND song_id = ?').get(battle.id, battle.song_a_id) as any).c || 0;
+    const votesB = (db.prepare('SELECT COUNT(*) AS c FROM votes WHERE battle_id = ? AND song_id = ?').get(battle.id, battle.song_b_id) as any).c || 0;
+    const gap = Math.abs(votesA - votesB);
+    const marginText = gap > 0 ? `won by ${gap} vote${gap === 1 ? '' : 's'}` : battle.tie_break ? `tied vote, won on ${battle.tie_break}` : 'tied vote';
+    const labelA = songA?.category || 'label hidden';
+    const labelB = songB?.category || 'label hidden';
+    const artistA = creatorA?.name || 'Artist';
+    const artistB = creatorB?.name || 'Artist';
     return {
       kind: 'battle',
       title: winner ? winner.title : title,
       subtitle: winner ? `Winner · ${winnerCreator?.name || 'Artist'}` : title,
-      details: [winner ? `“${winner.title}” won ${title}.` : title, `${genre || 'Battle'} · ${votes} vote${votes === 1 ? '' : 's'} cast`],
+      details: [
+        winner ? `“${winner.title}” by ${winnerCreator?.name || 'Artist'} won ${title}.` : title,
+        `${marginText} · A: ${labelA} (${artistA}) vs B: ${labelB} (${artistB})`,
+        `${genre || 'Battle'} · ${votes} vote${votes === 1 ? '' : 's'} cast`,
+      ],
       statusLabel: 'WINNER',
       accent: '#f5b942',
       live: false,
@@ -201,7 +213,9 @@ export function buildShareCardData(rawType: string, rawId: number, host = ''): S
       audioUrls: [songA?.audio_url || '', songB?.audio_url || ''].filter(Boolean),
       host: hostText,
       previewTitle: winner ? `“${winner.title}” by ${winnerCreator?.name || 'Artist'} won ${title}` : `${title} · Song Face-Off`,
-      previewDescription: winner ? `Winner of ${title} on Song Face-Off. Hear both songs and vote in the next battle.` : 'Blind song battle on Song Face-Off.',
+      previewDescription: winner
+        ? `Winner of ${title}: “${winner.title}” by ${winnerCreator?.name || 'Artist'} ${marginText}. A: ${labelA} (${artistA}) vs B: ${labelB} (${artistB}). Hear both songs and vote in the next battle.`
+        : 'Blind song battle on Song Face-Off.',
     };
   }
 

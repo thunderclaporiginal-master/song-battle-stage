@@ -413,7 +413,64 @@ export function getBattleDetail(battleId: number, viewerId: number | null, opts:
     tournament,
     room,
     poolCents: b.pool_cents || 0,
+    reactions: getCrowdReactionState(b.id, viewer ? viewer.id : null),
   };
+}
+
+export const CROWD_REACTION_KINDS = ['fire', 'laugh', 'wow', 'cry'] as const;
+export type CrowdReactionKind = (typeof CROWD_REACTION_KINDS)[number];
+
+export interface CrowdReactionState {
+  counts: Record<CrowdReactionKind, number>;
+  mine: CrowdReactionKind | null;
+}
+
+// Free crowd reactions. They live in their own table and never touch votes or results.
+export function getCrowdReactionState(battleId: number, viewerId: number | null): CrowdReactionState {
+  const counts: Record<CrowdReactionKind, number> = { fire: 0, laugh: 0, wow: 0, cry: 0 };
+  const rows = db
+    .prepare('SELECT kind, COUNT(*) AS c FROM battle_reactions WHERE battle_id = ? GROUP BY kind')
+    .all(battleId) as Array<{ kind: string; c: number }>;
+  for (const row of rows) {
+    if ((CROWD_REACTION_KINDS as readonly string[]).includes(row.kind)) {
+      counts[row.kind as CrowdReactionKind] = row.c;
+    }
+  }
+  let mine: CrowdReactionKind | null = null;
+  if (viewerId) {
+    const row = db.prepare('SELECT kind FROM battle_reactions WHERE battle_id = ? AND user_id = ?').get(battleId, viewerId) as
+      | { kind: string }
+      | undefined;
+    if (row && (CROWD_REACTION_KINDS as readonly string[]).includes(row.kind)) mine = row.kind as CrowdReactionKind;
+  }
+  return { counts, mine };
+}
+
+export function setCrowdReaction(battleId: number, userId: number, rawKind: unknown): CrowdReactionState {
+  const battle = db.prepare('SELECT id, status FROM battles WHERE id = ?').get(battleId) as any;
+  if (!battle) throw new HttpError(404, 'Battle not found.');
+  if (battle.status === 'cancelled') throw new HttpError(409, 'This battle was cancelled.');
+  const user = getUserById(userId);
+  if (!user) throw new HttpError(401, 'Log in to react.');
+  if (user.suspended) throw new HttpError(403, 'This account is suspended.');
+
+  const kind = rawKind === null || rawKind === undefined || rawKind === '' ? null : String(rawKind);
+  if (kind !== null && !(CROWD_REACTION_KINDS as readonly string[]).includes(kind)) {
+    throw new HttpError(400, 'Unknown crowd reaction.');
+  }
+  const now = nowIso();
+  if (kind === null) {
+    db.prepare('DELETE FROM battle_reactions WHERE battle_id = ? AND user_id = ?').run(battleId, userId);
+  } else {
+    db.prepare(
+      `INSERT INTO battle_reactions (battle_id, user_id, kind, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT(battle_id, user_id) DO UPDATE SET kind = excluded.kind, updated_at = excluded.updated_at`,
+    ).run(battleId, userId, kind, now, now);
+  }
+  const state = getCrowdReactionState(battleId, userId);
+  broadcast('battle:reactions', { battleId, counts: state.counts }, battleRoom(battleId));
+  return state;
 }
 
 export function listBattles(opts: {

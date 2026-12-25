@@ -36,6 +36,7 @@ import {
   requestRematch,
   safeUser,
   serializeSong,
+  setCrowdReaction,
   validCategory,
 } from './engine.ts';
 import { blockUser, deleteChatMessage, listChatMessages, sendChatMessage, unblockUser } from './chat.ts';
@@ -853,6 +854,21 @@ api.post(
     const songId = Number(req.body?.songId);
     incrementBattlePlay(battleId, songId);
     res.json({ ok: true });
+  }),
+);
+
+// Free crowd reactions. They are stored apart from votes and never change the result.
+api.post(
+  '/battles/:id/reactions',
+  requireAuth,
+  ah((req, res) => {
+    const reactions = setCrowdReaction(Number(req.params.id), req.user.id, req.body?.kind);
+    res.json({
+      reactions,
+      message: reactions.mine
+        ? 'Reaction added. It is not a vote and does not change the winner.'
+        : 'Reaction removed.',
+    });
   }),
 );
 
