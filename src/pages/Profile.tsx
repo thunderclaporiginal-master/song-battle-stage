@@ -75,9 +75,6 @@ export default function ProfilePage() {
   const [storeError, setStoreError] = useState('');
   const [storeNotice, setStoreNotice] = useState('');
   const [priceInputs, setPriceInputs] = useState<Record<number, string>>({});
-  const [deleteSongId, setDeleteSongId] = useState<number | null>(null);
-  const [deleteBusy, setDeleteBusy] = useState(false);
-  const [deleteError, setDeleteError] = useState('');
   const [pwOpen, setPwOpen] = useState(false);
   const [photoBusy, setPhotoBusy] = useState(false);
   const [photoError, setPhotoError] = useState('');
@@ -178,21 +175,6 @@ export default function ProfilePage() {
       setStoreError(errorMessage(err));
     } finally {
       setStoreBusy('');
-    }
-  };
-
-  const deleteSong = async (songId: number) => {
-    setDeleteBusy(true);
-    setDeleteError('');
-    try {
-      await api(`/api/songs/${songId}`, { method: 'DELETE' });
-      setDeleteSongId(null);
-      await load();
-      if (isOwn && user && user.role !== 'fan') await loadStore();
-    } catch (err) {
-      setDeleteError(errorMessage(err));
-    } finally {
-      setDeleteBusy(false);
     }
   };
 
@@ -879,78 +861,30 @@ export default function ProfilePage() {
                   const meta = s.category ? CATEGORY_META[s.category] : null;
                   const total = (s.wins || 0) + (s.losses || 0);
                   return (
-                    <div key={s.id} className="profile-song-row">
-                      {deleteSongId === s.id ? (
-                        <div className="card profile-song-confirm">
-                          <p>
-                            <strong>Delete “{s.title}”?</strong>
-                          </p>
-                          <p className="muted small">It will be removed from the stage right away. This cannot be undone. Past battle history stays.</p>
-                          {deleteError && (
-                            <div className="form-error" role="alert">
-                              {deleteError}
-                            </div>
+                    <Link key={s.id} to={`/song/${s.id}`} className="profile-song card card-hover">
+                      <SongCover coverUrl={s.coverUrl} title={s.title} genre={s.genre} size="sm" />
+                      <div className="profile-song-info">
+                        <strong>{s.title}</strong>
+                        <div className="tag-row">
+                          <span className="genre-tag">{s.genre}</span>
+                          {s.category && meta && (
+                            <span className="category-pill tiny" style={{ ['--cat' as any]: meta.color }}>
+                              {s.category}
+                            </span>
                           )}
-                          <div className="report-actions">
-                            <button type="button" className="btn btn-red btn-sm" onClick={() => deleteSong(s.id)} disabled={deleteBusy}>
-                              {deleteBusy ? 'Deleting…' : 'Yes, delete song'}
-                            </button>
-                            <button
-                              type="button"
-                              className="btn btn-ghost btn-sm"
-                              onClick={() => {
-                                setDeleteSongId(null);
-                                setDeleteError('');
-                              }}
-                              disabled={deleteBusy}
-                            >
-                              Cancel
-                            </button>
-                          </div>
+                          {s.openGenre && (
+                            <span className="open-genre-tag">
+                              <Globe2 size={11} /> Open Genre
+                            </span>
+                          )}
+                          {s.explicit && <span className="explicit-tag">E</span>}
                         </div>
-                      ) : (
-                        <>
-                          <Link to={`/song/${s.id}`} className="profile-song card card-hover">
-                            <SongCover coverUrl={s.coverUrl} title={s.title} genre={s.genre} size="sm" />
-                            <div className="profile-song-info">
-                              <strong>{s.title}</strong>
-                              <div className="tag-row">
-                                <span className="genre-tag">{s.genre}</span>
-                                {s.category && meta && (
-                                  <span className="category-pill tiny" style={{ ['--cat' as any]: meta.color }}>
-                                    {s.category}
-                                  </span>
-                                )}
-                                {s.openGenre && (
-                                  <span className="open-genre-tag">
-                                    <Globe2 size={11} /> Open Genre
-                                  </span>
-                                )}
-                                {s.explicit && <span className="explicit-tag">E</span>}
-                              </div>
-                              <small>
-                                {s.wins || 0}W–{s.losses || 0}L{total ? ` · ${Math.round(((s.wins || 0) / total) * 100)}% wins` : ' · new'} · {s.plays || 0} plays
-                              </small>
-                            </div>
-                            <ArrowRight size={18} />
-                          </Link>
-                          {isOwn && (
-                            <button
-                              type="button"
-                              className="btn btn-ghost btn-sm profile-song-delete"
-                              aria-label={`Delete ${s.title}`}
-                              title="Delete song"
-                              onClick={() => {
-                                setDeleteError('');
-                                setDeleteSongId(s.id);
-                              }}
-                            >
-                              <Trash2 size={16} /> Delete
-                            </button>
-                          )}
-                        </>
-                      )}
-                    </div>
+                        <small>
+                          {s.wins || 0}W–{s.losses || 0}L{total ? ` · ${Math.round(((s.wins || 0) / total) * 100)}% wins` : ' · new'} · {s.plays || 0} plays
+                        </small>
+                      </div>
+                      <ArrowRight size={18} />
+                    </Link>
                   );
                 })}
               </div>

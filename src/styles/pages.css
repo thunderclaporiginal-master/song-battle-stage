@@ -457,29 +457,6 @@
   gap: 10px;
 }
 
-.profile-song-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.profile-song-row > .profile-song {
-  flex: 1;
-  min-width: 0;
-}
-
-.profile-song-delete {
-  flex-shrink: 0;
-}
-
-.profile-song-confirm {
-  flex: 1;
-  min-width: 0;
-  padding: 11px 13px;
-  display: grid;
-  gap: 8px;
-}
-
 .profile-song {
   display: flex;
   align-items: center;
