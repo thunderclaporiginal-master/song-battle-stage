@@ -121,6 +121,6 @@ export const TEST_CARD_DECLINE = '4000000000000002';
 export const UPLOAD_LIMITS = { free: 5, pro: 50, admin: 5000 };
 export const AUDIO_MAX_BYTES = 20 * 1024 * 1024;
 export const COVER_MAX_BYTES = 3 * 1024 * 1024;
-export const AUDIO_MIN_SECONDS = 15;
+export const AUDIO_MIN_SECONDS = 20;
 export const AUDIO_MAX_SECONDS = 480;
 export const LISTEN_SECONDS_REQUIRED = 20;

@@ -20,7 +20,7 @@ export const CATEGORY_GUIDE =
   'Hybrid means AI and human work are both central, for example an AI beat and hook with your own written and sung verses. AI-Assisted means a human-made song with AI tools as support, for example AI helped tune vocals or fix timing. Keep your prompts, project files, stems, or session notes as proof; the stage may ask for them in a review. A wrong label can be corrected, the song hidden, entry fees and prizes forfeited, and repeat mislabels can close the account.';
 
 export const UPLOAD_LIMITS =
-  'Upload limits: audio MP3, WAV, or M4A, 15 seconds to 8 minutes, max 20 MB. Cover JPG, PNG, or WebP, max 3 MB.';
+  'Upload limits: audio MP3, WAV, or M4A, 20 seconds to 8 minutes, max 20 MB. Cover JPG, PNG, or WebP, max 3 MB.';
 
 export const PRIZE_FORMULA =
   'How prizes work: each entry pays the card fee first (2.9% + $0.30). The rest goes into the prize pool. The platform takes 15% of the pool. The champion gets 70% of what is left. The runner-up gets 30%. Each winner pays their own taxes. Sponsor top up is 0%. Sponsors never add to the prize pool.';

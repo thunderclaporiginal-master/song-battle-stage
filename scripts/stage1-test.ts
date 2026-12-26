@@ -171,7 +171,7 @@ async function main(): Promise<void> {
     const shortFd = baseFields();
     shortFd.append('audio', new Blob([shortWav], { type: 'audio/wav' }), 'short.wav');
     const rShort = await call('POST', '/api/songs', creatorToken, shortFd);
-    ok(rShort.status === 400 && /at least 15 seconds/i.test(rShort.body.error), 'upload shorter than 15 seconds is blocked');
+    ok(rShort.status === 400 && /at least 20 seconds/i.test(rShort.body.error), 'upload shorter than 20 seconds is blocked');
 
     const goodFd = baseFields();
     goodFd.append('audio', new Blob([wav], { type: 'audio/wav' }), 'anthem.wav');

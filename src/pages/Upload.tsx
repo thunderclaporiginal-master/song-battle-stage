@@ -139,9 +139,9 @@ export default function Upload() {
         return;
       }
       setAudioDuration(sec);
-      if (sec < 15) {
+      if (sec < 20) {
         setDurationCheck('bad');
-        setError('Songs must be at least 15 seconds long.');
+        setError('Songs must be at least 20 seconds long.');
       } else if (sec > 480) {
         setDurationCheck('bad');
         setError('Songs can be at most 8 minutes long.');
@@ -233,7 +233,7 @@ export default function Upload() {
     const missing: string[] = [];
     if (!audioFile) missing.push('an audio file');
     else if (durationCheck === 'bad') {
-      setError('Songs must be 15 seconds to 8 minutes long.');
+      setError('Songs must be 20 seconds to 8 minutes long.');
       return;
     }
     if (title.trim().length < 2) missing.push('a title (at least 2 characters)');
@@ -408,7 +408,7 @@ export default function Upload() {
               <span className="step-dot">1</span>
               <div>
                 <h2>Audio file</h2>
-                <p>MP3, WAV, or M4A · 15 seconds to 8 minutes · max 20 MB</p>
+                <p>MP3, WAV, or M4A · 20 seconds to 8 minutes · max 20 MB</p>
               </div>
             </div>
             {audioFile ? (
@@ -446,7 +446,7 @@ export default function Upload() {
               <span className={audioFile ? 'ok' : 'idle'}>
                 {checkIcon(audioFile ? 'ok' : 'idle')} File type &amp; size
               </span>
-              <span className={durationCheck}>{checkIcon(durationCheck)} Length 15s–8min</span>
+              <span className={durationCheck}>{checkIcon(durationCheck)} Length 20s–8min</span>
               <span className="auto-checks-note">Done when you tap Send</span>
               <span className={uploadStage === 'uploading' ? 'reading' : uploadStage === 'done' ? (normalizationOk ? 'ok' : 'bad') : 'idle'}>
                 {checkIcon(uploadStage === 'uploading' ? 'reading' : uploadStage === 'done' ? (normalizationOk ? 'ok' : 'bad') : 'idle', 'clock')}{' '}
