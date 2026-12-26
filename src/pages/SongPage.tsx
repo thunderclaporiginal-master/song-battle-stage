@@ -19,6 +19,7 @@ import {
   ShoppingBag,
   Sparkles,
   Swords,
+  Trash2,
   Trophy,
   UploadCloud,
 } from 'lucide-react';
@@ -84,6 +85,9 @@ export default function SongPage() {
   const [promoBusy, setPromoBusy] = useState(false);
   const [promoError, setPromoError] = useState('');
   const [promoNotice, setPromoNotice] = useState('');
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deleteBusy, setDeleteBusy] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
 
   const load = useCallback(async () => {
     try {
@@ -127,6 +131,8 @@ export default function SongPage() {
     setReportMsg('');
     setReportErr('');
     setReportOpen(false);
+    setDeleteOpen(false);
+    setDeleteError('');
     load();
     loadQueue();
   }, [load, loadQueue]);
@@ -265,6 +271,19 @@ export default function SongPage() {
       setReportErr(errorMessage(err));
     } finally {
       setReportBusy(false);
+    }
+  };
+
+  const deleteSong = async () => {
+    setDeleteBusy(true);
+    setDeleteError('');
+    try {
+      await api(`/api/songs/${songId}`, { method: 'DELETE' });
+      navigate('/me');
+    } catch (err) {
+      setDeleteError(errorMessage(err));
+    } finally {
+      setDeleteBusy(false);
     }
   };
 
@@ -733,6 +752,49 @@ export default function SongPage() {
               </span>
               <ArrowRight size={17} />
             </Link>
+          )}
+
+          {isOwner && song.status !== 'deleted' && (
+            <div className="card aside-card delete-song-card">
+              <span className="section-kicker">
+                <Trash2 size={14} /> Delete this song
+              </span>
+              {!deleteOpen ? (
+                <>
+                  <p className="muted small">Delete your uploaded song. It leaves the stage and your upload slot is free. Past battle history stays.</p>
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-block btn-sm"
+                    onClick={() => {
+                      setDeleteError('');
+                      setDeleteOpen(true);
+                    }}
+                  >
+                    <Trash2 size={15} /> Delete song
+                  </button>
+                </>
+              ) : (
+                <>
+                  <p>
+                    <strong>Delete “{song.title}”?</strong>
+                  </p>
+                  <p className="muted small">It will be removed from the stage right away. This cannot be undone.</p>
+                  {deleteError && (
+                    <div className="form-error" role="alert">
+                      {deleteError}
+                    </div>
+                  )}
+                  <div className="report-actions">
+                    <button type="button" className="btn btn-red btn-sm" onClick={deleteSong} disabled={deleteBusy}>
+                      {deleteBusy ? 'Deleting…' : 'Yes, delete song'}
+                    </button>
+                    <button type="button" className="btn btn-ghost btn-sm" onClick={() => setDeleteOpen(false)} disabled={deleteBusy}>
+                      Cancel
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
           )}
 
           {isOwner && song.status === 'active' && (

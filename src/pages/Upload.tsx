@@ -549,7 +549,10 @@ export default function Upload() {
                   placeholder="Paste your lyrics here. They show on the song page after upload."
                   maxLength={8000}
                 />
-                <small className="field-hint">{lyrics.length}/8,000 characters</small>
+                <small className="field-hint">
+                  {lyrics.length}/8,000 characters. Section tags like [Verse 1] show on the song page. Extra notes after a dash or colon are hidden. Example:
+                  [Final Chorus – full energy] shows as [Final Chorus]. Tags with no section name are hidden.
+                </small>
               </label>
             </div>
             <label className="check-row">

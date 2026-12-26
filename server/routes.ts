@@ -79,6 +79,7 @@ import {
   promoteTarget,
   requestPayout,
   requestRefund,
+  refundRoomEntryPayment,
   resolveFailedPayment,
   resolvePayout,
   resolveRefund,
@@ -92,6 +93,8 @@ import { createShareLink } from './share.ts';
 import { CLIP_HOOK_SECONDS } from './sharecards.ts';
 import { DEMO_LOGIN } from './config.ts';
 import { labelNoteFor } from '../shared/labelHelper.ts';
+import { publicLyrics } from '../shared/lyrics.ts';
+import { broadcast } from './bus.ts';
 import { captureCheckoutSpec, confirmCheckoutSession, createPortalSession, createStripeCheckout, registerPurpose, stripeConfigured } from './checkout.ts';
 import { getNoticeStatus, getTonightCalendar, listEmailOutbox, queueAdminTestEmail, queueEmail, sendLoginCodeEmail, sendTestNotice, setNoticePrefs, subscribeThisDevice, unsubscribeThisDevice } from './stage5.ts';
 import { PRICING } from './config.ts';
@@ -536,7 +539,7 @@ api.post(
     const title = String(req.body?.title || '').trim();
     const genre = String(req.body?.genre || '').trim();
     const category = String(req.body?.category || '').trim();
-    const lyrics = String(req.body?.lyrics || '').trim();
+    const lyrics = publicLyrics(String(req.body?.lyrics || '').trim());
     const explicit = ['true', '1', 'on', 'yes'].includes(String(req.body?.explicit || '').toLowerCase());
     const declaration = ['true', '1', 'on', 'yes'].includes(String(req.body?.declaration || '').toLowerCase());
     const openGenre = ['true', '1', 'on', 'yes'].includes(String(req.body?.openGenre || '').toLowerCase());
@@ -675,6 +678,58 @@ api.patch(
       message: openGenre
         ? 'Open Genre is on. This song can battle any genre when both songs choose Open Genre.'
         : 'Open Genre is off. This song battles its own genre by default.',
+    });
+  }),
+);
+
+api.delete(
+  '/songs/:id',
+  requireAuth,
+  ah((req, res) => {
+    const song = db.prepare('SELECT * FROM songs WHERE id = ?').get(Number(req.params.id)) as any;
+    if (!song) throw new HttpError(404, 'Song not found.');
+    if (song.creator_id !== req.user.id && req.user.role !== 'admin') throw new HttpError(403, 'Only the song owner can delete this song.');
+    if (song.status === 'deleted') {
+      res.json({ ok: true, message: 'This song is already deleted.' });
+      return;
+    }
+    const live = db
+      .prepare("SELECT id FROM battles WHERE status = 'live' AND (song_a_id = ? OR song_b_id = ?) LIMIT 1")
+      .get(song.id, song.id) as any;
+    if (live) throw new HttpError(409, 'This song is in a live battle. You can delete it after the battle ends.');
+    const tournament = db
+      .prepare(
+        `SELECT t.name FROM tournament_entries te JOIN tournaments t ON t.id = te.tournament_id
+         WHERE te.song_id = ? AND t.status IN ('upcoming', 'live') LIMIT 1`,
+      )
+      .get(song.id) as any;
+    if (tournament) throw new HttpError(409, `This song is in the tournament "${tournament.name}". You can delete it after the tournament ends.`);
+
+    let refundedCents = 0;
+    let freeBattleRestored = 0;
+    for (const row of db.prepare("SELECT id, user_id FROM queue WHERE song_id = ? AND status = 'waiting'").all(song.id) as any[]) {
+      const result = cancelQueue(row.user_id, row.id);
+      refundedCents += result.refundedCents;
+      freeBattleRestored += result.freeBattleRestored;
+    }
+    for (const entry of db.prepare("SELECT * FROM room_entries WHERE song_id = ? AND status = 'waiting' AND night_id IS NULL").all(song.id) as any[]) {
+      db.prepare("UPDATE room_entries SET status = 'removed' WHERE id = ?").run(entry.id);
+      refundedCents += refundRoomEntryPayment(entry.payment_id, 'the song was deleted by its owner');
+      broadcast('room:update', { roomId: entry.room_id, event: 'entry_removed' });
+    }
+    db.prepare(
+      "UPDATE challenges SET status = 'expired', resolved_at = ? WHERE status = 'pending' AND (challenger_song_id = ? OR challenged_song_id = ?)",
+    ).run(nowIso(), song.id, song.id);
+    // Soft delete keeps finished battle records. The upload slot and audio duplicate lock are freed.
+    const deletedHash = `deleted:${song.id}:${crypto.randomBytes(8).toString('hex')}`;
+    db.prepare(
+      "UPDATE songs SET status = 'deleted', store_active = 0, is_promoted = 0, prime_time = 0, file_hash = ?, flag_reason = NULL WHERE id = ?",
+    ).run(deletedHash, song.id);
+    res.json({
+      ok: true,
+      message: `"${song.title}" was deleted from the stage.`,
+      refundedCents,
+      freeBattleRestored,
     });
   }),
 );

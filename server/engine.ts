@@ -5,6 +5,7 @@ import { HttpError } from './errors.ts';
 import { runBattleFinalizedHook } from './hooks.ts';
 import { runNoticeDeliverHook } from './noticebus.ts';
 import { awardBadges, effectiveVoteStreak, getRewards, touchVoteStreak } from './rewards.ts';
+import { publicLyrics } from '../shared/lyrics.ts';
 
 export const MODE_LABELS: Record<string, string> = {
   quick: 'Same Genre Battle',
@@ -131,7 +132,7 @@ export function serializeSong(song: any, creator?: any, includeCreator = true): 
     category: song.category,
     coverUrl: song.cover_url || null,
     audioUrl: song.audio_url,
-    lyrics: song.lyrics || '',
+    lyrics: publicLyrics(song.lyrics || ''),
     explicit: !!song.explicit,
     durationSec: song.duration_sec,
     plays: song.plays || 0,
@@ -169,7 +170,7 @@ function blindSong(song: any): any {
     genre: song.genre,
     coverUrl: song.cover_url || null,
     audioUrl: song.audio_url,
-    lyrics: song.lyrics || '',
+    lyrics: publicLyrics(song.lyrics || ''),
     explicit: !!song.explicit,
     durationSec: song.duration_sec,
     plays: song.plays || 0,
