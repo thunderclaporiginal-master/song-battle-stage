@@ -1,12 +1,21 @@
-import { useEffect, useState } from 'react';
-import { Check, Copy, Download, Image as ImageIcon, Link2, Share2, X } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Check, Copy, Download, Image as ImageIcon, Link2, Share2, Video, X } from 'lucide-react';
 import { api, errorMessage } from '../api';
+import { captionWithLink, copyText, createTrackedShareUrl, directTargetUrl, shareOrDownloadClip } from '../shareClip';
 
 interface Props {
   targetType: 'battle' | 'song' | 'profile' | 'room' | 'night';
   targetId: number;
   title: string;
   label?: string;
+}
+
+interface ClipMeta {
+  ready: boolean;
+  prebuilt?: boolean;
+  durationSec?: number;
+  story?: boolean;
+  captionTemplate?: string | null;
 }
 
 const CHANNELS: Array<{ key: 'tiktok' | 'facebook' | 'instagram' | 'x' | 'sms' | 'copy'; label: string }> = [
@@ -18,30 +27,6 @@ const CHANNELS: Array<{ key: 'tiktok' | 'facebook' | 'instagram' | 'x' | 'sms' |
   { key: 'copy', label: 'Copy link' },
 ];
 
-async function copyText(text: string): Promise<boolean> {
-  try {
-    if (navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(text);
-      return true;
-    }
-  } catch {
-    // Fall through to the older copy path.
-  }
-  try {
-    const el = document.createElement('textarea');
-    el.value = text;
-    el.style.position = 'fixed';
-    el.style.opacity = '0';
-    document.body.appendChild(el);
-    el.select();
-    const ok = document.execCommand('copy');
-    document.body.removeChild(el);
-    return ok;
-  } catch {
-    return false;
-  }
-}
-
 // Share and copy link for every battle, song, and artist profile.
 // Every share creates a tracked /r/ link. Shares and clicks show in creator analytics.
 export default function ShareMenu({ targetType, targetId, title, label = 'Share' }: Props) {
@@ -49,39 +34,121 @@ export default function ShareMenu({ targetType, targetId, title, label = 'Share'
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
-  const [clipReady, setClipReady] = useState<boolean | null>(null);
+  const [meta, setMeta] = useState<ClipMeta | null>(null);
+  const clipBlobRef = useRef<Blob | null>(null);
 
   const cardUrl = `/share/card/${targetType}/${targetId}.png`;
   const clipUrl = `/share/clip/${targetType}/${targetId}.mp4`;
+  const clipReady = meta?.ready ?? null;
+  const clipSeconds = meta?.durationSec ?? 12;
+  const captionTemplate = meta?.captionTemplate || null;
+  const directUrl = directTargetUrl(targetType, targetId);
+  const displayCaption = captionTemplate ? captionWithLink(captionTemplate, directUrl) : '';
 
-  // Ask the server if a short clip can be made for this item (some have no audio yet).
+  // Ask the server if a clip is ready and get the caption. Prefetch the MP4 so a phone can
+  // open the share sheet right away from the Share button.
   useEffect(() => {
     if (!open) return;
     let alive = true;
-    setClipReady(null);
+    setMeta(null);
+    clipBlobRef.current = null;
+    setBusy('');
+    setError('');
+    setNotice('');
     fetch(`/share/clip/${targetType}/${targetId}/ready`)
       .then((r) => (r.ok ? r.json() : { ready: false }))
-      .then((d) => {
-        if (alive) setClipReady(!!d.ready);
+      .then((d: ClipMeta) => {
+        if (!alive) return;
+        setMeta(d);
+        if (!d.ready) return;
+        fetch(clipUrl)
+          .then((r) => (r.ok ? r.blob() : null))
+          .then((blob) => {
+            if (alive && blob) clipBlobRef.current = blob;
+          })
+          .catch(() => {
+            // The share click will try loading the clip again.
+          });
       })
       .catch(() => {
-        if (alive) setClipReady(false);
+        if (alive) setMeta({ ready: false });
       });
     return () => {
       alive = false;
     };
-  }, [open, targetType, targetId]);
+  }, [open, targetType, targetId, clipUrl]);
+
+  const trackedUrl = (channel: string) => createTrackedShareUrl(targetType, targetId, channel, directUrl);
+
+  const copyCaption = async () => {
+    if (!captionTemplate) return;
+    setBusy('caption');
+    setError('');
+    setNotice('');
+    try {
+      const link = await trackedUrl('copy');
+      const text = captionWithLink(captionTemplate, link);
+      const ok = await copyText(text);
+      setNotice(ok ? 'Caption and tracked link copied. Paste it in your post.' : `Copy this caption: ${text}`);
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setBusy('');
+    }
+  };
+
+  // Send the MP4 to the phone share sheet. Without a share sheet, save the file and copy the caption.
+  const shareClipAction = async (labelKey: 'clip' | 'tiktok' | 'instagram', channel: string) => {
+    setBusy(labelKey);
+    setError('');
+    setNotice('');
+    try {
+      const link = await trackedUrl(channel);
+      const caption = captionTemplate ? captionWithLink(captionTemplate, link) : `${title} ${link}`;
+      const res = await shareOrDownloadClip({
+        clipUrl,
+        blob: clipBlobRef.current,
+        fileName: `song-face-off-${targetType}-${targetId}.mp4`,
+        title,
+        text: caption,
+      });
+      clipBlobRef.current = res.blob;
+      if (res.result === 'shared') {
+        setNotice(
+          labelKey === 'tiktok'
+            ? 'Video and caption sent to the share sheet. Pick TikTok and post.'
+            : 'Video and caption sent to the share sheet. Pick an app and post.',
+        );
+      } else if (res.result === 'downloaded') {
+        const copied = captionTemplate ? await copyText(caption) : false;
+        setNotice(
+          copied
+            ? 'Video downloaded and caption copied. Paste both into your post.'
+            : 'Video downloaded. Paste your caption in the post.',
+        );
+      }
+    } catch (err: any) {
+      setError(errorMessage(err) || 'Could not share the video. Try Save clip.');
+    } finally {
+      setBusy('');
+    }
+  };
 
   const shareTo = async (channel: (typeof CHANNELS)[number]['key']) => {
+    if (channel === 'tiktok' && clipReady) {
+      await shareClipAction('tiktok', 'tiktok');
+      return;
+    }
+    if (channel === 'instagram' && clipReady) {
+      await shareClipAction('instagram', 'instagram');
+      return;
+    }
     setBusy(channel);
     setError('');
     setNotice('');
     try {
-      const res = await api<{ url: string; code: string; title: string; message: string }>('/api/share-links', {
-        body: { targetType, targetId, channel, origin: window.location.origin },
-      });
-      const url = res.url;
-      const shareText = `${title} ${url}`;
+      const url = await trackedUrl(channel);
+      const shareText = captionTemplate ? captionWithLink(captionTemplate, url) : `${title} ${url}`;
       if (channel === 'copy') {
         const ok = await copyText(url);
         setNotice(ok ? `Link copied. ${url}` : `Copy this link: ${url}`);
@@ -106,8 +173,7 @@ export default function ShareMenu({ targetType, targetId, title, label = 'Share'
         return;
       }
       if (channel === 'tiktok') {
-        // Copy the caption + tracked link, then try to open the phone share sheet
-        // with the card image so TikTok opens ready for a photo post.
+        // Old clip path (for battles with no finished result): share the card image and caption.
         const ok = await copyText(shareText);
         const fileName = `song-face-off-${targetType}-${targetId}.png`;
         const fallback = (saved: boolean) => {
@@ -151,7 +217,6 @@ export default function ShareMenu({ targetType, targetId, title, label = 'Share'
         const ok = await copyText(shareText);
         window.open('https://www.instagram.com/', '_blank', 'noopener,noreferrer');
         setNotice(ok ? 'Caption and link copied. Paste into Instagram.' : `Opening Instagram. Copy this link: ${url}`);
-        return;
       }
     } catch (err) {
       setError(errorMessage(err));
@@ -184,20 +249,58 @@ export default function ShareMenu({ targetType, targetId, title, label = 'Share'
               <img src={cardUrl} alt={`Share card for ${title}`} loading="lazy" />
             </div>
             <div className="s5-share-downloads">
-              <a className="btn btn-outline btn-sm" href={cardUrl} download={`song-battle-stage-${targetType}-${targetId}.png`}>
-                <ImageIcon size={15} /> Save share card
-              </a>
-              {clipReady === false ? (
-                <span className="btn btn-outline btn-sm" aria-disabled="true">
-                  <Download size={15} /> Clip coming soon
-                </span>
-              ) : (
-                <a className="btn btn-outline btn-sm" href={clipUrl} download={`song-battle-stage-${targetType}-${targetId}.mp4`}>
-                  <Download size={15} /> {clipReady === null ? 'Prepare 12s clip…' : 'Save 12s clip'}
+              <button
+                type="button"
+                className="btn btn-gold btn-sm"
+                onClick={() => shareClipAction('clip', 'copy')}
+                disabled={clipReady !== true || !!busy}
+              >
+                <Video size={15} />{' '}
+                {busy === 'clip'
+                  ? 'Preparing video…'
+                  : clipReady === null
+                    ? 'Checking clip…'
+                    : clipReady === false
+                      ? 'Clip coming soon'
+                      : 'Share video'}
+              </button>
+              {clipReady !== false && (
+                <a className="btn btn-outline btn-sm" href={clipUrl} download={`song-face-off-${targetType}-${targetId}.mp4`}>
+                  <Download size={15} /> Save clip{clipReady === true ? ` (${clipSeconds}s)` : ''}
                 </a>
               )}
+              <a className="btn btn-outline btn-sm" href={cardUrl} download={`song-face-off-${targetType}-${targetId}.png`}>
+                <ImageIcon size={15} /> Save share card
+              </a>
             </div>
-            <p className="field-hint">Share the link to any app. The link shows this card as its picture. Post the clip on TikTok, Reels, or Shorts. Clips play the song audio over the card.</p>
+            <p className="field-hint">
+              {captionTemplate
+                ? meta?.story
+                  ? 'The video shows the matchup, the vote split with the winner reveal, and the winner card with the vote gap. Share video sends the MP4 to your phone share sheet. If the phone cannot do that, it downloads the video and copies the caption.'
+                  : 'This 12-second clip plays the song audio over the card. Share video sends the MP4 to your phone share sheet. If the phone cannot do that, it downloads the video and copies the caption.'
+                : 'Share the link to any app. The link shows this card as its picture. Clips play the song audio over the card.'}
+            </p>
+            {captionTemplate && (
+              <div className="s5-caption-box">
+                <div className="s5-caption-head">
+                  <strong>
+                    <Copy size={15} /> Ready caption
+                  </strong>
+                  <button type="button" className="btn btn-outline btn-sm" onClick={copyCaption} disabled={!!busy}>
+                    <Copy size={14} /> {busy === 'caption' ? 'Copying…' : 'Copy caption'}
+                  </button>
+                </div>
+                <textarea
+                  className="s5-caption-text"
+                  readOnly
+                  rows={6}
+                  value={displayCaption}
+                  aria-label="Ready caption"
+                  onFocus={(e) => e.currentTarget.select()}
+                />
+                <p className="field-hint">Both artists, final score, vote gap, link, and 3 to 5 hashtags. Copy or share uses a tracked link.</p>
+              </div>
+            )}
             <div className="m3-share-grid">
               {CHANNELS.map((c) => (
                 <button key={c.key} type="button" className="m3-share-choice" onClick={() => shareTo(c.key)} disabled={!!busy}>

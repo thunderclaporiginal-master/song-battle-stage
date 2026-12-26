@@ -139,6 +139,7 @@ export function serializeSong(song: any, creator?: any, includeCreator = true): 
     wins: song.wins || 0,
     losses: song.losses || 0,
     status: song.status,
+    hookStartSec: Number(song.hook_start_sec) || 0,
     openGenre: !!song.open_genre,
     storeActive: song.status === 'active' && !!song.store_active,
     storePriceCents: song.store_price_cents || null,

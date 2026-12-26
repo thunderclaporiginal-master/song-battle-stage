@@ -332,6 +332,55 @@
   pointer-events: none;
 }
 
+.s5-share-downloads .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.s5-caption-box {
+  display: grid;
+  gap: 8px;
+  margin: 10px 0 6px;
+  padding: 12px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.s5-caption-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.s5-caption-head strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+}
+
+.s5-caption-text {
+  width: 100%;
+  min-height: 84px;
+  padding: 9px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: rgba(0, 0, 0, 0.25);
+  color: #f2ecf7;
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.45;
+  resize: vertical;
+}
+
+.s5-caption-box .field-hint {
+  margin: 0;
+}
+
 @media (max-width: 819px) {
   .s5-top-grid {
     grid-template-columns: 1fr;

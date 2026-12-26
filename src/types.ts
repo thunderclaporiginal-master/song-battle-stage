@@ -60,6 +60,7 @@ export interface Song {
   lyrics: string;
   explicit: boolean;
   durationSec: number;
+  hookStartSec?: number;
   plays: number;
   votesTotal: number | null;
   wins: number | null;

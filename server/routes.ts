@@ -89,6 +89,7 @@ import {
   subscribeCreatorPro,
 } from './money.ts';
 import { createShareLink } from './share.ts';
+import { CLIP_HOOK_SECONDS } from './sharecards.ts';
 import { DEMO_LOGIN } from './config.ts';
 import { labelNoteFor } from '../shared/labelHelper.ts';
 import { captureCheckoutSpec, confirmCheckoutSession, createPortalSession, createStripeCheckout, registerPurpose, stripeConfigured } from './checkout.ts';
@@ -540,6 +541,8 @@ api.post(
     const declaration = ['true', '1', 'on', 'yes'].includes(String(req.body?.declaration || '').toLowerCase());
     const openGenre = ['true', '1', 'on', 'yes'].includes(String(req.body?.openGenre || '').toLowerCase());
     const labelAnswer = String(req.body?.labelAnswer || '').trim().slice(0, 40);
+    const rawHookStart = Number(req.body?.hookStartSec);
+    let hookStartSec = Number.isFinite(rawHookStart) && rawHookStart > 0 ? Math.round(rawHookStart * 100) / 100 : 0;
 
     const missing: string[] = [];
     if (!audioFile) missing.push('audio file');
@@ -580,6 +583,9 @@ api.post(
     duration = Math.round(duration * 100) / 100;
     if (duration < AUDIO_MIN_SECONDS) throw new HttpError(400, `Songs must be at least ${AUDIO_MIN_SECONDS} seconds long.`);
     if (duration > AUDIO_MAX_SECONDS) throw new HttpError(400, `Songs can be at most ${AUDIO_MAX_SECONDS / 60} minutes long.`);
+    if (hookStartSec > duration - CLIP_HOOK_SECONDS + 0.05) {
+      throw new HttpError(400, `Hook start must leave ${CLIP_HOOK_SECONDS} seconds of song for the battle clip. Pick a spot before ${Math.max(0, duration - CLIP_HOOK_SECONDS).toFixed(1)} seconds, or leave it at the start.`);
+    }
 
     const id = crypto.randomUUID();
     const cover = coverFile && coverExt ? storeCover(coverFile.buffer, coverExt, id) : null;
@@ -591,8 +597,8 @@ api.post(
     const info = db
       .prepare(
         `INSERT INTO songs
-          (creator_id, title, genre, category, cover_url, audio_url, lyrics, explicit, duration_sec, file_hash, file_size, normalized, open_genre, label_note, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          (creator_id, title, genre, category, cover_url, audio_url, lyrics, explicit, duration_sec, file_hash, file_size, normalized, open_genre, label_note, hook_start_sec, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         req.user.id,
@@ -609,6 +615,7 @@ api.post(
         audio.normalized ? 1 : 0,
         openGenre ? 1 : 0,
         labelNote,
+        hookStartSec,
         nowIso(),
       );
     const song = db.prepare('SELECT * FROM songs WHERE id = ?').get(info.lastInsertRowid);

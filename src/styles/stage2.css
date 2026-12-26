@@ -1444,10 +1444,15 @@
   background: rgba(4, 2, 8, 0.78);
   backdrop-filter: blur(4px);
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: center;
   padding: 18px;
   overflow-y: auto;
+}
+
+/* Keep tall popups scrollable from the top so their close button is reachable on phones. */
+.modal-backdrop > .modal-card {
+  margin: auto;
 }
 
 .modal-card {

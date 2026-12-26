@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useState } from 'react';
-import { Check, Copy, Download, Share2, X } from 'lucide-react';
-import { api, errorMessage } from '../api';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Check, Copy, Download, Share2, Video, X } from 'lucide-react';
+import { errorMessage } from '../api';
+import { captionWithLink, copyText, createTrackedShareUrl, shareOrDownloadClip } from '../shareClip';
 
 // Share card: a picture a fan can post after a vote or after a result.
 // It only shows public battle facts. It never changes votes or wins.
@@ -348,30 +349,6 @@ function cardCaption(data: CardData): string {
   return `🗳️ I voted for “${side.title}” by ${side.artist} in ${data.battleTitle} on Song Face-Off. Who do you hear? Listen and vote free:`;
 }
 
-async function copyText(text: string): Promise<boolean> {
-  try {
-    if (navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(text);
-      return true;
-    }
-  } catch {
-    // Use the older copy path below.
-  }
-  try {
-    const el = document.createElement('textarea');
-    el.value = text;
-    el.style.position = 'fixed';
-    el.style.opacity = '0';
-    document.body.appendChild(el);
-    el.select();
-    const ok = document.execCommand('copy');
-    document.body.removeChild(el);
-    return ok;
-  } catch {
-    return false;
-  }
-}
-
 interface Props {
   data: CardData;
   onClose: () => void;
@@ -382,6 +359,9 @@ export default function ResultCard({ data, onClose }: Props) {
   const [busy, setBusy] = useState('');
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
+  const [clipReady, setClipReady] = useState<boolean | null>(null);
+  const [captionTemplate, setCaptionTemplate] = useState<string | null>(null);
+  const clipBlobRef = useRef<Blob | null>(null);
 
   useEffect(() => {
     const canvas = document.createElement('canvas');
@@ -393,8 +373,44 @@ export default function ResultCard({ data, onClose }: Props) {
     }
   }, [data]);
 
+  // Winner cards get the ready caption and prefetch the MP4 so the phone share sheet opens fast.
+  useEffect(() => {
+    if (data.kind !== 'winner') {
+      setClipReady(null);
+      setCaptionTemplate(null);
+      clipBlobRef.current = null;
+      return;
+    }
+    let alive = true;
+    const clipUrl = `/share/clip/battle/${data.battleId}.mp4`;
+    fetch(`/share/clip/battle/${data.battleId}/ready`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d: any) => {
+        if (!alive || !d) return;
+        setClipReady(!!d.ready);
+        setCaptionTemplate(d.captionTemplate || null);
+        if (!d.ready) return;
+        fetch(clipUrl)
+          .then((r) => (r.ok ? r.blob() : null))
+          .then((blob) => {
+            if (alive && blob) clipBlobRef.current = blob;
+          })
+          .catch(() => {
+            // The share click will try loading the clip again.
+          });
+      })
+      .catch(() => {
+        if (alive) setClipReady(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [data.kind, data.battleId]);
+
   const fileName = `song-battle-stage-${data.kind}-${data.battleId}.png`;
   const caption = cardCaption(data);
+  const fallbackUrl = `${window.location.origin}/battle/${data.battleId}`;
+  const displayCaption = captionTemplate ? captionWithLink(captionTemplate, fallbackUrl) : `${caption} ${fallbackUrl}`;
 
   const download = useCallback(() => {
     if (!imageUrl) return;
@@ -433,19 +449,40 @@ export default function ResultCard({ data, onClose }: Props) {
     setNotice('');
     setBusy('copy');
     try {
-      let url = `${window.location.origin}/battle/${data.battleId}`;
-      try {
-        const res = await api<{ url: string }>('/api/share-links', {
-          body: { targetType: 'battle', targetId: data.battleId, channel: 'instagram', origin: window.location.origin },
-        });
-        if (res.url) url = res.url;
-      } catch {
-        // The plain battle link still works.
-      }
-      const ok = await copyText(`${caption} ${url}`);
-      setNotice(ok ? 'Text and link copied. Paste it in your post.' : `Copy this text: ${caption} ${url}`);
+      const url = await createTrackedShareUrl('battle', data.battleId, 'instagram', fallbackUrl);
+      const text = captionTemplate ? captionWithLink(captionTemplate, url) : `${caption} ${url}`;
+      const ok = await copyText(text);
+      setNotice(ok ? 'Caption and tracked link copied. Paste it in your post.' : `Copy this text: ${text}`);
     } catch (err) {
       setError(errorMessage(err));
+    } finally {
+      setBusy('');
+    }
+  };
+
+  const shareClip = async () => {
+    setError('');
+    setNotice('');
+    setBusy('clip');
+    try {
+      const url = await createTrackedShareUrl('battle', data.battleId, 'copy', fallbackUrl);
+      const text = captionTemplate ? captionWithLink(captionTemplate, url) : `${caption} ${url}`;
+      const res = await shareOrDownloadClip({
+        clipUrl: `/share/clip/battle/${data.battleId}.mp4`,
+        blob: clipBlobRef.current,
+        fileName: `song-face-off-battle-${data.battleId}.mp4`,
+        title: 'Song Face-Off',
+        text,
+      });
+      clipBlobRef.current = res.blob;
+      if (res.result === 'shared') {
+        setNotice('Video and caption sent to the share sheet. Pick an app and post.');
+      } else if (res.result === 'downloaded') {
+        const copied = await copyText(text);
+        setNotice(copied ? 'Video downloaded and caption copied. Paste both into your post.' : 'Video downloaded. Paste your caption in the post.');
+      }
+    } catch (err: any) {
+      setError(errorMessage(err) || 'Could not share the video. Try Download PNG instead.');
     } finally {
       setBusy('');
     }
@@ -460,7 +497,11 @@ export default function ResultCard({ data, onClose }: Props) {
               <Share2 size={14} /> Share card
             </span>
             <h3 className="display">{data.kind === 'winner' ? 'SHARE THE RESULT' : 'SHARE YOUR VOTE'}</h3>
-            <p className="muted small">A picture for your story, feed, or group chat.</p>
+            <p className="muted small">
+              {data.kind === 'winner'
+                ? 'A clip with the matchup, vote split, winner reveal, and vote gap. Or save the picture.'
+                : 'A picture for your story, feed, or group chat.'}
+            </p>
           </div>
           <button type="button" className="icon-btn" onClick={onClose} aria-label="Close share card">
             <X size={20} />
@@ -473,16 +514,57 @@ export default function ResultCard({ data, onClose }: Props) {
           <div className="result-card-loading">Making your card…</div>
         )}
 
+        {data.kind === 'winner' && captionTemplate && (
+          <div className="s5-caption-box">
+            <div className="s5-caption-head">
+              <strong>
+                <Copy size={15} /> Ready caption
+              </strong>
+              <button type="button" className="btn btn-outline btn-sm" onClick={copyShareText} disabled={!!busy}>
+                <Copy size={14} /> {busy === 'copy' ? 'Copying…' : 'Copy caption'}
+              </button>
+            </div>
+            <textarea
+              className="s5-caption-text"
+              readOnly
+              rows={6}
+              value={displayCaption}
+              aria-label="Ready caption"
+              onFocus={(e) => e.currentTarget.select()}
+            />
+            <p className="field-hint">Both artists, final score, vote gap, link, and 3 to 5 hashtags. Copy uses a tracked link.</p>
+          </div>
+        )}
+
         <div className="result-card-actions">
-          <button type="button" className="btn btn-gold" onClick={shareCard} disabled={!imageUrl || !!busy}>
+          {data.kind === 'winner' && (
+            <button type="button" className="btn btn-gold" onClick={shareClip} disabled={clipReady !== true || !!busy}>
+              <Video size={16} />{' '}
+              {busy === 'clip'
+                ? 'Preparing video…'
+                : clipReady === null
+                  ? 'Checking clip…'
+                  : clipReady === false
+                    ? 'Clip coming soon'
+                    : 'Share clip'}
+            </button>
+          )}
+          <button
+            type="button"
+            className={`btn ${data.kind === 'winner' ? 'btn-outline' : 'btn-gold'}`}
+            onClick={shareCard}
+            disabled={!imageUrl || !!busy}
+          >
             <Share2 size={16} /> {busy === 'share' ? 'Opening share…' : 'Share picture'}
           </button>
           <button type="button" className="btn btn-outline" onClick={download} disabled={!imageUrl}>
             <Download size={16} /> Download PNG
           </button>
-          <button type="button" className="btn btn-ghost" onClick={copyShareText} disabled={!!busy}>
-            <Copy size={16} /> {busy === 'copy' ? 'Copying…' : 'Copy text + link'}
-          </button>
+          {(data.kind !== 'winner' || !captionTemplate) && (
+            <button type="button" className="btn btn-ghost" onClick={copyShareText} disabled={!!busy}>
+              <Copy size={16} /> {busy === 'copy' ? 'Copying…' : 'Copy caption'}
+            </button>
+          )}
         </div>
         <p className="field-hint">The card shows public battle facts only. A share is not a vote and never changes who wins.</p>
         {notice && (

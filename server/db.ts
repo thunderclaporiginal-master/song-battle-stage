@@ -56,6 +56,7 @@ CREATE TABLE IF NOT EXISTS songs (
   flag_reason TEXT,
   label_note TEXT,
   open_genre INTEGER NOT NULL DEFAULT 0,
+  hook_start_sec REAL NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_songs_creator ON songs(creator_id);
@@ -399,6 +400,7 @@ function ensureColumn(table: string, column: string, definition: string): void {
 }
 ensureColumn('songs', 'open_genre', 'INTEGER NOT NULL DEFAULT 0');
 ensureColumn('songs', 'label_note', 'TEXT');
+ensureColumn('songs', 'hook_start_sec', 'REAL NOT NULL DEFAULT 0');
 ensureColumn('battles', 'battle_genre', 'TEXT');
 ensureColumn('battles', 'match_reason', 'TEXT');
 ensureColumn('battles', 'open_genre_used', 'INTEGER NOT NULL DEFAULT 0');

@@ -9,6 +9,7 @@ import { ROOT, UPLOAD_DIR } from './config.ts';
 import { db, nowIso } from './db.ts';
 import { HttpError } from './errors.ts';
 import { modeLabel } from './engine.ts';
+import { addBattleFinalizedHook } from './hooks.ts';
 
 // Stage 5: share cards (1200x630 PNG) and short clips (720x1280 MP4) for
 // battles, songs, rooms, room nights, and artist profiles.
@@ -115,6 +116,47 @@ function wrapAll(text: string, maxWidth: number, fontSize: number, factor: numbe
   return kept;
 }
 
+export const CLIP_HOOK_SECONDS = 6;
+export const STORY_CLIP_SECONDS = 14;
+const STORY_CLIP_VERSION = 2;
+const STORY_WIDTH = 720;
+const STORY_HEIGHT = 1280;
+
+const SIDE_A_COLOR = '#f5b942';
+const SIDE_B_COLOR = '#ff5d6c';
+
+function sideColor(side: 'A' | 'B'): string {
+  return side === 'A' ? SIDE_A_COLOR : SIDE_B_COLOR;
+}
+
+export interface BattleStorySong {
+  side: 'A' | 'B';
+  title: string;
+  artist: string;
+  label: string;
+  coverUrl: string | null;
+  audioUrl: string;
+  hookStartSec: number;
+}
+
+export interface BattleStory {
+  title: string;
+  genre: string;
+  songA: BattleStorySong;
+  songB: BattleStorySong;
+  votesA: number;
+  votesB: number;
+  totalVotes: number;
+  pctA: number;
+  pctB: number;
+  winnerSide: 'A' | 'B';
+  winner: BattleStorySong;
+  margin: number;
+  marginText: string;
+  scoreLine: string;
+  tieBreak: string | null;
+}
+
 export interface ShareCardData {
   kind: string;
   title: string;
@@ -128,6 +170,8 @@ export interface ShareCardData {
   sideALabel: string;
   sideBLabel: string;
   audioUrls: string[];
+  hookStarts?: [number, number];
+  story?: BattleStory;
   host: string;
   // Fields used for link previews (plain text).
   previewTitle: string;
@@ -194,6 +238,46 @@ export function buildShareCardData(rawType: string, rawId: number, host = ''): S
     const labelB = songB?.category || 'label hidden';
     const artistA = creatorA?.name || 'Artist';
     const artistB = creatorB?.name || 'Artist';
+    const hookA = Math.max(0, Number(songA?.hook_start_sec) || 0);
+    const hookB = Math.max(0, Number(songB?.hook_start_sec) || 0);
+    const storySongA: BattleStorySong = {
+      side: 'A',
+      title: songA?.title || 'Artist A',
+      artist: artistA,
+      label: labelA,
+      coverUrl: songA?.cover_url || null,
+      audioUrl: songA?.audio_url || '',
+      hookStartSec: hookA,
+    };
+    const storySongB: BattleStorySong = {
+      side: 'B',
+      title: songB?.title || 'Artist B',
+      artist: artistB,
+      label: labelB,
+      coverUrl: songB?.cover_url || null,
+      audioUrl: songB?.audio_url || '',
+      hookStartSec: hookB,
+    };
+    const winnerSide: 'A' | 'B' = battle.winner_song_id === battle.song_a_id ? 'A' : 'B';
+    const story: BattleStory | undefined = winner && songA && songB
+      ? {
+          title,
+          genre: genre || 'Open Genre',
+          songA: storySongA,
+          songB: storySongB,
+          votesA,
+          votesB,
+          totalVotes: votes,
+          pctA: votes > 0 ? Math.round((votesA / votes) * 100) : 0,
+          pctB: votes > 0 ? Math.round((votesB / votes) * 100) : 0,
+          winnerSide,
+          winner: winnerSide === 'A' ? storySongA : storySongB,
+          margin: gap,
+          marginText,
+          scoreLine: `${votesA}–${votesB}`,
+          tieBreak: gap > 0 ? null : battle.tie_break || null,
+        }
+      : undefined;
     return {
       kind: 'battle',
       title: winner ? winner.title : title,
@@ -211,6 +295,8 @@ export function buildShareCardData(rawType: string, rawId: number, host = ''): S
       sideALabel: 'A',
       sideBLabel: 'B',
       audioUrls: [songA?.audio_url || '', songB?.audio_url || ''].filter(Boolean),
+      hookStarts: [hookA, hookB],
+      story,
       host: hostText,
       previewTitle: winner ? `“${winner.title}” by ${winnerCreator?.name || 'Artist'} won ${title}` : `${title} · Song Face-Off`,
       previewDescription: winner
@@ -528,17 +614,17 @@ export function clipAudioFiles(data: ShareCardData): string[] {
   return data.audioUrls.map((u) => uploadFilePath(u)).filter((p): p is string => !!p);
 }
 
-// Short MP4 clip: 12 seconds, vertical 720x1280, H.264 + AAC. Returns the file path.
-export async function renderShareClip(type: string, id: number, host = ''): Promise<{ file: string; durationSec: number }> {
-  const data = buildShareCardData(type, id, host);
+// Old 12-second still-card clip. Kept as the fallback for other clip types and failed story renders.
+async function renderLegacyShareClip(data: ShareCardData, id: number): Promise<{ file: string; durationSec: number }> {
   const audio = clipAudioFiles(data).slice(0, 2);
   if (!audio.length) throw new HttpError(404, 'No clip is ready for this item yet.');
   const hash = sha1(JSON.stringify({ v: 5, data, audio: audio.map((a) => `${a}:${fs.statSync(a).mtimeMs}:${fs.statSync(a).size}`) }));
   const out = path.join(SHARE_DIR, `clip-${data.kind}-${id}-${hash}.mp4`);
   if (!fs.existsSync(out)) {
+    const tmpOut = path.join(SHARE_DIR, `.tmp-clip-${data.kind}-${id}-${process.pid}-${Date.now()}.mp4`);
     const frame = clipFrame(data, id);
     const args = ['-y', '-hide_banner', '-loglevel', 'error', '-loop', '1', '-framerate', '24', '-t', '12', '-i', frame];
-    const duration = audio.length === 2 ? 12 : 12;
+    const duration = 12;
     if (audio.length === 2) {
       args.push('-ss', '0', '-t', '6', '-i', audio[0], '-ss', '0', '-t', '6', '-i', audio[1]);
       args.push(
@@ -552,19 +638,386 @@ export async function renderShareClip(type: string, id: number, host = ''): Prom
     }
     args.push(
       '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '25', '-pix_fmt', 'yuv420p', '-r', '24',
-      '-c:a', 'aac', '-b:a', '128k', '-t', String(duration), '-movflags', '+faststart', out,
+      '-c:a', 'aac', '-b:a', '128k', '-t', String(duration), '-movflags', '+faststart', tmpOut,
     );
     if (!ffmpegPath) throw new HttpError(500, 'Video tool is not ready.');
     try {
       await execFileAsync(ffmpegPath, args, { timeout: 120_000 });
+      fs.renameSync(tmpOut, out);
     } catch (err) {
-      try { fs.rmSync(out, { force: true }); } catch { /* ignore */ }
+      try { fs.rmSync(tmpOut, { force: true }); } catch { /* ignore */ }
       console.error('Clip render failed:', err);
       throw new HttpError(500, 'Could not make the clip right now. Try again.');
     }
     removeOld(`clip-${data.kind}-${id}-`, path.basename(out));
   }
   return { file: out, durationSec: 12 };
+}
+
+// ---------------------------------------------------------------------------
+// 14-second battle story clip: matchup, vote split with winner reveal, winner gap card.
+// ---------------------------------------------------------------------------
+function truncateText(text: string, max: number): string {
+  const clean = String(text || '').replace(/\s+/g, ' ').trim();
+  if (clean.length <= max) return clean;
+  return `${clean.slice(0, Math.max(1, max - 1))}…`;
+}
+
+function storyBase(sceneNo: number, kicker: string): string[] {
+  const parts: string[] = [];
+  parts.push(`<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${STORY_WIDTH}" height="${STORY_HEIGHT}" viewBox="0 0 ${STORY_WIDTH} ${STORY_HEIGHT}">`);
+  parts.push(`<defs>
+    <linearGradient id="sbg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1a0b22"/><stop offset="0.55" stop-color="#0d0712"/><stop offset="1" stop-color="#06040a"/></linearGradient>
+    <linearGradient id="sgold" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#ffe08a"/><stop offset="1" stop-color="#f5b942"/></linearGradient>
+    <radialGradient id="sglowA" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#f5b942" stop-opacity="0.4"/><stop offset="1" stop-color="#f5b942" stop-opacity="0"/></radialGradient>
+    <radialGradient id="sglowB" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#ff4d5a" stop-opacity="0.38"/><stop offset="1" stop-color="#ff4d5a" stop-opacity="0"/></radialGradient>
+  </defs>`);
+  parts.push(`<rect width="${STORY_WIDTH}" height="${STORY_HEIGHT}" fill="url(#sbg)"/>`);
+  parts.push(`<circle cx="70" cy="110" r="390" fill="url(#sglowA)"/>`);
+  parts.push(`<circle cx="690" cy="1180" r="400" fill="url(#sglowB)"/>`);
+  parts.push(`<rect x="48" y="44" width="10" height="34" rx="4" fill="#f5b942"/>`);
+  parts.push(`<text x="70" y="70" font-family="Bebas Neue" font-size="34" letter-spacing="3" fill="url(#sgold)">SONG FACE-OFF</text>`);
+  parts.push(`<text x="672" y="67" text-anchor="end" font-family="DM Sans" font-weight="800" font-size="18" letter-spacing="2" fill="#b9a9c9">${sceneNo} / 3</text>`);
+  const pillW = Math.max(200, kicker.length * 15 + 64);
+  parts.push(`<rect x="${(STORY_WIDTH - pillW) / 2}" y="114" width="${pillW}" height="46" rx="23" fill="#241130" stroke="#f5b942" stroke-width="2"/>`);
+  parts.push(`<text x="360" y="146" text-anchor="middle" font-family="DM Sans" font-weight="800" font-size="22" letter-spacing="3" fill="#f5b942">${esc(kicker)}</text>`);
+  return parts;
+}
+
+function storyArt(song: BattleStorySong, x: number, y: number, size: number, color: string, clipId: string): string {
+  const uri = dataUri(song.coverUrl);
+  const radius = Math.min(34, Math.round(size * 0.09));
+  const parts: string[] = [];
+  if (uri) {
+    parts.push(`<clipPath id="${clipId}"><rect x="${x}" y="${y}" width="${size}" height="${size}" rx="${radius}"/></clipPath>`);
+    parts.push(`<image x="${x}" y="${y}" width="${size}" height="${size}" preserveAspectRatio="xMidYMid slice" clip-path="url(#${clipId})" href="${uri}"/>`);
+    parts.push(`<rect x="${x}" y="${y}" width="${size}" height="${size}" rx="${radius}" fill="none" stroke="${color}" stroke-width="4"/>`);
+  } else {
+    parts.push(`<rect x="${x}" y="${y}" width="${size}" height="${size}" rx="${radius}" fill="#241130" stroke="${color}" stroke-width="4"/>`);
+    parts.push(`<text x="${x + size / 2}" y="${y + size / 2 + size * 0.2}" text-anchor="middle" font-family="Bebas Neue" font-size="${Math.round(size * 0.55)}" fill="url(#sgold)">${esc((song.title || song.side).slice(0, 1).toUpperCase())}</text>`);
+  }
+  return parts.join('\n');
+}
+
+function sceneMatchupSvg(story: BattleStory): string {
+  const parts = storyBase(1, 'THE MATCHUP');
+  parts.push(`<text x="360" y="204" text-anchor="middle" font-family="DM Sans" font-weight="800" font-size="26" fill="#d9cfe2">${esc(truncateText(story.title, 36))}</text>`);
+  const card = (song: BattleStorySong, y: number) => {
+    const color = sideColor(song.side);
+    const artX = 70;
+    const artY = y + 40;
+    const tx = 350;
+    const maxTextW = 300;
+    parts.push(`<rect x="48" y="${y}" width="624" height="330" rx="34" fill="#160b20" stroke="${color}" stroke-width="3" stroke-opacity="0.75"/>`);
+    parts.push(storyArt(song, artX, artY, 250, color, `s1art${song.side}`));
+    parts.push(`<rect x="${artX + 14}" y="${artY + 14}" width="54" height="44" rx="22" fill="${color}"/>`);
+    parts.push(`<text x="${artX + 41}" y="${artY + 46}" text-anchor="middle" font-family="Bebas Neue" font-size="32" fill="#150a05">${song.side}</text>`);
+    const labelText = truncateText(song.label || 'Label', 18).toUpperCase();
+    const labelW = Math.max(74, labelText.length * 10 + 26);
+    parts.push(`<rect x="${tx}" y="${y + 40}" width="${labelW}" height="34" rx="17" fill="none" stroke="${color}" stroke-width="2"/>`);
+    parts.push(`<text x="${tx + labelW / 2}" y="${y + 63}" text-anchor="middle" font-family="DM Sans" font-weight="800" font-size="16" letter-spacing="1" fill="${color}">${esc(labelText)}</text>`);
+    let ty = y + 130;
+    for (const line of wrapAll(song.title, maxTextW, 42, 0.45, 2)) {
+      parts.push(`<text x="${tx}" y="${ty}" font-family="Bebas Neue" font-size="42" fill="#ffffff">${esc(line)}</text>`);
+      ty += 44;
+    }
+    const artist = wrapAll(song.artist, maxTextW, 25, 0.55, 1)[0] || 'Artist';
+    parts.push(`<text x="${tx}" y="${Math.min(y + 290, ty + 8)}" font-family="DM Sans" font-weight="700" font-size="25" fill="#d9cfe2">${esc(artist)}</text>`);
+  };
+  card(story.songA, 236);
+  card(story.songB, 704);
+  parts.push(`<circle cx="360" cy="637" r="52" fill="#f5b942" stroke="#0d0712" stroke-width="8"/>`);
+  parts.push(`<text x="360" y="655" text-anchor="middle" font-family="Bebas Neue" font-size="46" fill="#150a05">VS</text>`);
+  parts.push(`<rect x="48" y="1120" width="624" height="72" rx="36" fill="#f5b942"/>`);
+  parts.push(`<text x="360" y="1166" text-anchor="middle" font-family="Bebas Neue" font-size="32" letter-spacing="1" fill="#150a05">HEAR BOTH HOOKS. WHO TOOK IT?</text>`);
+  parts.push('</svg>');
+  return parts.join('\n');
+}
+
+function sceneVoteSplitSvg(story: BattleStory): string {
+  const parts = storyBase(2, 'THE VOTE SPLIT');
+  const total = story.totalVotes;
+
+  const row = (song: BattleStorySong, y: number) => {
+    const color = sideColor(song.side);
+    const won = song.side === story.winnerSide;
+    parts.push(`<rect x="48" y="${y}" width="624" height="184" rx="30" fill="${won ? 'rgba(245,185,66,0.10)' : '#160b20'}" stroke="${color}" stroke-width="${won ? 4 : 2}" stroke-opacity="${won ? 1 : 0.5}"/>`);
+    parts.push(storyArt(song, 68, y + 27, 130, color, `s2art${song.side}`));
+    parts.push(`<rect x="224" y="${y + 26}" width="40" height="32" rx="10" fill="${color}"/>`);
+    parts.push(`<text x="244" y="${y + 50}" text-anchor="middle" font-family="Bebas Neue" font-size="24" fill="#150a05">${song.side}</text>`);
+    if (won) {
+      parts.push(`<rect x="272" y="${y + 26}" width="96" height="32" rx="16" fill="#f5b942"/>`);
+      parts.push(`<text x="320" y="${y + 49}" text-anchor="middle" font-family="DM Sans" font-weight="800" font-size="15" letter-spacing="1.5" fill="#150a05">WINNER</text>`);
+    } else {
+      const label = truncateText(song.label || '', 16).toUpperCase();
+      if (label) parts.push(`<text x="274" y="${y + 48}" font-family="DM Sans" font-weight="800" font-size="15" letter-spacing="1" fill="${color}">${esc(label)}</text>`);
+    }
+    let ty = y + 106;
+    for (const line of wrapAll(song.title, 290, 34, 0.45, 2)) {
+      parts.push(`<text x="224" y="${ty}" font-family="Bebas Neue" font-size="34" fill="#ffffff">${esc(line)}</text>`);
+      ty += 36;
+    }
+    const artist = wrapAll(song.artist, 290, 21, 0.55, 1)[0] || '';
+    parts.push(`<text x="224" y="${Math.min(y + 164, ty + 2)}" font-family="DM Sans" font-weight="600" font-size="21" fill="#d9cfe2">${esc(artist)}</text>`);
+    const votes = song.side === 'A' ? story.votesA : story.votesB;
+    parts.push(`<text x="646" y="${y + 104}" text-anchor="end" font-family="Bebas Neue" font-size="62" fill="${color}">${votes}</text>`);
+    parts.push(`<text x="646" y="${y + 134}" text-anchor="end" font-family="DM Sans" font-weight="700" font-size="17" fill="#b9a9c9">vote${votes === 1 ? '' : 's'}</text>`);
+  };
+  row(story.songA, 188);
+  row(story.songB, 386);
+
+  parts.push(`<text x="60" y="626" font-family="Bebas Neue" font-size="34" fill="${SIDE_A_COLOR}">A · ${story.pctA}%</text>`);
+  parts.push(`<text x="660" y="626" text-anchor="end" font-family="Bebas Neue" font-size="34" fill="${SIDE_B_COLOR}">B · ${story.pctB}%</text>`);
+  parts.push(`<clipPath id="s2bar"><rect x="60" y="644" width="600" height="56" rx="28"/></clipPath>`);
+  parts.push('<g clip-path="url(#s2bar)">');
+  parts.push('<rect x="60" y="644" width="600" height="56" fill="#241130"/>');
+  if (total > 0) {
+    const widthA = Math.round((600 * story.votesA) / total);
+    parts.push(`<rect x="60" y="644" width="${widthA}" height="56" fill="${SIDE_A_COLOR}"/>`);
+    parts.push(`<rect x="${60 + widthA}" y="644" width="${600 - widthA}" height="56" fill="${SIDE_B_COLOR}"/>`);
+  }
+  parts.push('</g>');
+  if (total === 0) {
+    parts.push('<text x="360" y="680" text-anchor="middle" font-family="DM Sans" font-weight="700" font-size="20" fill="#b9a9c9">No votes cast</text>');
+  }
+  parts.push(`<text x="60" y="740" font-family="DM Sans" font-weight="800" font-size="22" fill="${SIDE_A_COLOR}">${story.votesA} vote${story.votesA === 1 ? '' : 's'}</text>`);
+  parts.push(`<text x="360" y="738" text-anchor="middle" font-family="DM Sans" font-weight="600" font-size="19" fill="#b9a9c9">${total} vote${total === 1 ? '' : 's'} cast</text>`);
+  parts.push(`<text x="660" y="740" text-anchor="end" font-family="DM Sans" font-weight="800" font-size="22" fill="${SIDE_B_COLOR}">${story.votesB} vote${story.votesB === 1 ? '' : 's'}</text>`);
+
+  parts.push('<rect x="48" y="782" width="624" height="256" rx="36" fill="#160b20" stroke="#f5b942" stroke-width="3"/>');
+  parts.push('<text x="360" y="826" text-anchor="middle" font-family="DM Sans" font-weight="800" font-size="20" letter-spacing="3" fill="#f5b942">WINNER REVEALED</text>');
+  parts.push(storyArt(story.winner, 74, 852, 150, sideColor(story.winner.side), 's2winner'));
+  const wx = 250;
+  const maxW = 388;
+  let wy = 902;
+  for (const line of wrapAll(story.winner.title, maxW, 40, 0.45, 2)) {
+    parts.push(`<text x="${wx}" y="${wy}" font-family="Bebas Neue" font-size="40" fill="#ffffff">${esc(line)}</text>`);
+    wy += 42;
+  }
+  const winnerArtist = wrapAll(story.winner.artist, maxW, 24, 0.55, 1)[0] || 'Artist';
+  parts.push(`<text x="${wx}" y="${Math.min(988, wy + 4)}" font-family="DM Sans" font-weight="700" font-size="24" fill="#d9cfe2">${esc(winnerArtist)}</text>`);
+  parts.push('<rect x="48" y="1120" width="624" height="72" rx="36" fill="#f5b942"/>');
+  parts.push('<text x="360" y="1166" text-anchor="middle" font-family="Bebas Neue" font-size="32" letter-spacing="1" fill="#150a05">THE CROWD HAS SPOKEN.</text>');
+  parts.push('</svg>');
+  return parts.join('\n');
+}
+
+function sceneWinnerSvg(story: BattleStory): string {
+  const parts = storyBase(3, 'THE WINNER');
+  const win = story.winner;
+  const coverSize = 370;
+  parts.push(storyArt(win, (STORY_WIDTH - coverSize) / 2, 180, coverSize, '#f5b942', 's3winner'));
+  let ty = 620;
+  for (const line of wrapAll(win.title, 624, 64, 0.45, 2)) {
+    parts.push(`<text x="360" y="${ty}" text-anchor="middle" font-family="Bebas Neue" font-size="64" fill="#ffffff">${esc(line)}</text>`);
+    ty += 64;
+  }
+  const artistLine = wrapAll(win.artist, 560, 30, 0.55, 1)[0] || 'Artist';
+  parts.push(`<text x="360" y="${ty - 4}" text-anchor="middle" font-family="DM Sans" font-weight="800" font-size="30" fill="#f5b942">by ${esc(artistLine)}</text>`);
+  const labelText = truncateText(win.label || '', 22).toUpperCase();
+  if (labelText) {
+    const labelW = Math.max(100, labelText.length * 11 + 34);
+    parts.push(`<rect x="${(STORY_WIDTH - labelW) / 2}" y="${ty + 8}" width="${labelW}" height="34" rx="17" fill="none" stroke="#f5b942" stroke-width="2"/>`);
+    parts.push(`<text x="360" y="${ty + 31}" text-anchor="middle" font-family="DM Sans" font-weight="800" font-size="16" letter-spacing="1.5" fill="#f5b942">${esc(labelText)}</text>`);
+  }
+
+  const gapY = 830;
+  const gap = story.margin;
+  if (gap > 0) {
+    parts.push(`<rect x="64" y="${gapY}" width="592" height="150" rx="40" fill="#f5b942"/>`);
+    const gapLabel = `WON BY ${gap} VOTE${gap === 1 ? '' : 'S'}`;
+    const gapFont = gapLabel.length > 16 ? 50 : 62;
+    parts.push(`<text x="360" y="${gapY + 74}" text-anchor="middle" font-family="Bebas Neue" font-size="${gapFont}" letter-spacing="1" fill="#150a05">${esc(gapLabel)}</text>`);
+    parts.push(`<text x="360" y="${gapY + 116}" text-anchor="middle" font-family="DM Sans" font-weight="800" font-size="24" letter-spacing="1" fill="#150a05">FINAL SCORE ${esc(story.scoreLine)}</text>`);
+  } else {
+    parts.push(`<rect x="64" y="${gapY}" width="592" height="150" rx="40" fill="#241130" stroke="#f5b942" stroke-width="3"/>`);
+    parts.push(`<text x="360" y="${gapY + 68}" text-anchor="middle" font-family="Bebas Neue" font-size="58" fill="#f5b942">TIED VOTE</text>`);
+    const tieText = story.tieBreak ? `WON ON ${truncateText(story.tieBreak, 22).toUpperCase()}` : 'TIED VOTE';
+    const tieFont = tieText.length > 20 ? 28 : 34;
+    parts.push(`<text x="360" y="${gapY + 114}" text-anchor="middle" font-family="DM Sans" font-weight="800" font-size="${tieFont}" letter-spacing="1" fill="#ffffff">${esc(tieText)}</text>`);
+  }
+
+  parts.push(`<text x="60" y="1036" font-family="Bebas Neue" font-size="36" fill="${SIDE_A_COLOR}">A · ${story.votesA}</text>`);
+  parts.push(`<text x="360" y="1032" text-anchor="middle" font-family="DM Sans" font-weight="700" font-size="19" fill="#b9a9c9">${story.totalVotes} VOTE${story.totalVotes === 1 ? '' : 'S'} CAST</text>`);
+  parts.push(`<text x="660" y="1036" text-anchor="end" font-family="Bebas Neue" font-size="36" fill="${SIDE_B_COLOR}">${story.votesB} · B</text>`);
+  parts.push('<rect x="48" y="1120" width="624" height="72" rx="36" fill="#f5b942"/>');
+  parts.push('<text x="360" y="1166" text-anchor="middle" font-family="Bebas Neue" font-size="34" letter-spacing="1" fill="#150a05">HEAR BOTH. VOTE NEXT.</text>');
+  parts.push('</svg>');
+  return parts.join('\n');
+}
+
+function genreHashtag(genre: string): string {
+  const clean = String(genre || '')
+    .replace(/&/g, 'And')
+    .replace(/[^a-zA-Z0-9]/g, '')
+    .slice(0, 24);
+  return clean.length >= 2 ? `#${clean}` : '';
+}
+
+export function buildClipCaptionTemplate(story: BattleStory): string {
+  const tags = ['#SongFaceOff', '#SongBattle'];
+  const genreTag = genreHashtag(story.genre);
+  if (genreTag) tags.push(genreTag);
+  tags.push('#NewMusic', '#MusicBattle');
+  const hashtags = Array.from(new Set(tags)).slice(0, 5);
+  const a = story.songA;
+  const b = story.songB;
+  const w = story.winner;
+  const result = story.margin > 0
+    ? `won by ${story.margin} vote${story.margin === 1 ? '' : 's'}`
+    : story.tieBreak
+      ? `tied vote, won on ${story.tieBreak}`
+      : 'tied vote';
+  return [
+    `🏆 “${w.title}” by ${w.artist} wins “${story.title}” on Song Face-Off!`,
+    `“${a.title}” by ${a.artist} vs “${b.title}” by ${b.artist}. Final score: ${story.votesA}–${story.votesB}. “${w.title}” ${result}.`,
+    `Who do you hear? Listen and vote free: {{link}}`,
+    hashtags.join(' '),
+  ].join('\n');
+}
+
+function fileStat(file: string): string {
+  const st = fs.statSync(file);
+  return `${file}:${st.mtimeMs}:${st.size}`;
+}
+
+interface StoryClipPlan {
+  audioA: string;
+  audioB: string;
+  audioW: string;
+  hookA: number;
+  hookB: number;
+  hookW: number;
+  out: string;
+}
+
+function getStoryClipPlan(data: ShareCardData, id: number): StoryClipPlan | null {
+  const story = data.story;
+  if (!story) return null;
+  try {
+    const audioA = uploadFilePath(story.songA.audioUrl);
+    const audioB = uploadFilePath(story.songB.audioUrl);
+    if (!audioA || !audioB) return null;
+    const hookA = Math.max(0, Number(story.songA.hookStartSec) || 0);
+    const hookB = Math.max(0, Number(story.songB.hookStartSec) || 0);
+    const hookW = story.winnerSide === 'A' ? hookA : hookB;
+    const audioW = story.winnerSide === 'A' ? audioA : audioB;
+    const hash = sha1(JSON.stringify({ v: STORY_CLIP_VERSION, story, audio: [fileStat(audioA), fileStat(audioB)] }));
+    const out = path.join(SHARE_DIR, `clip-battle-${id}-${hash}.mp4`);
+    return { audioA, audioB, audioW, hookA, hookB, hookW, out };
+  } catch {
+    return null;
+  }
+}
+
+function storyFrame(data: ShareCardData, id: number, scene: 1 | 2 | 3): string {
+  const story = data.story;
+  if (!story) throw new HttpError(404, 'Battle story is not ready.');
+  const svg = scene === 1 ? sceneMatchupSvg(story) : scene === 2 ? sceneVoteSplitSvg(story) : sceneWinnerSvg(story);
+  const hash = sha1(JSON.stringify({ v: STORY_CLIP_VERSION, scene, story }));
+  const file = path.join(SHARE_DIR, `storyframe-battle-${id}-${scene}-${hash}.png`);
+  if (!fs.existsSync(file)) {
+    fs.writeFileSync(file, renderPng(svg, STORY_WIDTH));
+    removeOld(`storyframe-battle-${id}-${scene}-`, path.basename(file));
+  }
+  return file;
+}
+
+async function renderStoryShareClip(data: ShareCardData, id: number): Promise<{ file: string; durationSec: number }> {
+  const plan = getStoryClipPlan(data, id);
+  if (!plan) throw new HttpError(404, 'No clip is ready for this item yet. Both songs need audio.');
+  if (fs.existsSync(plan.out)) return { file: plan.out, durationSec: STORY_CLIP_SECONDS };
+  if (!ffmpegPath) throw new HttpError(500, 'Video tool is not ready.');
+  const scene1 = storyFrame(data, id, 1);
+  const scene2 = storyFrame(data, id, 2);
+  const scene3 = storyFrame(data, id, 3);
+  const filter = [
+    '[0:v]fps=24,format=yuv420p,setsar=1[v0]',
+    '[1:v]fps=24,format=yuv420p,setsar=1[v1]',
+    '[2:v]fps=24,format=yuv420p,setsar=1[v2]',
+    '[v0][v1]xfade=transition=fade:duration=0.4:offset=3.6[v01]',
+    '[v01][v2]xfade=transition=fadeblack:duration=0.4:offset=7.6[v]',
+    '[3:a]aresample=44100,aformat=channel_layouts=stereo,apad,atrim=0:4,asetpts=PTS-STARTPTS[a0]',
+    '[4:a]aresample=44100,aformat=channel_layouts=stereo,apad,atrim=0:4,asetpts=PTS-STARTPTS[a1]',
+    '[5:a]aresample=44100,aformat=channel_layouts=stereo,apad,atrim=0:6,asetpts=PTS-STARTPTS[a2]',
+    '[a0][a1][a2]concat=n=3:v=0:a=1[a]',
+  ].join(';');
+  // Write to a temp file and rename only after ffmpeg finishes. This keeps the ready check
+  // and the Share button from seeing a half-written MP4.
+  const tmpOut = path.join(SHARE_DIR, `.tmp-story-${id}-${process.pid}-${Date.now()}.mp4`);
+  const args = [
+    '-y', '-hide_banner', '-loglevel', 'error',
+    '-loop', '1', '-framerate', '24', '-t', '4', '-i', scene1,
+    '-loop', '1', '-framerate', '24', '-t', '4.4', '-i', scene2,
+    '-loop', '1', '-framerate', '24', '-t', '6.4', '-i', scene3,
+    '-ss', String(plan.hookA), '-t', '4', '-i', plan.audioA,
+    '-ss', String(plan.hookB), '-t', '4', '-i', plan.audioB,
+    '-ss', String(plan.hookW), '-t', '6', '-i', plan.audioW,
+    '-filter_complex', filter,
+    '-map', '[v]', '-map', '[a]',
+    '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '24', '-pix_fmt', 'yuv420p', '-r', '24',
+    '-c:a', 'aac', '-b:a', '128k', '-t', String(STORY_CLIP_SECONDS), '-movflags', '+faststart', tmpOut,
+  ];
+  try {
+    await execFileAsync(ffmpegPath, args, { timeout: 180_000 });
+    fs.renameSync(tmpOut, plan.out);
+  } catch (err) {
+    try { fs.rmSync(tmpOut, { force: true }); } catch { /* ignore */ }
+    throw err;
+  }
+  removeOld(`clip-battle-${id}-`, path.basename(plan.out));
+  return { file: plan.out, durationSec: STORY_CLIP_SECONDS };
+}
+
+// Use the 14s story clip for finished battles. Every other case uses the old 12s clip.
+export async function renderShareClip(type: string, id: number, host = ''): Promise<{ file: string; durationSec: number }> {
+  const data = buildShareCardData(type, id, host);
+  if (data.story) {
+    try {
+      return await renderStoryShareClip(data, id);
+    } catch (err) {
+      console.error('Story clip failed. Using the 12s fallback:', err instanceof Error ? err.message : err);
+    }
+  }
+  return renderLegacyShareClip(data, id);
+}
+
+// Clip status and ready caption for the share UI. The clip itself is rendered on demand or at battle end.
+export function getClipMeta(type: string, id: number, host = ''): {
+  ready: boolean;
+  prebuilt: boolean;
+  durationSec: number;
+  story: boolean;
+  captionTemplate: string | null;
+} {
+  const data = buildShareCardData(type, id, host);
+  const audio = clipAudioFiles(data);
+  let durationSec = 12;
+  let prebuilt = false;
+  let story = false;
+  if (data.story) {
+    const plan = getStoryClipPlan(data, id);
+    if (plan) {
+      story = true;
+      durationSec = STORY_CLIP_SECONDS;
+      prebuilt = fs.existsSync(plan.out);
+    }
+  }
+  return {
+    ready: audio.length > 0,
+    prebuilt,
+    durationSec,
+    story,
+    captionTemplate: data.story ? buildClipCaptionTemplate(data.story) : null,
+  };
+}
+
+// Background pre-render when a battle ends. The Share button then gets the saved MP4 at once.
+export async function preRenderBattleClip(battleId: number): Promise<{ file: string; durationSec: number } | null> {
+  const data = buildShareCardData('battle', battleId, '');
+  if (!data.story) return null;
+  if (!getStoryClipPlan(data, battleId)) return null;
+  return renderStoryShareClip(data, battleId);
 }
 
 // Share pages for social apps: bots get Open Graph tags so the card shows as a preview.
@@ -633,5 +1086,13 @@ function sharePathFor(targetType: string, targetId: number): string {
   }
   return '/';
 }
+
+addBattleFinalizedHook((battleId) => {
+  setImmediate(() => {
+    preRenderBattleClip(battleId).catch((err) => {
+      console.error(`Story clip pre-render failed for battle ${battleId}:`, err instanceof Error ? err.message : err);
+    });
+  });
+});
 
 void nowIso;

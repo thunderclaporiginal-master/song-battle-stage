@@ -16,7 +16,7 @@ import { expireChallenges } from './social.ts';
 import { runMoneyClock } from './money.ts';
 import { recordShareClick, getShareLinkByCode } from './share.ts';
 import { recordSponsorClick, runStage4Clock } from './stage4.ts';
-import { buildShareCardData, clipAudioFiles, isPreviewBot, renderShareCard, renderShareClip, renderSharePreviewHtml } from './sharecards.ts';
+import { getClipMeta, isPreviewBot, renderShareCard, renderShareClip, renderSharePreviewHtml } from './sharecards.ts';
 import { runStage5Clock } from './stage5.ts';
 import { runDailyBackupIfDue } from './backup.ts';
 import { stripeWebhookHandler } from './checkout.ts';
@@ -114,9 +114,8 @@ app.get('/share/clip/:type/:id/ready', (req, res) => {
     const type = String(req.params.type || '');
     const id = Number(req.params.id);
     const origin = `${(req.get('x-forwarded-proto') || req.protocol || 'http').split(',')[0].trim()}://${req.get('host')}`;
-    const data = buildShareCardData(type, id, origin);
     res.setHeader('Cache-Control', 'no-store');
-    res.json({ ready: clipAudioFiles(data).length > 0 });
+    res.json(getClipMeta(type, id, origin));
   } catch (err: any) {
     if (err instanceof HttpError) {
       res.status(err.status).json({ error: err.message });

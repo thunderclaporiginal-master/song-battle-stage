@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { api, errorMessage } from '../api';
 import PageArt from '../components/PageArt';
+import HookPicker from '../components/HookPicker';
 import { CATEGORY_GUIDE, CATEGORIES_RULE, FEE_RULE, UPLOAD_LIMITS } from '../ruleCopy';
 import { useAuth } from '../auth';
 import { GENRES, type Song } from '../types';
@@ -75,6 +76,10 @@ export default function Upload() {
   const coverRef = useRef<HTMLInputElement>(null);
 
   const [audioFile, setAudioFile] = useState<File | null>(null);
+  const [audioPreviewUrl, setAudioPreviewUrl] = useState('');
+  const [audioDuration, setAudioDuration] = useState(0);
+  const [hookStartSec, setHookStartSec] = useState(0);
+  const [hookPicked, setHookPicked] = useState(false);
   const [durationCheck, setDurationCheck] = useState<CheckState>('idle');
   const [uploadStage, setUploadStage] = useState<'idle' | 'uploading' | 'done'>('idle');
   const [normalizationOk, setNormalizationOk] = useState(true);
@@ -103,6 +108,18 @@ export default function Upload() {
     return () => URL.revokeObjectURL(url);
   }, [coverFile]);
 
+  // The hook player uses the local file before upload, so no server call is needed.
+  useEffect(() => {
+    if (!audioFile) {
+      setAudioPreviewUrl('');
+      setAudioDuration(0);
+      return;
+    }
+    const url = URL.createObjectURL(audioFile);
+    setAudioPreviewUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [audioFile]);
+
   // Read the audio length in the browser so the length chip only checks after the file is read.
   useEffect(() => {
     if (!audioFile) {
@@ -121,6 +138,7 @@ export default function Upload() {
         setDurationCheck('idle');
         return;
       }
+      setAudioDuration(sec);
       if (sec < 15) {
         setDurationCheck('bad');
         setError('Songs must be at least 15 seconds long.');
@@ -171,6 +189,8 @@ export default function Upload() {
       }
     }
     setAudioFile(f);
+    setHookStartSec(0);
+    setHookPicked(false);
     setUploadStage('idle');
     setNormalizationOk(true);
     setDuplicateCheck('idle');
@@ -234,6 +254,7 @@ export default function Upload() {
     fd.append('explicit', explicit ? 'true' : 'false');
     fd.append('openGenre', openGenre ? 'true' : 'false');
     if (labelAnswer) fd.append('labelAnswer', labelAnswer);
+    fd.append('hookStartSec', hookPicked ? String(hookStartSec) : '0');
     fd.append('declaration', 'true');
 
     setBusy(true);
@@ -435,6 +456,20 @@ export default function Upload() {
                 {checkIcon(duplicateCheck === 'bad' ? 'bad' : uploadStage === 'uploading' ? 'reading' : uploadStage === 'done' ? 'ok' : 'idle', 'clock')} Exact-duplicate scan
               </span>
             </div>
+            {audioFile && audioPreviewUrl && (
+              <HookPicker
+                key={`${audioFile.name}:${audioFile.size}:${audioFile.lastModified}`}
+                src={audioPreviewUrl}
+                title={title.trim() || audioFile.name}
+                duration={audioDuration}
+                value={hookStartSec}
+                picked={hookPicked}
+                onChange={(sec, picked) => {
+                  setHookStartSec(sec);
+                  setHookPicked(picked);
+                }}
+              />
+            )}
           </section>
 
           <section className="form-section">

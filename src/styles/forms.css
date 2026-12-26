@@ -609,6 +609,133 @@
   color: var(--red-2);
 }
 
+/* Clip hook picker in the upload studio */
+.hook-picker {
+  display: grid;
+  gap: 10px;
+  margin-top: 12px;
+  padding: 14px;
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.hook-picker-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.hook-picker-head strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+}
+
+.hook-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--gold);
+  background: rgba(247, 183, 51, 0.12);
+  border: 1px solid rgba(247, 183, 51, 0.35);
+}
+
+.hook-picker p {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--muted);
+  line-height: 1.5;
+}
+
+.hook-time {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.hook-player-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.hook-play-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
+  border: 0;
+  border-radius: 50%;
+  color: #150a05;
+  background: var(--gold);
+}
+
+.hook-play-btn:hover:not(:disabled) {
+  background: var(--gold-2, #ffd36b);
+}
+
+.hook-play-btn:disabled {
+  opacity: 0.5;
+}
+
+.hook-range {
+  width: 100%;
+  min-width: 0;
+  height: 6px;
+  border-radius: 999px;
+  appearance: none;
+  -webkit-appearance: none;
+  background: linear-gradient(90deg, var(--gold) var(--progress, 0%), rgba(255, 255, 255, 0.14) var(--progress, 0%));
+  cursor: pointer;
+}
+
+.hook-range::-webkit-slider-thumb {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 2px solid #150a05;
+  background: var(--gold);
+}
+
+.hook-range::-moz-range-thumb {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 2px solid #150a05;
+  background: var(--gold);
+}
+
+.hook-range:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.hook-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.hook-picker .hook-status {
+  font-size: 12px;
+  font-weight: 600;
+  color: #d9cfe2;
+}
+
 .cover-picker {
   display: flex;
   align-items: center;
