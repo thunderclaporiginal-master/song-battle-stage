@@ -457,6 +457,35 @@
   gap: 10px;
 }
 
+.profile-delete-panel {
+  margin-top: 12px;
+  padding: 12px 13px;
+  display: grid;
+  gap: 8px;
+}
+
+.profile-delete-list {
+  display: grid;
+  gap: 8px;
+}
+
+.profile-delete-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.profile-delete-row strong {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.profile-delete-confirm {
+  display: grid;
+  gap: 8px;
+}
+
 .profile-song {
   display: flex;
   align-items: center;

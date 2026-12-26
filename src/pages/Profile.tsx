@@ -76,6 +76,10 @@ export default function ProfilePage() {
   const [storeNotice, setStoreNotice] = useState('');
   const [priceInputs, setPriceInputs] = useState<Record<number, string>>({});
   const [pwOpen, setPwOpen] = useState(false);
+  const [deleteSongOpen, setDeleteSongOpen] = useState(false);
+  const [deleteSongId, setDeleteSongId] = useState<number | null>(null);
+  const [deleteBusy, setDeleteBusy] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
   const [photoBusy, setPhotoBusy] = useState(false);
   const [photoError, setPhotoError] = useState('');
   const [curPw, setCurPw] = useState('');
@@ -207,6 +211,21 @@ export default function ProfilePage() {
     if (isOwn && user && user.role !== 'fan') loadStore();
   }, [isOwn, user, loadStore]);
 
+  const deleteSong = async (songId: number) => {
+    setDeleteBusy(true);
+    setDeleteError('');
+    try {
+      await api(`/api/songs/${songId}`, { method: 'DELETE' });
+      setDeleteSongId(null);
+      await load();
+      if (isOwn && user && user.role !== 'fan') await loadStore();
+    } catch (err) {
+      setDeleteError(errorMessage(err));
+    } finally {
+      setDeleteBusy(false);
+    }
+  };
+
   const saveProfile = async (e: FormEvent) => {
     e.preventDefault();
     setSaving(true);
@@ -258,21 +277,6 @@ export default function ProfilePage() {
     } finally {
       setPhotoBusy(false);
       e.target.value = '';
-    }
-  };
-
-  const removePhoto = async () => {
-    setPhotoBusy(true);
-    setPhotoError('');
-    try {
-      const res = await api<{ user: any }>('/api/auth/avatar/remove', { method: 'POST', body: {} });
-      setUser(res.user);
-      await refresh();
-      await load();
-    } catch (err) {
-      setPhotoError(errorMessage(err));
-    } finally {
-      setPhotoBusy(false);
     }
   };
 
@@ -492,11 +496,6 @@ export default function ProfilePage() {
                         style={{ display: 'none' }}
                       />
                     </label>
-                    {p.avatarUrl && (
-                      <button type="button" className="btn btn-ghost btn-sm" onClick={removePhoto} disabled={photoBusy}>
-                        <Trash2 size={15} /> Remove photo
-                      </button>
-                    )}
                     {photoError && (
                       <span className="form-error" role="alert">
                         {photoError}
@@ -506,6 +505,19 @@ export default function ProfilePage() {
                       <Link to="/upload" className="btn btn-gold btn-sm">
                         <UploadCloud size={16} /> Upload a song
                       </Link>
+                    )}
+                    {(p.role === 'creator' || p.role === 'admin') && p.songs.length > 0 && (
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-sm"
+                        onClick={() => {
+                          setDeleteError('');
+                          setDeleteSongId(null);
+                          setDeleteSongOpen((v) => !v);
+                        }}
+                      >
+                        <Trash2 size={15} /> Delete song
+                      </button>
                     )}
                     {p.role === 'fan' && (
                       <button type="button" className="btn btn-gold btn-sm" onClick={becomeCreator} disabled={switchBusy}>
@@ -539,6 +551,79 @@ export default function ProfilePage() {
                     )}
                   </>
                 )}
+              </div>
+            )}
+
+            {isOwn && !editing && deleteSongOpen && (
+              <div className="card profile-delete-panel">
+                <span className="section-kicker">
+                  <Trash2 size={14} /> Delete uploaded song
+                </span>
+                <p className="muted small">Choose a song to delete. It leaves the stage and your upload slot is free. Past battle history stays.</p>
+                {p.songs.length === 0 ? (
+                  <p className="muted small">You have no songs on stage.</p>
+                ) : (
+                  <div className="profile-delete-list">
+                    {p.songs.map((s) =>
+                      deleteSongId === s.id ? (
+                        <div key={s.id} className="profile-delete-confirm">
+                          <p>
+                            <strong>Delete “{s.title}”?</strong>
+                          </p>
+                          <p className="muted small">It will be removed from the stage right away. This cannot be undone.</p>
+                          {deleteError && (
+                            <div className="form-error" role="alert">
+                              {deleteError}
+                            </div>
+                          )}
+                          <div className="report-actions">
+                            <button type="button" className="btn btn-red btn-sm" onClick={() => deleteSong(s.id)} disabled={deleteBusy}>
+                              {deleteBusy ? 'Deleting…' : 'Yes, delete song'}
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn-ghost btn-sm"
+                              onClick={() => {
+                                setDeleteSongId(null);
+                                setDeleteError('');
+                              }}
+                              disabled={deleteBusy}
+                            >
+                              Cancel
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <div key={s.id} className="profile-delete-row">
+                          <strong>{s.title}</strong>
+                          <button
+                            type="button"
+                            className="btn btn-ghost btn-sm"
+                            onClick={() => {
+                              setDeleteError('');
+                              setDeleteSongId(s.id);
+                            }}
+                          >
+                            <Trash2 size={15} /> Delete
+                          </button>
+                        </div>
+                      )
+                    )}
+                  </div>
+                )}
+                <div className="report-actions">
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    onClick={() => {
+                      setDeleteSongOpen(false);
+                      setDeleteSongId(null);
+                      setDeleteError('');
+                    }}
+                  >
+                    Close
+                  </button>
+                </div>
               </div>
             )}
           </div>
