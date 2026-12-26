@@ -923,6 +923,49 @@ function storyFrame(data: ShareCardData, id: number, scene: 1 | 2 | 3): string {
   return file;
 }
 
+// Clips render one at a time. A small cloud instance does not have the memory for two
+// ffmpeg jobs at once, so the background pre-render, the catch-up check, and Share wait in line.
+let clipRenderQueue: Promise<unknown> = Promise.resolve();
+function enqueueClipRender<T>(fn: () => Promise<T>): Promise<T> {
+  const run = clipRenderQueue.then(fn, fn);
+  clipRenderQueue = run.then(
+    () => undefined,
+    () => undefined,
+  );
+  return run;
+}
+
+// One scene of the story clip: one still frame plus its hook audio. fades give the soft
+// change between scenes. Each scene is a single-input ffmpeg run to keep peak memory low.
+function sceneSegmentArgs(input: {
+  frame: string;
+  audio: string;
+  seek: number;
+  duration: number;
+  fadeIn: boolean;
+  fadeOut: boolean;
+  out: string;
+}): string[] {
+  const fades = [
+    input.fadeIn ? 'fade=t=in:st=0:d=0.4' : '',
+    input.fadeOut ? `fade=t=out:st=${(input.duration - 0.4).toFixed(1)}:d=0.4` : '',
+  ]
+    .filter(Boolean)
+    .join(',');
+  const vf = `[0:v]format=yuv420p,setsar=1${fades ? `,${fades}` : ''}[v]`;
+  const af = `[1:a]aresample=44100,aformat=channel_layouts=stereo,apad,atrim=0:${input.duration},asetpts=PTS-STARTPTS[a]`;
+  return [
+    '-y', '-hide_banner', '-loglevel', 'error', '-nostdin',
+    '-loop', '1', '-framerate', '24', '-t', String(input.duration), '-i', input.frame,
+    '-ss', String(input.seek), '-t', String(input.duration), '-i', input.audio,
+    '-filter_complex', `${vf};${af}`,
+    '-map', '[v]', '-map', '[a]',
+    '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '24', '-pix_fmt', 'yuv420p', '-r', '24',
+    '-threads', '1', '-filter_threads', '1', '-filter_complex_threads', '1',
+    '-c:a', 'aac', '-b:a', '128k', '-t', String(input.duration), input.out,
+  ];
+}
+
 async function renderStoryShareClip(data: ShareCardData, id: number): Promise<{ file: string; durationSec: number }> {
   const plan = getStoryClipPlan(data, id);
   if (!plan) throw new HttpError(404, 'No clip is ready for this item yet. Both songs need audio.');
@@ -931,39 +974,30 @@ async function renderStoryShareClip(data: ShareCardData, id: number): Promise<{ 
   const scene1 = storyFrame(data, id, 1);
   const scene2 = storyFrame(data, id, 2);
   const scene3 = storyFrame(data, id, 3);
-  const filter = [
-    '[0:v]fps=24,format=yuv420p,setsar=1[v0]',
-    '[1:v]fps=24,format=yuv420p,setsar=1[v1]',
-    '[2:v]fps=24,format=yuv420p,setsar=1[v2]',
-    '[v0][v1]xfade=transition=fade:duration=0.4:offset=3.6[v01]',
-    '[v01][v2]xfade=transition=fadeblack:duration=0.4:offset=7.6[v]',
-    '[3:a]aresample=44100,aformat=channel_layouts=stereo,apad,atrim=0:4,asetpts=PTS-STARTPTS[a0]',
-    '[4:a]aresample=44100,aformat=channel_layouts=stereo,apad,atrim=0:4,asetpts=PTS-STARTPTS[a1]',
-    '[5:a]aresample=44100,aformat=channel_layouts=stereo,apad,atrim=0:6,asetpts=PTS-STARTPTS[a2]',
-    '[a0][a1][a2]concat=n=3:v=0:a=1[a]',
-  ].join(';');
+  const stamp = `${id}-${process.pid}-${Date.now()}`;
+  const seg1 = path.join(SHARE_DIR, `.tmp-story-${stamp}-1.mp4`);
+  const seg2 = path.join(SHARE_DIR, `.tmp-story-${stamp}-2.mp4`);
+  const seg3 = path.join(SHARE_DIR, `.tmp-story-${stamp}-3.mp4`);
+  const listFile = path.join(SHARE_DIR, `.tmp-story-${stamp}-list.txt`);
   // Write to a temp file and rename only after ffmpeg finishes. This keeps the ready check
   // and the Share button from seeing a half-written MP4.
-  const tmpOut = path.join(SHARE_DIR, `.tmp-story-${id}-${process.pid}-${Date.now()}.mp4`);
-  const args = [
-    '-y', '-hide_banner', '-loglevel', 'error',
-    '-loop', '1', '-framerate', '24', '-t', '4', '-i', scene1,
-    '-loop', '1', '-framerate', '24', '-t', '4.4', '-i', scene2,
-    '-loop', '1', '-framerate', '24', '-t', '6.4', '-i', scene3,
-    '-ss', String(plan.hookA), '-t', '4', '-i', plan.audioA,
-    '-ss', String(plan.hookB), '-t', '4', '-i', plan.audioB,
-    '-ss', String(plan.hookW), '-t', '6', '-i', plan.audioW,
-    '-filter_complex', filter,
-    '-map', '[v]', '-map', '[a]',
-    '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '24', '-pix_fmt', 'yuv420p', '-r', '24',
-    '-c:a', 'aac', '-b:a', '128k', '-t', String(STORY_CLIP_SECONDS), '-movflags', '+faststart', tmpOut,
-  ];
+  const tmpOut = path.join(SHARE_DIR, `.tmp-story-${stamp}.mp4`);
   try {
-    await execFileAsync(ffmpegPath, args, { timeout: 180_000 });
+    // Scene 1: matchup, 4s, song A hook. Scene 2: vote split, 4s, song B hook.
+    // Scene 3: winner card, 6s, winner hook. Total 14s.
+    await execFileAsync(ffmpegPath, sceneSegmentArgs({ frame: scene1, audio: plan.audioA, seek: plan.hookA, duration: 4, fadeIn: false, fadeOut: true, out: seg1 }), { timeout: 120_000 });
+    await execFileAsync(ffmpegPath, sceneSegmentArgs({ frame: scene2, audio: plan.audioB, seek: plan.hookB, duration: 4, fadeIn: true, fadeOut: true, out: seg2 }), { timeout: 120_000 });
+    await execFileAsync(ffmpegPath, sceneSegmentArgs({ frame: scene3, audio: plan.audioW, seek: plan.hookW, duration: 6, fadeIn: true, fadeOut: false, out: seg3 }), { timeout: 120_000 });
+    fs.writeFileSync(listFile, [seg1, seg2, seg3].map((f) => `file '${f.replace(/'/g, "'\\''")}'`).join('\n') + '\n');
+    await execFileAsync(ffmpegPath, ['-y', '-hide_banner', '-loglevel', 'error', '-nostdin', '-f', 'concat', '-safe', '0', '-i', listFile, '-c', 'copy', '-movflags', '+faststart', tmpOut], { timeout: 60_000 });
     fs.renameSync(tmpOut, plan.out);
   } catch (err) {
     try { fs.rmSync(tmpOut, { force: true }); } catch { /* ignore */ }
     throw err;
+  } finally {
+    for (const f of [seg1, seg2, seg3, listFile]) {
+      try { fs.rmSync(f, { force: true }); } catch { /* ignore */ }
+    }
   }
   removeOld(`clip-battle-${id}-`, path.basename(plan.out));
   return { file: plan.out, durationSec: STORY_CLIP_SECONDS };
@@ -971,15 +1005,17 @@ async function renderStoryShareClip(data: ShareCardData, id: number): Promise<{ 
 
 // Use the 14s story clip for finished battles. Every other case uses the old 12s clip.
 export async function renderShareClip(type: string, id: number, host = ''): Promise<{ file: string; durationSec: number }> {
-  const data = buildShareCardData(type, id, host);
-  if (data.story) {
-    try {
-      return await renderStoryShareClip(data, id);
-    } catch (err) {
-      console.error('Story clip failed. Using the 12s fallback:', err instanceof Error ? err.message : err);
+  return enqueueClipRender(async () => {
+    const data = buildShareCardData(type, id, host);
+    if (data.story) {
+      try {
+        return await renderStoryShareClip(data, id);
+      } catch (err) {
+        console.error('Story clip failed. Using the 12s fallback:', err instanceof Error ? err.message : err);
+      }
     }
-  }
-  return renderLegacyShareClip(data, id);
+    return renderLegacyShareClip(data, id);
+  });
 }
 
 // Clip status and ready caption for the share UI. The clip itself is rendered on demand or at battle end.
@@ -1014,10 +1050,45 @@ export function getClipMeta(type: string, id: number, host = ''): {
 
 // Background pre-render when a battle ends. The Share button then gets the saved MP4 at once.
 export async function preRenderBattleClip(battleId: number): Promise<{ file: string; durationSec: number } | null> {
-  const data = buildShareCardData('battle', battleId, '');
-  if (!data.story) return null;
-  if (!getStoryClipPlan(data, battleId)) return null;
-  return renderStoryShareClip(data, battleId);
+  return enqueueClipRender(async () => {
+    const data = buildShareCardData('battle', battleId, '');
+    if (!data.story) return null;
+    if (!getStoryClipPlan(data, battleId)) return null;
+    return renderStoryShareClip(data, battleId);
+  });
+}
+
+// Safety net: if a background render did not finish (a restart or a failed job), the next
+// check builds the missing clip for a finished battle from the last day. One clip per check.
+let clipCatchUpBusy = false;
+export async function catchUpRecentBattleClips(): Promise<void> {
+  if (clipCatchUpBusy) return;
+  clipCatchUpBusy = true;
+  try {
+    const since = new Date(Date.now() - 24 * 60 * 60_000).toISOString();
+    const rows = db
+      .prepare("SELECT id FROM battles WHERE status = 'finished' AND winner_song_id IS NOT NULL AND finished_at >= ? ORDER BY finished_at DESC LIMIT 12")
+      .all(since) as Array<{ id: number }>;
+    for (const row of rows) {
+      let data: ShareCardData;
+      try {
+        data = buildShareCardData('battle', row.id, '');
+      } catch {
+        continue;
+      }
+      if (!data.story) continue;
+      const plan = getStoryClipPlan(data, row.id);
+      if (!plan || fs.existsSync(plan.out)) continue;
+      try {
+        await preRenderBattleClip(row.id);
+      } catch (err) {
+        console.error(`Story clip catch-up failed for battle ${row.id}:`, err instanceof Error ? err.message : err);
+      }
+      break;
+    }
+  } finally {
+    clipCatchUpBusy = false;
+  }
 }
 
 // Share pages for social apps: bots get Open Graph tags so the card shows as a preview.

@@ -16,7 +16,7 @@ import { expireChallenges } from './social.ts';
 import { runMoneyClock } from './money.ts';
 import { recordShareClick, getShareLinkByCode } from './share.ts';
 import { recordSponsorClick, runStage4Clock } from './stage4.ts';
-import { getClipMeta, isPreviewBot, renderShareCard, renderShareClip, renderSharePreviewHtml } from './sharecards.ts';
+import { catchUpRecentBattleClips, getClipMeta, isPreviewBot, renderShareCard, renderShareClip, renderSharePreviewHtml } from './sharecards.ts';
 import { runStage5Clock } from './stage5.ts';
 import { runDailyBackupIfDue } from './backup.ts';
 import { stripeWebhookHandler } from './checkout.ts';
@@ -297,6 +297,13 @@ setInterval(() => {
     console.error('Stage clock error:', err);
   }
 }, 2000);
+
+// Story clip catch-up: build a missing clip for a recently finished battle, one at a time.
+const clipCatchUpTick = () => {
+  catchUpRecentBattleClips().catch((err) => console.error('Clip catch-up error:', err));
+};
+setTimeout(clipCatchUpTick, 15_000);
+setInterval(clipCatchUpTick, 45_000);
 
 // Daily database backup: check every 30 minutes; it runs once per UTC day.
 // A first check runs soon after the server starts, in case the day rolled over.
