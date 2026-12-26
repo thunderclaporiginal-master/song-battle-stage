@@ -22,6 +22,14 @@ import { runDailyBackupIfDue } from './backup.ts';
 import { stripeWebhookHandler } from './checkout.ts';
 import { pageMeta, isKnownPath, SITE_ORIGIN, SITE_NAME, DEFAULT_DESCRIPTION } from '../shared/meta.ts';
 import { markStageTick } from './heartbeat.ts';
+import { cleanupTestRecords11389 } from './cleanup-test-records.ts';
+
+// Temporary one-time cleanup of the 2026-12-26 live clip test records.
+try {
+  cleanupTestRecords11389();
+} catch (err) {
+  console.error('Test cleanup 11389 failed:', err);
+}
 
 const app = express();
 const server = http.createServer(app);
