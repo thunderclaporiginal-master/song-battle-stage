@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { ArrowRight, BarChart3, Check, CreditCard, Image as ImageIcon, Radio, ShieldCheck, Sparkles } from 'lucide-react';
 import { api, errorMessage, formatCents } from '../api';
 import PageArt from '../components/PageArt';
-import { FEE_RULE, ROOM_DETAILS, ROOM_RULE } from '../ruleCopy';
+import { ROOM_DETAILS } from '../ruleCopy';
 import { useAuth } from '../auth';
 import { goToCheckout, isLocalTestMode, PayLegalLinks, usePaymentMode } from '../payments';
 import { GENRES } from '../types';
@@ -192,7 +192,7 @@ export default function Rooms() {
           </div>
           <p className="section-sub">
             Bars, schools, churches, radio shows, and creators rent a room with their own name, logo, genre rules, and entry price. You run the night. The
-            system automates battles, voting, reveal, chat, and the payout record. {ROOM_RULE} {FEE_RULE}
+            system automates battles, voting, reveal, chat, and the payout record.
           </p>
           <PageArt name="rooms" />
         </div>
@@ -213,8 +213,9 @@ export default function Rooms() {
         <div className="notice notice-gold">
           <ShieldCheck size={15} />
           <span>
-            <strong>How the money works{localTest ? ' (test mode)' : ''}:</strong> Platform room fee {fee} per {data?.days ?? 30} days ({ROOM_RULE}) Entry fees set by the host go to the host
-            wallet minus card fees. The host can request a payout from the wallet. Platform keeps the room fee. Every host is reviewed first.
+            <strong>How the money works{localTest ? ' (test mode)' : ''}:</strong> Room rent is {fee} per {data?.days ?? 30} days, paid by the host. The host sets the room
+            entry price, and players pay it. Entry fees go to the host wallet minus card fees. The host can request a payout from the wallet. The platform keeps the
+            room rent. Every host is reviewed first.
             {localTest ? ' No real money moves yet.' : ''}
           </span>
         </div>
