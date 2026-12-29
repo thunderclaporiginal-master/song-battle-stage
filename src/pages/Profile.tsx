@@ -15,7 +15,6 @@ import {
   LogOut,
   Mic2,
   Save,
-  ShieldAlert,
   ShoppingBag,
   Sparkles,
   Star,
@@ -33,7 +32,6 @@ import {
 import { api, errorMessage, formatCents } from '../api';
 import { useAuth } from '../auth';
 import { goToCheckout, isLocalTestMode, ManageSubscriptionButton, PayLegalLinks, usePaymentMode } from '../payments';
-import HumanReviewQueue from '../components/HumanReviewQueue';
 import ShareMenu from '../components/ShareMenu';
 import SongCover from '../components/SongCover';
 import type { Profile, Song } from '../types';
@@ -632,23 +630,6 @@ export default function ProfilePage() {
             )}
           </div>
         </div>
-
-        {isOwn && p.role === 'admin' && user?.role === 'admin' && (
-          <section className="team-review-section" aria-label="Human review queue">
-            <div className="section-head">
-              <div>
-                <span className="section-kicker">
-                  <ShieldAlert size={14} /> Song Face-Off Team
-                </span>
-                <h2 className="display section-title">HUMAN REVIEW QUEUE</h2>
-              </div>
-              <p className="section-sub">
-                Flagged songs, flagged chat, category cheating, genre cheating, and copyright claims land here. A first report never auto-bans. A human decides.
-              </p>
-            </div>
-            <HumanReviewQueue />
-          </section>
-        )}
 
         {isOwn && pwOpen && (
           <div className="card aside-card profile-password-card">

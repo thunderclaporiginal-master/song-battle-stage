@@ -305,7 +305,7 @@ export default function Layout() {
                   </NavLink>
                   {user?.role === 'admin' && (
                     <NavLink to="/admin" className="dropdown-item" role="menuitem">
-                      <ShieldAlert size={16} /> Review queue
+                      <ShieldAlert size={16} /> Song Face-Off Team
                     </NavLink>
                   )}
                 </div>
@@ -423,7 +423,7 @@ export default function Layout() {
                       )}
                       {user.role === 'admin' && (
                         <Link to="/admin" className="dropdown-item" role="menuitem">
-                          <ShieldAlert size={16} /> Review queue
+                          <ShieldAlert size={16} /> Song Face-Off Team
                         </Link>
                       )}
                       <button type="button" className="dropdown-item danger" onClick={handleLogout} role="menuitem">
@@ -511,7 +511,7 @@ export default function Layout() {
             )}
             {user?.role === 'admin' && (
               <Link to="/admin" className="mobile-drawer-link">
-                <ShieldAlert size={18} /> Review queue
+                <ShieldAlert size={18} /> Song Face-Off Team
               </Link>
             )}
             {user ? (
@@ -594,7 +594,7 @@ export default function Layout() {
         )}
         <NavLink to={isAdmin ? '/admin' : user ? '/challenges' : '/leaderboards'} className={({ isActive }) => (isActive ? 'bottom-link active' : 'bottom-link')}>
           {isAdmin ? <ShieldAlert size={21} /> : user ? <Swords size={21} /> : <Trophy size={21} />}
-          <span>{isAdmin ? 'Review' : user ? 'Challenges' : 'Boards'}</span>
+          <span>{isAdmin ? 'Team' : user ? 'Challenges' : 'Boards'}</span>
         </NavLink>
         <Link to={user ? '/me' : '/login'} className="bottom-link">
           <UserIcon size={21} />

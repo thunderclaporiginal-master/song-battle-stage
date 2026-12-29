@@ -1224,7 +1224,7 @@ export default function Admin() {
       <div className="container page-narrow song-state">
         <div className="card gate-card">
           <ShieldAlert className="spin-slow" size={28} />
-          <h1 className="display">LOADING REVIEW QUEUE…</h1>
+          <h1 className="display">LOADING SONG FACE-OFF TEAM…</h1>
         </div>
       </div>
     );
@@ -1237,9 +1237,9 @@ export default function Admin() {
           <span className="gate-icon">
             <Lock size={26} />
           </span>
-          <span className="section-kicker">Human review only</span>
-          <h1 className="display">ADMIN REVIEW QUEUE</h1>
-          <p>Only stage admins can open the human review queue for flagged songs, chat, category cheating, genre cheating, and copyright claims.</p>
+          <span className="section-kicker">Song Face-Off Team only</span>
+          <h1 className="display">SONG FACE-OFF TEAM</h1>
+          <p>Only the Song Face-Off Team can open the human review queue for flagged songs, chat, category cheating, genre cheating, and copyright claims.</p>
           <Link to="/" className="btn btn-gold btn-lg">
             Back to the stage
           </Link>
@@ -1253,12 +1253,12 @@ export default function Admin() {
       <div className="section-head">
         <div>
           <span className="section-kicker">
-            <ShieldAlert size={14} /> Admin only
+            <ShieldAlert size={14} /> Song Face-Off Team
           </span>
-          <h2 className="display section-title">HUMAN REVIEW QUEUE</h2>
+          <h2 className="display section-title">SONG FACE-OFF TEAM</h2>
         </div>
         <p className="section-sub">
-          Flagged songs, flagged chat, category cheating, genre cheating, and copyright claims land here. A first report never auto-bans. A human decides.
+          Run the stage from here. The human review queue is first: flagged songs, flagged chat, category cheating, genre cheating, and copyright claims land here. A first report never auto-bans. A human decides.
         </p>
       </div>
 

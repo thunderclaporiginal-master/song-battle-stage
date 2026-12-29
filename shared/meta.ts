@@ -93,7 +93,7 @@ const ENTRIES: Entry[] = [
   { match: starts('/rooms'), title: 'Battle rooms · Song Face-Off', description: 'White-label battle rooms for bars, schools, churches, radio, and creators. $9.99 per 30 days buys host controls only.' },
   { match: starts('/tonight'), title: 'Tonight on stage · Song Face-Off', description: 'See what is live tonight on Song Face-Off. Battles, rooms, tournaments, and Finals Night.' },
   { match: exact('/stage'), title: 'The Stage · Song Face-Off', description: 'Live blind battles, paid spotlights, and results on Song Face-Off.' },
-  { match: exact('/admin'), title: 'Owner tools · Song Face-Off', noindex: true },
+  { match: exact('/admin'), title: 'Song Face-Off Team · Song Face-Off', noindex: true },
   { match: exact('/admin-poster'), title: 'Home intro poster · Song Face-Off', noindex: true },
   { match: exact('/how-it-works'), title: 'How it works · Song Face-Off', description: 'How Song Face-Off works: hear both songs, vote blind, then the labels drop. Upload a song, install the app, and get alerts.' },
   { match: exact('/rules'), title: 'Rules · Song Face-Off', description: 'Song Face-Off rules: vote rule, prizes, tournament bracket, rooms, spotlight, sponsors, and fair play.' },
