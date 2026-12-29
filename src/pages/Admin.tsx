@@ -1257,7 +1257,7 @@ export default function Admin({ embedded = false }: { embedded?: boolean } = {})
       <div className="section-head">
         <div>
           <span className="section-kicker">
-            <ShieldAlert size={14} /> Song Face-Off Team
+            <ShieldAlert size={14} /> Team tools
           </span>
           <h2 className="display section-title">HUMAN REVIEW QUEUE</h2>
         </div>

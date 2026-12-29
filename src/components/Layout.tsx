@@ -303,11 +303,6 @@ export default function Layout() {
                   <NavLink to="/pricing" className="dropdown-item" role="menuitem">
                     <Receipt size={16} /> Pricing
                   </NavLink>
-                  {user?.role === 'admin' && (
-                    <NavLink to="/admin" className="dropdown-item" role="menuitem">
-                      <ShieldAlert size={16} /> Song Face-Off Team
-                    </NavLink>
-                  )}
                 </div>
               )}
             </div>
@@ -421,11 +416,6 @@ export default function Layout() {
                           <PlusCircle size={16} /> Upload a song
                         </Link>
                       )}
-                      {user.role === 'admin' && (
-                        <Link to="/admin" className="dropdown-item" role="menuitem">
-                          <ShieldAlert size={16} /> Song Face-Off Team
-                        </Link>
-                      )}
                       <button type="button" className="dropdown-item danger" onClick={handleLogout} role="menuitem">
                         <LogOut size={16} /> Log out
                       </button>
@@ -509,11 +499,6 @@ export default function Layout() {
                 <PlusCircle size={18} /> Upload a song
               </Link>
             )}
-            {user?.role === 'admin' && (
-              <Link to="/admin" className="mobile-drawer-link">
-                <ShieldAlert size={18} /> Song Face-Off Team
-              </Link>
-            )}
             {user ? (
               <>
                 <Link to="/me" className="mobile-drawer-link">
@@ -592,9 +577,9 @@ export default function Layout() {
             <span>Upload</span>
           </Link>
         )}
-        <NavLink to={isAdmin ? '/admin' : user ? '/challenges' : '/leaderboards'} className={({ isActive }) => (isActive ? 'bottom-link active' : 'bottom-link')}>
-          {isAdmin ? <ShieldAlert size={21} /> : user ? <Swords size={21} /> : <Trophy size={21} />}
-          <span>{isAdmin ? 'Team' : user ? 'Challenges' : 'Boards'}</span>
+        <NavLink to={user && !isAdmin ? '/challenges' : '/leaderboards'} className={({ isActive }) => (isActive ? 'bottom-link active' : 'bottom-link')}>
+          {user && !isAdmin ? <Swords size={21} /> : <Trophy size={21} />}
+          <span>{user && !isAdmin ? 'Challenges' : 'Boards'}</span>
         </NavLink>
         <Link to={user ? '/me' : '/login'} className="bottom-link">
           <UserIcon size={21} />
