@@ -16,7 +16,7 @@ import { expireChallenges } from './social.ts';
 import { runMoneyClock } from './money.ts';
 import { recordShareClick, getShareLinkByCode } from './share.ts';
 import { recordSponsorClick, runStage4Clock } from './stage4.ts';
-import { catchUpRecentBattleClips, getClipMeta, isPreviewBot, renderShareCard, renderShareClip, renderSharePreviewHtml } from './sharecards.ts';
+import { buildShareCardData, catchUpRecentBattleClips, getClipMeta, isPreviewBot, renderShareCard, renderShareClip, renderSharePreviewHtml } from './sharecards.ts';
 import { runStage5Clock } from './stage5.ts';
 import { runDailyBackupIfDue } from './backup.ts';
 import { stripeWebhookHandler } from './checkout.ts';
@@ -166,6 +166,39 @@ app.get(['/community-rules', '/chat-rules'], (_req, res) => {
 
 app.use('/api', api);
 
+// Public sitemap: /pricing and every public song page. Host-only /stage is left out.
+const SITEMAP_PAGES: Array<{ path: string; changefreq: string; priority: string }> = [
+  { path: '/', changefreq: 'daily', priority: '1.0' },
+  { path: '/how-it-works', changefreq: 'monthly', priority: '0.8' },
+  { path: '/rules', changefreq: 'monthly', priority: '0.8' },
+  { path: '/tournaments', changefreq: 'daily', priority: '0.8' },
+  { path: '/genres', changefreq: 'weekly', priority: '0.7' },
+  { path: '/leaderboards', changefreq: 'daily', priority: '0.6' },
+  { path: '/tonight', changefreq: 'daily', priority: '0.7' },
+  { path: '/pricing', changefreq: 'monthly', priority: '0.7' },
+  { path: '/pro', changefreq: 'monthly', priority: '0.7' },
+  { path: '/fan-pass', changefreq: 'monthly', priority: '0.7' },
+  { path: '/rooms', changefreq: 'monthly', priority: '0.6' },
+  { path: '/sponsors', changefreq: 'monthly', priority: '0.6' },
+  { path: '/store', changefreq: 'monthly', priority: '0.5' },
+  { path: '/terms', changefreq: 'yearly', priority: '0.3' },
+  { path: '/privacy', changefreq: 'yearly', priority: '0.3' },
+  { path: '/refunds', changefreq: 'yearly', priority: '0.3' },
+  { path: '/contest-rules', changefreq: 'yearly', priority: '0.3' },
+  { path: '/copyright', changefreq: 'yearly', priority: '0.3' },
+];
+
+app.get('/sitemap.xml', (_req, res) => {
+  const songs = db.prepare("SELECT id FROM songs WHERE status = 'active' ORDER BY id").all() as Array<{ id: number }>;
+  const rows = [
+    ...SITEMAP_PAGES.map((p) => `<url><loc>${SITE_ORIGIN}${p.path}</loc><changefreq>${p.changefreq}</changefreq><priority>${p.priority}</priority></url>`),
+    ...songs.map((s) => `<url><loc>${SITE_ORIGIN}/song/${s.id}</loc><changefreq>weekly</changefreq><priority>0.7</priority></url>`),
+  ];
+  res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+  res.setHeader('Cache-Control', 'public, max-age=300');
+  res.status(200).send(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n  ${rows.join('\n  ')}\n</urlset>\n`);
+});
+
 const distDir = path.join(ROOT, 'dist');
 const indexFile = path.join(distDir, 'index.html');
 if (fs.existsSync(indexFile)) {
@@ -193,8 +226,22 @@ if (fs.existsSync(indexFile)) {
     const known = isKnownPath(req.path);
     // Put the page title, description, canonical link, and sharing tags into the HTML
     // before it reaches the browser or a link-preview bot.
-    const meta = pageMeta(req.path);
     const cleanPath = req.path === '/' ? '/' : req.path.replace(/\/+$/, '');
+    let meta = pageMeta(req.path);
+    // Song and creator pages get their own preview title and card image. Song previews use
+    // the same blind-battle check as share cards, so a live battle never leaks the creator.
+    const songMatch = /^\/song\/(\d+)$/.exec(cleanPath);
+    const profileMatch = /^\/u\/(\d+)$/.exec(cleanPath);
+    if (songMatch || profileMatch) {
+      try {
+        const kind = songMatch ? 'song' : 'profile';
+        const id = Number((songMatch || profileMatch)![1]);
+        const card = buildShareCardData(kind, id);
+        meta = { title: card.previewTitle, description: card.previewDescription, image: `/share/card/${kind}/${id}.png` };
+      } catch {
+        // Keep the static page metadata when the page has no public preview.
+      }
+    }
     const url = `${SITE_ORIGIN}${cleanPath}`;
     const image = meta.image.startsWith('http') ? meta.image : `${SITE_ORIGIN}${meta.image}`;
     const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');

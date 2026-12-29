@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, Clock, Crown, Mic2, Music2, Play, Radio, Sparkles, Trophy } from 'lucide-react';
 import { ApiError, api, countdown, errorMessage, timeAgo } from '../api';
+import { useAuth } from '../auth';
 import SongCover from '../components/SongCover';
 import SponsorSlot from '../components/SponsorSlot';
 import { socket } from '../socket';
@@ -36,6 +37,8 @@ function BattleRow({ battle }: { battle: Battle }) {
 }
 
 export default function GenrePage() {
+  const { user } = useAuth();
+  const isAdmin = user?.role === 'admin';
   const { slug } = useParams();
   const [data, setData] = useState<GenrePageData | null>(null);
   const [loading, setLoading] = useState(true);
@@ -224,9 +227,11 @@ export default function GenrePage() {
                   <h3>No other {data.genre} battles are live</h3>
                   <p>The Daily Champion battle is the main event. Check back or start a match from your song page.</p>
                   <div className="empty-actions">
-                    <Link to="/upload" className="btn btn-gold">
-                      Upload a {data.genre} song
-                    </Link>
+                    {!isAdmin && (
+                      <Link to="/upload" className="btn btn-gold">
+                        Upload a {data.genre} song
+                      </Link>
+                    )}
                     <Link to="/tonight" className="btn btn-outline">
                       See what's on tonight
                     </Link>
@@ -256,9 +261,11 @@ export default function GenrePage() {
                   <h3>No finished {data.genre} battles yet</h3>
                   <p>Be in the room when the first one ends.</p>
                   <div className="empty-actions">
-                    <Link to="/upload" className="btn btn-gold">
-                      Upload a {data.genre} song
-                    </Link>
+                    {!isAdmin && (
+                      <Link to="/upload" className="btn btn-gold">
+                        Upload a {data.genre} song
+                      </Link>
+                    )}
                     <Link to="/tonight" className="btn btn-outline">
                       See what's on tonight
                     </Link>

@@ -94,6 +94,7 @@ function RoomStats({ analytics }: { analytics: RoomAnalytics }) {
 
 export default function Rooms() {
   const { user } = useAuth();
+  const isAdmin = user?.role === 'admin';
   const paymentMode = usePaymentMode();
   const localTest = isLocalTestMode(paymentMode);
   const fileRef = useRef<HTMLInputElement | null>(null);
@@ -252,7 +253,9 @@ export default function Rooms() {
                   <Sparkles size={14} /> Book a room
                 </div>
                 <h2 className="display stage4-card-title">ROOM DETAILS</h2>
-                {user ? (
+                {isAdmin ? (
+                  <p className="muted">Admin accounts only run the site. Use a creator account to book a room.</p>
+                ) : user ? (
                   <form className="m3-pro-form stage4-form" onSubmit={submit} noValidate>
                     <div className="stage4-form-grid">
                       <label className="field">
@@ -406,11 +409,13 @@ export default function Rooms() {
                 <div className="empty-state card">
                   <Radio size={28} />
                   <h3>No open rooms yet</h3>
-                  <p>Book the first white-label battle room. It appears here after review.</p>
+                  <p>{isAdmin ? 'No open rooms yet.' : 'Book the first white-label battle room. It appears here after review.'}</p>
                   <div className="empty-actions">
-                    <a href="#book-room" className="btn btn-gold">
-                      Book a room <ArrowRight size={15} />
-                    </a>
+                    {!isAdmin && (
+                      <a href="#book-room" className="btn btn-gold">
+                        Book a room <ArrowRight size={15} />
+                      </a>
+                    )}
                     <Link to="/how-it-works" className="btn btn-outline">
                       How it works
                     </Link>

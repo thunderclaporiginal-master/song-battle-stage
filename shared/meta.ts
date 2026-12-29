@@ -38,7 +38,7 @@ export function genrePageSlug(genre: string): string {
 const GENRE_BY_SLUG: Record<string, string> = Object.fromEntries(GENRE_NAMES.map((g) => [genrePageSlug(g), g]));
 
 const STATIC_PATHS = new Set([
-  '/', '/stage', '/login', '/register', '/signup', '/sponsor', '/forgot-password', '/reset-password',
+  '/', '/stage', '/login', '/register', '/signup', '/sponsor', '/forgot-password', '/reset-password', '/verify-email',
   '/upload', '/me', '/genres', '/leaderboards', '/challenges', '/tournaments', '/wallet', '/pro',
   '/creator-pro', '/store', '/store/payouts/connect', '/artist-store', '/payment/complete', '/fan-pass',
   '/sponsors', '/rooms', '/tonight', '/admin', '/admin-poster', '/how-it-works', '/terms', '/privacy',
@@ -75,6 +75,7 @@ const ENTRIES: Entry[] = [
   { match: exact('/register'), title: 'Join free · Song Face-Off', description: 'Create a free Song Face-Off account. Hear both songs, vote blind, chat, and enter your first regular battle free.' },
   { match: exact('/signup'), title: 'Join free · Song Face-Off' },
   { match: (p) => p === '/forgot-password' || p === '/reset-password', title: 'Reset password · Song Face-Off', description: 'Reset your Song Face-Off account password.' },
+  { match: exact('/verify-email'), title: 'Verify email · Song Face-Off', description: 'Verify your email address for Song Face-Off.', noindex: true },
   { match: starts('/battle'), title: 'Blind battle · Song Face-Off', description: 'Two songs. Labels hidden. Both songs play in full. Vote after 20 seconds on each song. Then the labels drop.' },
   { match: starts('/song'), title: 'Song · Song Face-Off', description: 'Listen to a song on Song Face-Off, see its battles, and start a blind battle.' },
   { match: (p) => p === '/me' || starts('/u')(p), title: 'Creator profile · Song Face-Off', description: 'Songs, battles, wins, and badges on Song Face-Off.' },
@@ -99,7 +100,7 @@ const ENTRIES: Entry[] = [
   { match: (p) => p === '/community' || p === '/community-rules' || p === '/chat-rules', title: 'Rules · Song Face-Off', description: 'Song Face-Off rules: vote rule, prizes, tournament bracket, rooms, spotlight, sponsors, and fair play.' },
   { match: exact('/terms'), title: 'Terms of Service · Song Face-Off', description: 'Terms of Service for Song Face-Off.' },
   { match: exact('/privacy'), title: 'Privacy Policy · Song Face-Off', description: 'Privacy Policy for Song Face-Off.' },
-  { match: exact('/copyright'), title: 'Copyright · Song Face-Off', description: 'Copyright and DMCA policy for Song Face-Off.' },
+  { match: exact('/copyright'), title: 'Copyright · Song Face-Off', description: 'Copyright and takedown notice for Song Face-Off.' },
   { match: exact('/refunds'), title: 'Refunds and billing · Song Face-Off', description: 'Prices, renewals, cancellations, and refunds for Song Face-Off.' },
   { match: exact('/contest-rules'), title: 'Contest rules · Song Face-Off', description: 'Official contest rules for Song Face-Off battles and tournaments.' },
   { match: exact('/pricing'), title: 'Pricing · Song Face-Off', description: 'All Song Face-Off prices in one place: battles, tournaments, Creator Pro, Artist Store, Fan Pass, spotlights, rooms, tips, and sponsors.' },

@@ -52,14 +52,20 @@ export default function StoreLanding() {
         </ul>
 
         {!loading && user ? (
-          <div className="m3-plan-actions">
-            <Link to="/me" className="btn btn-gold">
-              {user.role === 'fan' ? 'Open My Stage' : user.storeActive ? 'Manage my Artist Store' : 'Add Artist Store'} <ArrowRight size={15} />
-            </Link>
-            <Link to="/wallet" className="btn btn-ghost">
-              <WalletIcon size={15} /> Wallet
-            </Link>
-          </div>
+          user.role === 'admin' ? (
+            <div className="notice notice-info">
+              Admin accounts only run the site. Use a creator account to sell songs.
+            </div>
+          ) : (
+            <div className="m3-plan-actions">
+              <Link to="/me" className="btn btn-gold">
+                {user.role === 'fan' ? 'Open My Stage' : user.storeActive ? 'Manage my Artist Store' : 'Add Artist Store'} <ArrowRight size={15} />
+              </Link>
+              <Link to="/wallet" className="btn btn-ghost">
+                <WalletIcon size={15} /> Wallet
+              </Link>
+            </div>
+          )
         ) : (
           <div className="m3-plan-actions">
             <Link to="/register" className="btn btn-gold">

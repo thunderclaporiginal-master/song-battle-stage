@@ -200,6 +200,10 @@ export default function CreatorPro() {
               </Link>{' '}
               first.
             </div>
+          ) : user.role === 'admin' ? (
+            <div className="notice notice-info">
+              <Lock size={15} /> Admin accounts only run the site. Use a creator account to subscribe.
+            </div>
           ) : (
             <form className="m3-pro-form" onSubmit={subscribe} noValidate>
               {localTest ? (

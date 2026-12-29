@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, BellRing, Crown, Globe2, Headphones, Megaphone, Radio, Smartphone, Sparkles, Ticket, Trophy, Upload, Vote } from 'lucide-react';
 import { api, countdown, errorMessage } from '../api';
+import { useAuth } from '../auth';
 import { socket } from '../socket';
 import SongCover from '../components/SongCover';
 import IntroOverlay from '../components/IntroOverlay';
@@ -11,7 +12,7 @@ import PageArt from '../components/PageArt';
 import ArtGallery from '../components/ArtGallery';
 import type { Battle, Champion, GenreOverview, LeaderRow, Song } from '../types';
 import { CATEGORY_META } from '../types';
-import { PLACEMENT_RULE, TIP_FEE_RULE, VOTE_RULE } from '../ruleCopy';
+import { PLACEMENT_RULE, VOTE_RULE } from '../ruleCopy';
 
 function genreIsActive(g: GenreOverview): boolean {
   return (g.stats?.creators || 0) + (g.stats?.songs || 0) + (g.stats?.liveBattles || 0) > 0;
@@ -110,6 +111,8 @@ function FinishedCard({ battle }: { battle: Battle }) {
 }
 
 export default function Home() {
+  const { user } = useAuth();
+  const isAdmin = user?.role === 'admin';
   const [live, setLive] = useState<Battle[]>([]);
   const [liveCount, setLiveCount] = useState(0);
   const [finished, setFinished] = useState<Battle[]>([]);
@@ -281,10 +284,16 @@ export default function Home() {
               <div className="spotlight empty-spotlight card">
                 <PageArt name="home-stage" className="empty-art" />
                 <h3>The stage is warming up</h3>
-                <p>No battle is live right now. Upload a song to start the next one.</p>
-                <Link to="/upload" className="btn btn-gold">
-                  Upload a song
-                </Link>
+                <p>
+                  {isAdmin
+                    ? 'No battle is live right now. Admin accounts only run the site.'
+                    : 'No battle is live right now. Upload a song to start the next one.'}
+                </p>
+                {!isAdmin && (
+                  <Link to="/upload" className="btn btn-gold">
+                    Upload a song
+                  </Link>
+                )}
               </div>
             )}
             <SponsorSlot placement="home" limit={2} />
@@ -333,13 +342,17 @@ export default function Home() {
             <PageArt name="live-battles" className="empty-art" />
             <h3>{featured ? 'No other battles live yet' : 'No battles live right now'}</h3>
             <p>
-              {featured
-                ? 'The spotlight battle is the place to be. Or upload a song and start your own.'
-                : 'The stage is open and quiet. Upload a song and be first in the next battle.'}
+              {isAdmin
+                ? 'Admin accounts only run the site. Use a creator account to upload or enter battles.'
+                : featured
+                  ? 'The spotlight battle is the place to be. Or upload a song and start your own.'
+                  : 'The stage is open and quiet. Upload a song and be first in the next battle.'}
             </p>
-            <Link to="/upload" className="btn btn-gold">
-              <Upload size={17} /> Upload a song
-            </Link>
+            {!isAdmin && (
+              <Link to="/upload" className="btn btn-gold">
+                <Upload size={17} /> Upload a song
+              </Link>
+            )}
           </div>
         )}
       </section>
@@ -371,9 +384,9 @@ export default function Home() {
             <Link to="/wallet">
               <strong>Tips, paid spotlight, wallet</strong>
             </Link>
-            <small>Send an optional tip to an artist during a live battle. A tip never counts as a vote. {TIP_FEE_RULE} A paid spotlight never enters a song in a battle, and never changes matching, preview order, votes, wins, or bracket position. One paid spotlight per song or battle. Paid spotlights cannot be booked after voting starts. Wallet balance, payouts, and receipts.</small>
-            <span className="card-go">
-              <Link to="/wallet">Open wallet <ArrowRight size={15} /></Link>{' '}
+            <small>Send an optional tip to an artist during a live battle. A tip never counts as a vote. A paid spotlight never enters a song in a battle, and never changes matching, preview order, votes, wins, or bracket position. One paid spotlight per song or battle. Paid spotlights cannot be booked after voting starts. Wallet balance, payouts, and receipts.</small>
+            <span className="card-go home-card-links">
+              <Link to="/wallet">Open wallet <ArrowRight size={15} /></Link>
               <Link to="/pricing">See all pricing <ArrowRight size={15} /></Link>
             </span>
           </div>
@@ -564,9 +577,11 @@ export default function Home() {
               </div>
               <h3>Upload your song</h3>
               <p>Create a free account, upload an MP3, WAV, or M4A, and pick your genre.</p>
-              <Link to="/upload" className="text-link how-card-link">
-                Upload a song <ArrowRight size={14} />
-              </Link>
+              {!isAdmin && (
+                <Link to="/upload" className="text-link how-card-link">
+                  Upload a song <ArrowRight size={14} />
+                </Link>
+              )}
               <Link to="/pricing" className="text-link how-card-link">
                 See all pricing <ArrowRight size={14} />
               </Link>

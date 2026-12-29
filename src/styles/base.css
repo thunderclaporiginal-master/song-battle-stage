@@ -40,6 +40,8 @@ html {
   /* Keep a focused field clear of the sticky header and the phone keyboard. */
   scroll-padding-top: 84px;
   scroll-padding-bottom: 140px;
+  /* Reserve the scrollbar space so locking scroll for the opening poster does not shift the page. */
+  scrollbar-gutter: stable;
 }
 
 /* On login/register the bottom nav is hidden, so the keyboard only needs a small gap. */
@@ -1484,9 +1486,11 @@ select option {
 
 .intro-poster {
   display: block;
-  width: auto;
+  /* Definite width plus aspect-ratio reserves the poster box before the image loads. */
+  width: min(100%, 520px, calc((100vh - 140px) * 0.5625));
+  width: min(100%, 520px, calc((100dvh - 140px) * 0.5625));
   height: auto;
-  max-width: min(100%, 520px);
+  aspect-ratio: 1080 / 1920;
   max-height: calc(100vh - 140px);
   max-height: calc(100dvh - 140px);
   object-fit: contain;

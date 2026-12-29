@@ -191,6 +191,14 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
+  /* Keep the hero at its loaded height while the live card loads, so the text does not jump. */
+  min-height: 831px;
+}
+
+/* Match the loaded stage card height so the loading skeleton does not move when data arrives. */
+.hero-stage .skeleton-card {
+  min-height: 825px;
+  justify-content: center;
 }
 
 .spotlight {

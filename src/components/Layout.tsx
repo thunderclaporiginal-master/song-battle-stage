@@ -243,7 +243,7 @@ export default function Layout() {
     .map((w) => w[0]?.toUpperCase())
     .join('');
 
-  const uploadAllowed = user && (user.role === 'creator' || user.role === 'admin');
+  const isAdmin = user?.role === 'admin';
   const navClass = ({ isActive }: { isActive: boolean }) => (isActive ? 'nav-link active' : 'nav-link');
 
   return (
@@ -264,9 +264,11 @@ export default function Layout() {
             <NavLink to="/leaderboards" className={navClass}>
               Leaderboards
             </NavLink>
-            <NavLink to="/upload" className={navClass}>
-              Upload
-            </NavLink>
+            {!isAdmin && (
+              <NavLink to="/upload" className={navClass}>
+                Upload
+              </NavLink>
+            )}
             <div className="nav-more" ref={moreRef}>
               <button
                 type="button"
@@ -391,9 +393,11 @@ export default function Layout() {
                       <Link to="/tonight" className="dropdown-item" role="menuitem">
                         <CalendarDays size={16} /> Tonight on stage
                       </Link>
-                      <Link to="/challenges" className="dropdown-item" role="menuitem">
-                        <Swords size={16} /> Challenges
-                      </Link>
+                      {!isAdmin && (
+                        <Link to="/challenges" className="dropdown-item" role="menuitem">
+                          <Swords size={16} /> Challenges
+                        </Link>
+                      )}
                       <Link to="/wallet" className="dropdown-item" role="menuitem">
                         <Wallet size={16} /> Wallet
                       </Link>
@@ -412,9 +416,11 @@ export default function Layout() {
                       <Link to="/sponsors" className="dropdown-item" role="menuitem">
                         <Megaphone size={16} /> Sponsor slots
                       </Link>
-                      <Link to="/upload" className="dropdown-item" role="menuitem">
-                        <PlusCircle size={16} /> Upload a song
-                      </Link>
+                      {!isAdmin && (
+                        <Link to="/upload" className="dropdown-item" role="menuitem">
+                          <PlusCircle size={16} /> Upload a song
+                        </Link>
+                      )}
                       {user.role === 'admin' && (
                         <Link to="/admin" className="dropdown-item" role="menuitem">
                           <ShieldAlert size={16} /> Review queue
@@ -482,7 +488,7 @@ export default function Layout() {
             <Link to="/sponsors" className="mobile-drawer-link">
               <Megaphone size={18} /> Sponsor slots
             </Link>
-            {user && (
+            {user && !isAdmin && (
               <Link to="/challenges" className="mobile-drawer-link">
                 <Swords size={18} /> Challenges
               </Link>
@@ -498,9 +504,11 @@ export default function Layout() {
             <Link to="/pricing" className="mobile-drawer-link">
               <Receipt size={18} /> Pricing
             </Link>
-            <Link to="/upload" className="mobile-drawer-link">
-              <PlusCircle size={18} /> Upload a song
-            </Link>
+            {!isAdmin && (
+              <Link to="/upload" className="mobile-drawer-link">
+                <PlusCircle size={18} /> Upload a song
+              </Link>
+            )}
             {user?.role === 'admin' && (
               <Link to="/admin" className="mobile-drawer-link">
                 <ShieldAlert size={18} /> Review queue
@@ -578,13 +586,15 @@ export default function Layout() {
           <Music2 size={21} />
           <span>Genres</span>
         </NavLink>
-        <Link to="/upload" className="bottom-upload" aria-label="Upload a song">
-          <PlusCircle size={22} />
-          <span>Upload</span>
-        </Link>
-        <NavLink to={user ? '/challenges' : '/leaderboards'} className={({ isActive }) => (isActive ? 'bottom-link active' : 'bottom-link')}>
-          {user ? <Swords size={21} /> : <Trophy size={21} />}
-          <span>{user ? 'Challenges' : 'Boards'}</span>
+        {!isAdmin && (
+          <Link to="/upload" className="bottom-upload" aria-label="Upload a song">
+            <PlusCircle size={22} />
+            <span>Upload</span>
+          </Link>
+        )}
+        <NavLink to={isAdmin ? '/admin' : user ? '/challenges' : '/leaderboards'} className={({ isActive }) => (isActive ? 'bottom-link active' : 'bottom-link')}>
+          {isAdmin ? <ShieldAlert size={21} /> : user ? <Swords size={21} /> : <Trophy size={21} />}
+          <span>{isAdmin ? 'Review' : user ? 'Challenges' : 'Boards'}</span>
         </NavLink>
         <Link to={user ? '/me' : '/login'} className="bottom-link">
           <UserIcon size={21} />

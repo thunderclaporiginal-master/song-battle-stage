@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import { useAuth } from '../auth';
 import PageArt from './PageArt';
 
 // One place to see all 13 Sheet 2 tiles. Each card links to its page.
@@ -19,17 +20,19 @@ const CARDS: Array<{ name: string; label: string; to: string }> = [
 ];
 
 export default function ArtGallery() {
+  const { user } = useAuth();
+  const cards = CARDS.filter((c) => !(user?.role === 'admin' && c.to === '/upload'));
   return (
     <section className="section container art-gallery-section" aria-label="Stage graphics gallery">
       <div className="section-head compact">
         <div>
           <span className="section-kicker">Stage graphics</span>
-          <h2 className="display section-title">ALL 13 STAGE CARDS</h2>
+          <h2 className="display section-title">ALL {cards.length} STAGE CARDS</h2>
         </div>
         <p className="section-sub">Every card opens its page.</p>
       </div>
       <div className="art-gallery">
-        {CARDS.map((c) => (
+        {cards.map((c) => (
           <Link key={c.name} to={c.to} className="art-gallery-card">
             <PageArt name={c.name} />
             <span>{c.label}</span>

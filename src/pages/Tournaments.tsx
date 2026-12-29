@@ -4,6 +4,7 @@ import { ArrowRight, CalendarClock, Crown, RefreshCw, Ticket, Trophy, Users } fr
 import { api, errorMessage, formatCents } from '../api';
 import PageArt from '../components/PageArt';
 import { usePaymentMode } from '../payments';
+import { useAuth } from '../auth';
 import { BATTLE_WINDOW_RULE, BRACKET_RULE, PRIZE_EXAMPLE, PRIZE_FORMULA, QUORUM_RULE, TIE_RULE, TOURNAMENT_VOTE_RULE } from '../ruleCopy';
 import type { Tournament } from '../types';
 
@@ -60,6 +61,8 @@ function TournamentCard({ t }: { t: Tournament }) {
 }
 
 export default function Tournaments() {
+  const { user } = useAuth();
+  const isAdmin = user?.role === 'admin';
   const paymentMode = usePaymentMode();
   const livePayments = paymentMode === 'live';
   const [tournaments, setTournaments] = useState<Tournament[]>([]);
@@ -176,9 +179,11 @@ export default function Tournaments() {
                 <h3>No tournament is open right now</h3>
                 <p>A new weekend tournament opens soon. Check back, or upload a song and start a battle.</p>
                 <div className="empty-actions">
-                  <Link to="/upload" className="btn btn-gold">
-                    Upload a song
-                  </Link>
+                  {!isAdmin && (
+                    <Link to="/upload" className="btn btn-gold">
+                      Upload a song
+                    </Link>
+                  )}
                   <Link to="/tonight" className="btn btn-outline">
                     See what's on tonight
                   </Link>

@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, cleanErrorMessage, getToken } from '../api';
 import { socket, syncSocket } from '../socket';
+import { useAuth } from '../auth';
 import type { ChatMessage } from '../types';
 import '../styles/stage.css';
 
@@ -70,6 +71,8 @@ function voteWord(n: number): string {
 }
 
 export default function Stage() {
+  const { user } = useAuth();
+  const isAdmin = user?.role === 'admin';
   const [live, setLive] = useState<StageBattle[]>([]);
   const [scope, setScope] = useState<'all' | 'own'>('all');
   const [hostName, setHostName] = useState('');
@@ -381,9 +384,11 @@ export default function Stage() {
             <button type="button" className="stage-tog" onClick={() => setSoundSide('off')} disabled={soundSide === 'off'}>
               Sound off
             </button>
-            <Link className="btn btn-gold btn-sm" to="/upload" onClick={() => setClean(false)}>
-              Upload your song
-            </Link>
+            {!isAdmin && (
+              <Link className="btn btn-gold btn-sm" to="/upload" onClick={() => setClean(false)}>
+                Upload your song
+              </Link>
+            )}
             <button type="button" className="stage-clean-btn" onClick={enterClean}>
               Clean screen
             </button>
@@ -398,9 +403,11 @@ export default function Stage() {
             <h1 className="stage-idle-title">{loggedIn ? 'Stage screen is not ready' : 'Host login needed'}</h1>
             <p className="stage-idle-sub">{error}</p>
             <div className="stage-idle-actions">
-              <Link className="btn btn-gold stage-login-link" to="/upload" onClick={() => setClean(false)}>
-                Upload your song
-              </Link>
+              {!isAdmin && (
+                <Link className="btn btn-gold stage-login-link" to="/upload" onClick={() => setClean(false)}>
+                  Upload your song
+                </Link>
+              )}
               {!loggedIn && (
                 <Link className="btn btn-outline stage-login-link" to="/login" onClick={() => setClean(false)}>
                   Log in as host
@@ -507,9 +514,11 @@ export default function Stage() {
             <h1 className="stage-idle-title">NEXT BATTLE SOON</h1>
             <p className="stage-idle-sub">Listen. Vote. One fan, one vote.</p>
             <div className="stage-idle-actions">
-              <Link className="btn btn-gold stage-login-link" to="/upload" onClick={() => setClean(false)}>
-                Upload your song
-              </Link>
+              {!isAdmin && (
+                <Link className="btn btn-gold stage-login-link" to="/upload" onClick={() => setClean(false)}>
+                  Upload your song
+                </Link>
+              )}
             </div>
             {scope === 'own' && live.length === 0 && !error && (
               <p className="stage-idle-small">Your live battles and room nights show here.</p>

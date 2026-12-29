@@ -154,6 +154,7 @@ function SongMini({ song, winner }: { song: MiniSong | null; winner: boolean }) 
 export default function RoomDetail() {
   const { slug = '' } = useParams();
   const { user } = useAuth();
+  const isAdmin = user?.role === 'admin';
   const paymentMode = usePaymentMode();
   const localTest = isLocalTestMode(paymentMode);
   const [data, setData] = useState<RoomDetailData | null>(null);
@@ -557,7 +558,9 @@ export default function RoomDetail() {
                 <Users size={14} /> Enter this room
               </div>
               <h2 className="display stage4-card-title">ENTER WITH A SONG</h2>
-              {viewer.canEnter ? (
+              {isAdmin ? (
+                <p className="muted small">Admin accounts only run the site. Use a creator account to enter rooms.</p>
+              ) : viewer.canEnter ? (
                 viewer.mySongs.length ? (
                   <form className="m3-pro-form stage4-form" onSubmit={enter} noValidate>
                     <label className="field">

@@ -100,6 +100,12 @@
   flex: 1;
 }
 
+.home-card-links {
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  align-items: center;
+}
+
 .feature-pill.prime {
   background: linear-gradient(135deg, #f7b733, #ff7a59);
   color: #1b0e05;

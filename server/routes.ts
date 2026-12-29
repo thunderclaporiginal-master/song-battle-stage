@@ -135,6 +135,48 @@ const ah = (fn: Handler): RequestHandler => (req, res, next) => {
 
 api.use(attachUser);
 
+// Admin accounts only run the site. They can manage the stage, but they cannot take part as
+// creators or fans. Keep this list on the server so hidden buttons are not the only guard.
+const ADMIN_ONLY_MESSAGE = 'Admin accounts only run the site. Use a creator or fan account for this action.';
+const ADMIN_BLOCKED_ROUTES: Array<{ method: string; pattern: RegExp }> = [
+  { method: 'POST', pattern: /^\/songs$/ },
+  { method: 'PATCH', pattern: /^\/songs\/\d+$/ },
+  { method: 'POST', pattern: /^\/battles\/enter$/ },
+  { method: 'POST', pattern: /^\/matchmaking\/enter$/ },
+  { method: 'POST', pattern: /^\/battles\/\d+\/vote$/ },
+  { method: 'POST', pattern: /^\/battles\/\d+\/predict$/ },
+  { method: 'POST', pattern: /^\/battles\/\d+\/rematch$/ },
+  { method: 'POST', pattern: /^\/battles\/\d+\/tips$/ },
+  { method: 'POST', pattern: /^\/challenges$/ },
+  { method: 'POST', pattern: /^\/challenges\/\d+\/respond$/ },
+  { method: 'POST', pattern: /^\/tournaments\/\d+\/enter$/ },
+  { method: 'POST', pattern: /^\/featured\/bookings$/ },
+  { method: 'POST', pattern: /^\/promotions$/ },
+  { method: 'POST', pattern: /^\/pro\/checkout$/ },
+  { method: 'POST', pattern: /^\/fan-pass\/subscribe$/ },
+  { method: 'POST', pattern: /^\/store\/subscribe$/ },
+  { method: 'POST', pattern: /^\/store\/songs\/\d+\/listing$/ },
+  { method: 'POST', pattern: /^\/store\/songs\/\d+\/buy$/ },
+  { method: 'POST', pattern: /^\/store\/payouts\/setup$/ },
+  { method: 'POST', pattern: /^\/store\/payouts\/complete$/ },
+  { method: 'POST', pattern: /^\/wallet\/payouts$/ },
+  { method: 'POST', pattern: /^\/wallet\/payouts\/\d+\/dispute$/ },
+  { method: 'POST', pattern: /^\/sponsors\/bookings$/ },
+  { method: 'POST', pattern: /^\/sponsors\/inquiries$/ },
+  { method: 'POST', pattern: /^\/rooms$/ },
+  { method: 'POST', pattern: /^\/rooms\/[^/]+\/entries$/ },
+];
+
+api.use((req, res, next) => {
+  const user = (req as AuthedRequest).user;
+  if (!user || user.role !== 'admin') return next();
+  if (ADMIN_BLOCKED_ROUTES.some((route) => req.method === route.method && route.pattern.test(req.path))) {
+    res.status(403).json({ error: ADMIN_ONLY_MESSAGE });
+    return;
+  }
+  next();
+});
+
 // Stripe Checkout replay handlers for battle entry payments (matchmaking and challenges).
 registerPurpose('battle_entry_matchmaking', (userId, input) => enterMatchmaking(userId, Number(input.songId), String(input.mode || 'quick'), undefined));
 registerPurpose('battle_entry_quick', (userId, input) => enterQuickBattle(userId, Number(input.songId), String(input.mode || 'quick'), undefined));
@@ -1793,7 +1835,8 @@ api.get('/intro-poster', (_req, res) => {
     res.status(404).json({ error: 'No intro poster found.' });
     return;
   }
-  res.setHeader('Cache-Control', 'no-cache');
+  // Cache safely: browsers may keep the file, but must revalidate when the poster changes.
+  res.setHeader('Cache-Control', 'public, max-age=0, must-revalidate');
   res.setHeader('Content-Type', poster.type);
   res.sendFile(poster.file);
 });

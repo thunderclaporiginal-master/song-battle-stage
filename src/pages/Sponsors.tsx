@@ -333,6 +333,7 @@ export default function Sponsors() {
                     className={`stage4-pkg ${slotType === p.key ? 'active' : ''}`}
                     onClick={() => setSlotType(p.key)}
                     aria-pressed={slotType === p.key}
+                    disabled={user?.role === 'admin'}
                   >
                     <span className="stage4-pkg-top">
                       <strong>{p.label}</strong>
@@ -346,7 +347,11 @@ export default function Sponsors() {
                 ))}
               </div>
 
-              {user ? (
+              {user?.role === 'admin' ? (
+                <div className="notice notice-info">
+                  Admin accounts only run the site. Use a creator or brand account to book sponsor slots.
+                </div>
+              ) : user ? (
                 <form className="m3-pro-form stage4-form" onSubmit={submit} noValidate>
                   <div className="stage4-form-grid">
                     <label className="field">

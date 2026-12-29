@@ -81,6 +81,11 @@
 
   .hero-stage {
     justify-content: center;
+    min-height: 0;
+  }
+
+  .hero-stage .skeleton-card {
+    min-height: 270px;
   }
 
   .spotlight {

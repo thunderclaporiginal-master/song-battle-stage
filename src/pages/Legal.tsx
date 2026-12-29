@@ -582,6 +582,31 @@ export default function Legal({ doc }: { doc: LegalDoc }) {
     };
   }, [doc]);
 
+  // While the DMCA agent details are empty, visitors see only this short public notice.
+  // Setup steps stay out of the public page; they live in the admin form.
+  if (doc === 'copyright' && (agentLoading || !agent?.configured)) {
+    return (
+      <div className="container section legal-page">
+        <div className="section-head">
+          <div>
+            <span className="section-kicker">
+              <FileText size={14} /> {d.kicker}
+            </span>
+            <h1 className="display section-title">{d.title}</h1>
+          </div>
+          {d.updated && <p className="section-sub">Last updated: {d.updated}</p>}
+        </div>
+        <div className="card legal-card">
+          <p className="legal-intro">Copyright questions and takedown requests go to our support team.</p>
+          <p>
+            Email <a href="mailto:support@songfaceoff.com">support@songfaceoff.com</a>. Include the song title or page link and a short
+            description of the issue. We review each message.
+          </p>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="container section legal-page">
       <div className="section-head">

@@ -95,6 +95,7 @@ function MatchCard({ match, roundLabel }: { match: TournamentMatch; roundLabel: 
 export default function TournamentDetail() {
   const { id } = useParams();
   const { user, refresh } = useAuth();
+  const isAdmin = user?.role === 'admin';
   const paymentMode = usePaymentMode();
   const localTest = isLocalTestMode(paymentMode);
   const [tournament, setTournament] = useState<Tournament | null>(null);
@@ -138,7 +139,7 @@ export default function TournamentDetail() {
   }, [load]);
 
   useEffect(() => {
-    if (!user || (user.role !== 'creator' && user.role !== 'admin')) {
+    if (!user || user.role !== 'creator') {
       setMySongs([]);
       return;
     }
@@ -351,7 +352,13 @@ export default function TournamentDetail() {
         </div>
       )}
 
-      {(t.status === 'upcoming' || (t.status === 'live' && t.canEnter)) && (
+      {isAdmin && (t.status === 'upcoming' || (t.status === 'live' && t.canEnter)) && (
+        <div className="notice notice-info">
+          <Lock size={15} /> Admin accounts only run the site. Use a creator account to enter tournaments.
+        </div>
+      )}
+
+      {!isAdmin && (t.status === 'upcoming' || (t.status === 'live' && t.canEnter)) && (
         <div className="card m3-entry-card">
           <span className="section-kicker">
             <Ticket size={14} /> {t.status === 'live' ? 'Enter again' : 'Enter this tournament'}

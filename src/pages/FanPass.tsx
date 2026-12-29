@@ -240,6 +240,10 @@ export default function FanPass() {
                   <ManageSubscriptionButton returnTo="/fan-pass" />
                 </div>
               </>
+            ) : user?.role === 'admin' ? (
+              <div className="notice notice-info">
+                Admin accounts only run the site. Use a fan account to get Fan Pass.
+              </div>
             ) : user ? (
               <form className="m3-pro-form" onSubmit={subscribe} noValidate>
                 {localTest ? (

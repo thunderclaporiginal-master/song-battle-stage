@@ -160,7 +160,7 @@ export default function Challenges() {
             <Clock size={13} /> {c.status === 'pending' ? `Expires ${new Date(c.expiresAt).toLocaleDateString()}` : `${c.resolvedAt ? timeAgo(c.resolvedAt) : timeAgo(c.createdAt)}`}
           </span>
         </div>
-        {mode === 'incoming' && c.canRespond && (
+        {mode === 'incoming' && c.canRespond && user.role !== 'admin' && (
           <div className="challenge-actions">
             <button type="button" className="btn btn-gold" disabled={busyId === c.id} onClick={() => respond(c, 'accept')}>
               <Check size={17} /> {busyId === c.id ? 'Working…' : 'Accept battle'}
@@ -218,10 +218,15 @@ export default function Challenges() {
         </div>
       )}
       {notice && <div className="notice notice-good">{notice}</div>}
+      {user.role === 'admin' && (
+        <div className="notice notice-info">
+          <Lock size={15} /> Admin accounts only run the site. Use a creator account to send or accept challenges.
+        </div>
+      )}
 
       <section className="challenge-section">
         <h3 className="display challenge-section-title">INCOMING ({data?.incoming.length || 0})</h3>
-        {data?.incoming.some((c) => c.canRespond) && (
+        {user.role !== 'admin' && data?.incoming.some((c) => c.canRespond) && (
           <div className="card m3-entry-pay m3-challenge-pay">
             <p>
               {pricing.hasFreeBattle ? (
@@ -279,10 +284,12 @@ export default function Challenges() {
           <div className="empty-state card">
             <Swords size={26} />
             <h3>No pending requests sent</h3>
-            <p>Open a creator profile and tap Challenge to send one.</p>
-            <Link to="/leaderboards" className="btn btn-gold">
-              Find creators <ArrowRight size={16} />
-            </Link>
+            <p>{user.role === 'admin' ? 'Admin accounts cannot send challenges.' : 'Open a creator profile and tap Challenge to send one.'}</p>
+            {user.role !== 'admin' && (
+              <Link to="/leaderboards" className="btn btn-gold">
+                Find creators <ArrowRight size={16} />
+              </Link>
+            )}
           </div>
         )}
       </section>

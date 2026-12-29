@@ -44,9 +44,12 @@ export default function IntroPosterCard() {
         <img
           key={ver}
           src={`/api/intro-poster?v=${ver}`}
+          width={1080}
+          height={1920}
+          decoding="async"
           alt="Home intro poster"
           onError={() => setCustom(false)}
-          style={{ display: 'block', width: '100%', maxWidth: 240, borderRadius: 12, margin: '14px 0' }}
+          style={{ display: 'block', width: '100%', maxWidth: 240, height: 'auto', borderRadius: 12, margin: '14px 0' }}
         />
       ) : (
         <p className="muted small" style={{ margin: '14px 0' }}>

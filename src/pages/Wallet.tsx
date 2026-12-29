@@ -463,6 +463,11 @@ export default function Wallet() {
           {tab === 'payouts' && (
             <section className="m3-list">
               <h3 className="display m3-block-title">REQUEST A PAYOUT</h3>
+              {user?.role === 'admin' ? (
+                <div className="notice notice-info">
+                  Admin accounts only run the site. Use a creator account to collect earnings.
+                </div>
+              ) : (
               <form className="card m3-payout-form" onSubmit={submitPayout} noValidate>
                 <label className="field">
                   <span>Amount in dollars</span>
@@ -502,6 +507,7 @@ export default function Wallet() {
                     : 'Test mode only. Payouts are marked paid with a test reference and no real money moves.'}
                 </p>
               </form>
+              )}
 
               {data.payouts.length ? (
                 data.payouts.map((p) => <PayoutCard key={p.id} p={p} busy={busyId === `p${p.id}`} onDispute={onDispute} />)
@@ -542,9 +548,11 @@ export default function Wallet() {
                   <HandCoins size={26} />
                   <h3>No money activity yet</h3>
                   <p>Tips, prizes, entries, paid spotlight, and payouts show up here.</p>
-                  <Link to="/upload" className="btn btn-outline">
-                    Upload a song <ArrowRight size={15} />
-                  </Link>
+                  {user?.role !== 'admin' && (
+                    <Link to="/upload" className="btn btn-outline">
+                      Upload a song <ArrowRight size={15} />
+                    </Link>
+                  )}
                 </div>
               )}
             </section>

@@ -343,6 +343,26 @@ export default function Upload() {
     );
   }
 
+  if (user.role === 'admin') {
+    return (
+      <div className="container page-narrow upload-gate">
+        <div className="card gate-card">
+          <span className="gate-icon">
+            <Lock size={26} />
+          </span>
+          <span className="section-kicker">Admin account</span>
+          <h1 className="display">ADMIN ACCOUNTS CANNOT UPLOAD SONGS</h1>
+          <p>Admin accounts only run the site. Use a creator account to upload songs and enter battles.</p>
+          <div className="gate-actions">
+            <Link to="/" className="btn btn-ghost btn-lg">
+              Back to the stage
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   if (user.role === 'fan') {
     return (
       <div className="container page-narrow upload-gate">

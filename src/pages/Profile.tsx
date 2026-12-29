@@ -46,6 +46,7 @@ export default function ProfilePage() {
   const targetParam = params.userId ? Number(params.userId) : null;
   const targetId = targetParam ?? user?.id ?? null;
   const isOwn = !!user && targetId === user.id;
+  const isAdmin = user?.role === 'admin';
 
   const [profile, setProfile] = useState<Profile | null>(null);
   const [loading, setLoading] = useState(true);
@@ -121,7 +122,7 @@ export default function ProfilePage() {
   };
 
   const loadStore = useCallback(async () => {
-    if (!user || user.role === 'fan') return;
+    if (!user || user.role === 'fan' || user.role === 'admin') return;
     try {
       const res = await api<any>('/api/store');
       setStoreData(res);
@@ -209,7 +210,7 @@ export default function ProfilePage() {
   }, [load]);
 
   useEffect(() => {
-    if (isOwn && user && user.role !== 'fan') loadStore();
+    if (isOwn && user && user.role !== 'fan' && user.role !== 'admin') loadStore();
   }, [isOwn, user, loadStore]);
 
   const deleteSong = async (songId: number) => {
@@ -219,7 +220,7 @@ export default function ProfilePage() {
       await api(`/api/songs/${songId}`, { method: 'DELETE' });
       setDeleteSongId(null);
       await load();
-      if (isOwn && user && user.role !== 'fan') await loadStore();
+      if (isOwn && user && user.role !== 'fan' && user.role !== 'admin') await loadStore();
     } catch (err) {
       setDeleteError(errorMessage(err));
     } finally {
@@ -502,7 +503,7 @@ export default function ProfilePage() {
                         {photoError}
                       </span>
                     )}
-                    {(p.role === 'creator' || p.role === 'admin') && (
+                    {!isAdmin && (p.role === 'creator' || p.role === 'admin') && (
                       <Link to="/upload" className="btn btn-gold btn-sm">
                         <UploadCloud size={16} /> Upload a song
                       </Link>
@@ -545,7 +546,7 @@ export default function ProfilePage() {
                       {p.isFollowing ? <UserCheck size={15} /> : <UserPlus size={15} />}
                       {followBusy ? 'Saving…' : p.isFollowing ? 'Following' : 'Follow'}
                     </button>
-                    {(p.role === 'creator' || p.role === 'admin') && (
+                    {user?.role !== 'admin' && (p.role === 'creator' || p.role === 'admin') && (
                       <button type="button" className="btn btn-red btn-sm" onClick={openChallenge}>
                         <Swords size={15} /> Challenge
                       </button>
@@ -806,7 +807,7 @@ export default function ProfilePage() {
               </div>
             )}
 
-            {isOwn && p.role !== 'fan' && (
+            {isOwn && p.role !== 'fan' && user?.role !== 'admin' && (
               <div className="card m3-store-panel">
                 <span className="section-kicker">
                   <ShoppingBag size={14} /> Artist Store add-on
@@ -1004,7 +1005,7 @@ export default function ProfilePage() {
                 <Mic2 size={28} />
                 <h3>No songs on stage yet</h3>
                 <p>{isOwn ? 'Upload your first track and enter a blind battle. The crowd is waiting.' : 'This creator has not uploaded a song yet.'}</p>
-                {isOwn && (
+                {isOwn && !isAdmin && (
                   <Link to="/upload" className="btn btn-gold">
                     <UploadCloud size={17} /> Upload a song
                   </Link>
@@ -1155,7 +1156,7 @@ export default function ProfilePage() {
                     Cancel
                   </button>
                 </div>
-                {mySongs.length === 0 && (
+                {!isAdmin && mySongs.length === 0 && (
                   <p className="muted small">
                     Upload a song first to challenge another creator. <Link to="/upload" className="text-link">Upload</Link>
                   </p>

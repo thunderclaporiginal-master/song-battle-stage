@@ -25,6 +25,7 @@ export default function StoreConnect() {
       navigate(`/login?next=${encodeURIComponent(`/store/payouts/connect?session=${session}`)}`);
       return;
     }
+    if (user.role === 'admin') return;
     if (!session) {
       setError('This payout setup link is missing its session. Open a new payout setup page from your Artist Store.');
       return;
@@ -63,7 +64,11 @@ export default function StoreConnect() {
             {error}
           </div>
         )}
-        {done ? (
+        {user?.role === 'admin' ? (
+          <div className="notice notice-info">
+            Admin accounts only run the site. Use a creator account for payout setup.
+          </div>
+        ) : done ? (
           <>
             <div className="notice notice-good" role="status">
               <Check size={16} /> {done.message}

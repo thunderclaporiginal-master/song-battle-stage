@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
-import bundledPoster from '../assets/intro-poster.jpg';
+import bundledPoster from '../assets/intro-poster.webp';
 import { useAuth } from '../auth';
 
 const SEEN_KEY = 'sbs_intro_seen';
@@ -98,6 +98,9 @@ export default function IntroOverlay() {
         <img
           className="intro-poster"
           src={poster}
+          width={1080}
+          height={1920}
+          decoding="async"
           onError={() => {
             if (poster !== bundledPoster) setPoster(bundledPoster);
           }}

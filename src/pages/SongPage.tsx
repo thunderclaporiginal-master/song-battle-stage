@@ -57,6 +57,7 @@ export default function SongPage() {
   const uploaded = params.get('uploaded') === '1';
   const navigate = useNavigate();
   const { user } = useAuth();
+  const isAdmin = user?.role === 'admin';
   const paymentMode = usePaymentMode();
   const localTest = isLocalTestMode(paymentMode);
 
@@ -415,7 +416,7 @@ export default function SongPage() {
                   <ShoppingBag size={15} /> You own this song. Your receipt is in your wallet.
                 </div>
               )}
-              {detail.store?.forSale && !detail.owned && !isOwner && (
+              {detail.store?.forSale && !detail.owned && !isOwner && !isAdmin && (
                 <div className="card m3-store-buy">
                   <span className="section-kicker">
                     <ShoppingBag size={14} /> Artist Store
@@ -563,6 +564,10 @@ export default function SongPage() {
                   <Radio size={18} /> Go to the live battle
                 </Link>
               </>
+            ) : isOwner && isAdmin ? (
+              <div className="notice notice-info">
+                <ShieldAlert size={15} /> Admin accounts only run the site. Use a creator account to enter battles.
+              </div>
             ) : isOwner && canEnterBattle ? (
               <>
                 <h3>Choose your battle mode</h3>
@@ -744,7 +749,7 @@ export default function SongPage() {
             </div>
           )}
 
-          {isOwner && (
+          {isOwner && !isAdmin && (
             <Link to="/upload" className="card quick-link-card">
               <UploadCloud size={20} />
               <span>
@@ -798,7 +803,7 @@ export default function SongPage() {
             </div>
           )}
 
-          {isOwner && song.status === 'active' && (
+          {isOwner && song.status === 'active' && !isAdmin && (
             <div className="card aside-card m3-promo-card">
               <span className="section-kicker">
                 <Sparkles size={14} /> Paid spotlight

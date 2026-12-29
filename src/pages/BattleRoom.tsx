@@ -133,6 +133,7 @@ interface SideCardProps {
   canPredict: boolean;
   predictionBusy: boolean;
   onPredict: () => void;
+  hideActions?: boolean;
 }
 
 function SideCard({
@@ -158,6 +159,7 @@ function SideCard({
   canPredict,
   predictionBusy,
   onPredict,
+  hideActions = false,
 }: SideCardProps) {
   const lower = side.toLowerCase();
   const called = battle.viewerPrediction?.songId === song.id;
@@ -219,7 +221,7 @@ function SideCard({
 
       <AudioPlayer src={song.audioUrl} title={song.title} fallbackDuration={song.durationSec} onTick={onTick} onPlay={onPlay} variant={lower === 'a' ? 'gold' : 'red'} />
 
-      {battle.status === 'live' && !battle.viewerVote && (
+      {!hideActions && battle.status === 'live' && !battle.viewerVote && (
         <p className={`listen-side-note ${remainingSide === 0 ? 'is-done' : ''}`}>
           {remainingSide === 0 ? (
             <>
@@ -233,7 +235,7 @@ function SideCard({
         </p>
       )}
 
-      {battle.status === 'live' && !battle.viewerVote && (
+      {!hideActions && battle.status === 'live' && !battle.viewerVote && (
         <button
           type="button"
           className={`predict-btn ${called ? 'called' : ''}`}
@@ -247,6 +249,7 @@ function SideCard({
         </button>
       )}
 
+      {!hideActions && (
       <button
         type="button"
         className={`vote-btn vote-btn-${lower} ${voteDisabled || locked ? 'is-locked' : 'is-ready'} ${selected && battle.viewerVote ? 'is-chosen' : ''}`}
@@ -279,6 +282,7 @@ function SideCard({
           </>
         )}
       </button>
+      )}
     </article>
   );
 }
@@ -288,6 +292,7 @@ export default function BattleRoom() {
   const battleId = Number(id);
   const navigate = useNavigate();
   const { user, refresh } = useAuth();
+  const isAdmin = user?.role === 'admin';
   const paymentMode = usePaymentMode();
   const localTest = isLocalTestMode(paymentMode);
 
@@ -949,7 +954,7 @@ export default function BattleRoom() {
         </div>
       </div>
 
-      {isLive && !battle.viewerVote && (
+      {isLive && !battle.viewerVote && !isAdmin && (
         <div className="battle-listen-shell">
           <div className="container">
             <div className={`listen-meter ${remaining === 0 ? 'unlocked' : ''}`}>
@@ -1003,6 +1008,7 @@ export default function BattleRoom() {
               canPredict={canPredictBase}
               predictionBusy={predicting === battle.songA.id}
               onPredict={() => predict('A')}
+              hideActions={isAdmin}
             />
             <div className={`vs-orb ${isLive ? 'is-live' : ''} ${isFinished && winner ? 'is-done' : ''}`} aria-hidden="true">
               <span>VS</span>
@@ -1030,10 +1036,17 @@ export default function BattleRoom() {
               canPredict={canPredictBase}
               predictionBusy={predicting === battle.songB.id}
               onPredict={() => predict('B')}
+              hideActions={isAdmin}
             />
           </div>
 
-          {isLive && user && (battle.viewerVote || battle.viewerIsArtist) && (
+          {isAdmin && (
+            <div className="notice notice-info">
+              <ShieldAlert size={15} /> Admin accounts can watch and manage this battle, but cannot vote, tip, or request a rematch.
+            </div>
+          )}
+
+          {isLive && user && !isAdmin && (battle.viewerVote || battle.viewerIsArtist) && (
             <div className={`card m3-tip-card ${tipOpen ? 'is-open' : 'is-collapsed'}`} aria-label="Optional tip for the artist">
               <div className="m3-tip-head">
                 <span className="section-kicker">
@@ -1133,7 +1146,7 @@ export default function BattleRoom() {
             </div>
           )}
 
-          {isLive && user && battle.viewerIsArtist && (
+          {isLive && user && battle.viewerIsArtist && !isAdmin && (
             <div className="card m3-feature-card">
               <div className="m3-feature-head">
                 <span className="section-kicker">
@@ -1506,7 +1519,7 @@ export default function BattleRoom() {
                               : `Waiting for ${battle.rematchRequest.challengedName} to accept or decline.`}
                           </p>
                         </div>
-                        {battle.rematchRequest.canRespond ? (
+                        {battle.rematchRequest.canRespond && !isAdmin ? (
                           <div className="rematch-actions">
                             <button type="button" className="btn btn-gold btn-lg" onClick={() => respondRematch('accept')} disabled={rematchResponding}>
                               <Check size={18} /> {rematchResponding ? 'Responding…' : 'Accept rematch'}
@@ -1517,10 +1530,12 @@ export default function BattleRoom() {
                           </div>
                         ) : (
                           <span className="meta-chip">
-                            <Clock size={14} /> Pending winner approval
+                            <Clock size={14} /> {isAdmin && battle.rematchRequest.canRespond ? 'Admin accounts cannot accept rematches' : 'Pending winner approval'}
                           </span>
                         )}
                       </>
+                    ) : battle.canRematch && isAdmin ? (
+                      <p className="rematch-note">Admin accounts cannot request rematches.</p>
                     ) : battle.canRematch ? (
                       <>
                         <div>

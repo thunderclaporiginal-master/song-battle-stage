@@ -59,7 +59,7 @@ export const SPONSOR_RULE =
   'Sponsors do not pick or endorse winners. Sponsor slots buy stage and reach only, and never add votes.';
 
 export const TIE_RULE =
-  'Tie: if both songs have the same number of valid votes, the battle is a draw. There is no winner. Neither song gets a win or loss. Plays, listens, views, and shares never decide a winner.';
+  'Regular battle draw rule: if both songs have the same number of valid votes, a regular battle is a draw. There is no winner. Neither song gets a win or loss. Plays, listens, views, and shares never decide a winner. This draw rule is for regular battles only. Paid tournament ties use the separate tournament tie rule.';
 
 export const QUORUM_RULE =
   'Quorum: a regular battle needs at least 1 valid vote. With zero valid votes there is no winner: no points, no prizes, and no place change.';
