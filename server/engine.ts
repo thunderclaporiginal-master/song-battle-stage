@@ -11,10 +11,9 @@ import { publicLyrics } from '../shared/lyrics.ts';
 export const PAID_TOURNAMENT_MIN_VOTES = 10;
 export const PAID_TOURNAMENT_CANCEL_LOW_VOTES =
   'Paid tournament battle needs at least 10 valid votes. Voting extended one time and still had fewer than 10 valid votes. This matchup is cancelled. Every paid entry for this matchup is refunded in full. Both creators must enter again to rerun the matchup.';
-// Tournament ties now play one free replay, so there is no tie cancellation note.
-// Kept only if older stored cancel_reason rows exist; new battles never use it.
+// Paid tournament ties play one free replay. Keep this in sync with src/ruleCopy.ts.
 export const TOURNAMENT_REPLAY_NOTE =
-  'This tournament battle ended in a draw. The same two songs play one free replay with fresh votes. If the replay also ties or gets no votes, the song entered into the tournament first advances.';
+  'This tournament battle ended in a draw. The same two songs play one free replay with fresh votes. A paid replay needs at least 10 valid votes. If the replay ends with fewer than 10 valid votes, voting extends one time for the same length as the original voting window. If the replay is tied or still has fewer than 10 valid votes after that extension, the song with more total valid votes across both rounds advances, as long as the total reaches 10. In the final, if the replay is still undecided, the combined champion and runner-up prizes are split equally.';
 
 export const MODE_LABELS: Record<string, string> = {
   quick: 'Same Genre Battle',
@@ -54,13 +53,13 @@ export function modeLabel(mode: string): string {
 
 export function isPro(user: any): boolean {
   if (!user) return false;
-  if (user.role === 'admin') return true;
+  // Admin accounts only run the site. They do not get Creator Pro as a plan.
   return user.plan === 'pro' && (!user.plan_renews_at || user.plan_renews_at > nowIso());
 }
 
 export function isStoreActive(user: any): boolean {
   if (!user) return false;
-  if (user.role === 'admin') return true;
+  // Artist Store is a paid creator add-on, not an admin tool.
   return !!user.store_until && user.store_until > nowIso();
 }
 
@@ -433,7 +432,7 @@ export function getBattleDetail(battleId: number, viewerId: number | null, opts:
     viewerStreak: viewer ? effectiveVoteStreak(viewer) : 0,
     winnerSongId: b.status === 'finished' ? b.winner_song_id || null : null,
     tieBreak: b.status === 'finished' ? b.tie_break || null : null,
-    isDraw: b.status === 'finished' && !b.winner_song_id && aVotes + bVotes > 0,
+    isDraw: b.status === 'finished' && !b.winner_song_id && (aVotes + bVotes > 0 || !!b.tie_break),
     isReplay: !!b.replay_of,
     replayOf: b.replay_of || null,
     extensionUsed: !!b.extension_used,
@@ -553,6 +552,26 @@ export function listBattles(opts: {
   return rows.map((r) => getBattleDetail(r.id, null, { skipFinalize: true }));
 }
 
+// Total valid votes across the original tournament battle and its replay.
+function combinedReplayVotes(b: any): { a: number; b: number; total: number } {
+  const rows = db
+    .prepare('SELECT song_id, COUNT(*) AS c FROM votes WHERE battle_id IN (?, ?) GROUP BY song_id')
+    .all(b.id, b.replay_of) as Array<{ song_id: number; c: number }>;
+  let a = 0;
+  let bVotes = 0;
+  for (const row of rows) {
+    if (row.song_id === b.song_a_id) a = row.c;
+    else if (row.song_id === b.song_b_id) bVotes = row.c;
+  }
+  return { a, b: bVotes, total: a + bVotes };
+}
+
+function isFinalBracketBattle(b: any): boolean {
+  if (!b.bracket_match_id) return false;
+  const m = db.prepare('SELECT round, position FROM tournament_matches WHERE id = ?').get(b.bracket_match_id) as any;
+  return !!m && m.round === 3 && m.position === 0;
+}
+
 export function finalizeBattle(battleId: number): any | null {
   const notifications: Array<{ userId: number; kind: string; title: string; body: string; link: string }> = [];
   const votersForBadges = new Set<number>();
@@ -573,23 +592,24 @@ export function finalizeBattle(battleId: number): any | null {
 
     const isReplay = !!b.replay_of;
     const isTournament = !!b.tournament_id;
-    // Paid tournament low-vote rule: one extension for the original window, then cancel and refund.
-    // Replays resolve by fresh votes, or by first entered when the replay ties or gets no votes.
-    if (paidTournament && !isReplay) {
-      if (totalVotes < PAID_TOURNAMENT_MIN_VOTES) {
-        if (!b.extension_used) {
-          // Extend voting one time for the same length as the original voting window.
-          const startedMs = new Date(b.starts_at).getTime();
-          const endedMs = new Date(b.ends_at).getTime();
-          const originalMs =
-            Number.isFinite(startedMs) && Number.isFinite(endedMs) && endedMs > startedMs
-              ? Math.max(60_000, endedMs - startedMs)
-              : 20 * 60_000;
-          const newEnds = new Date(Date.now() + originalMs).toISOString();
-          db.prepare('UPDATE battles SET ends_at = ?, extension_used = 1 WHERE id = ?').run(newEnds, b.id);
-          return { extended: true, endsAt: newEnds };
-        }
-        // After the one extension the battle still has fewer than 10 valid votes.
+    // Paid tournament low-vote rule: one extension for the original window.
+    // An original battle still below 10 after extension is cancelled and refunded.
+    // A paid replay still below 10 after extension uses the combined two-round vote rule below.
+    if (paidTournament && totalVotes < PAID_TOURNAMENT_MIN_VOTES) {
+      if (!b.extension_used) {
+        // Extend voting one time for the same length as the original voting window.
+        const startedMs = new Date(b.starts_at).getTime();
+        const endedMs = new Date(b.ends_at).getTime();
+        const originalMs =
+          Number.isFinite(startedMs) && Number.isFinite(endedMs) && endedMs > startedMs
+            ? Math.max(60_000, endedMs - startedMs)
+            : 20 * 60_000;
+        const newEnds = new Date(Date.now() + originalMs).toISOString();
+        db.prepare('UPDATE battles SET ends_at = ?, extension_used = 1 WHERE id = ?').run(newEnds, b.id);
+        return { extended: true, endsAt: newEnds };
+      }
+      if (!isReplay) {
+        // After the one extension the original battle still has fewer than 10 valid votes.
         // Cancel the matchup. No plays tie breaker and no random winner pick. Entries are refunded by the hook.
         const cancelReason = PAID_TOURNAMENT_CANCEL_LOW_VOTES;
         const cancelledAt = nowIso();
@@ -598,7 +618,22 @@ export function finalizeBattle(battleId: number): any | null {
         ).run(cancelledAt, cancelReason, b.id);
         return { cancelled: true };
       }
-    } else if (totalVotes === 0 && !(isTournament && isReplay)) {
+    }
+
+    // Paid replay tie or below 10 after extension: more total votes across both rounds wins,
+    // as long as the combined total reaches 10. If not, the replay stays undecided.
+    let combinedWinner: 'a' | 'b' | null = null;
+    let stillUndecided = false;
+    if (paidTournament && isReplay && (totalVotes < PAID_TOURNAMENT_MIN_VOTES || aVotes === bVotes)) {
+      const combined = combinedReplayVotes(b);
+      if (combined.total >= PAID_TOURNAMENT_MIN_VOTES && combined.a !== combined.b) {
+        combinedWinner = combined.a > combined.b ? 'a' : 'b';
+      } else {
+        stillUndecided = true;
+      }
+    }
+
+    if (totalVotes === 0 && !(isTournament && isReplay)) {
       // Regular battle quorum: a battle needs at least 1 valid vote. With zero votes there is no winner.
       const noWinnerAt = nowIso();
       db.prepare("UPDATE battles SET status = 'finished', winner_song_id = NULL, tie_break = NULL, finished_at = ? WHERE id = ?").run(noWinnerAt, b.id);
@@ -620,9 +655,17 @@ export function finalizeBattle(battleId: number): any | null {
     }
 
     const finishedAt = nowIso();
-    if (aVotes === bVotes) {
+    if (!combinedWinner && (stillUndecided || aVotes === bVotes)) {
       // Draw: no winner, no win or loss, no creator points. No random draw and no plays tie-break.
-      db.prepare("UPDATE battles SET status = 'finished', winner_song_id = NULL, tie_break = NULL, finished_at = ? WHERE id = ?").run(finishedAt, b.id);
+      const finalSplit = stillUndecided && isFinalBracketBattle(b);
+      const tieBreak = finalSplit
+        ? 'Final replay still undecided. Combined champion and runner-up prizes split equally.'
+        : null;
+      db.prepare("UPDATE battles SET status = 'finished', winner_song_id = NULL, tie_break = ?, finished_at = ? WHERE id = ?").run(
+        tieBreak,
+        finishedAt,
+        b.id,
+      );
       const drawVotes = db.prepare('SELECT * FROM votes WHERE battle_id = ?').all(b.id) as any[];
       for (const vote of drawVotes) votersForBadges.add(vote.user_id);
       const drawPredictions = db.prepare('SELECT id, user_id FROM predictions WHERE battle_id = ?').all(b.id) as any[];
@@ -630,18 +673,24 @@ export function finalizeBattle(battleId: number): any | null {
         votersForBadges.add(pred.user_id);
         db.prepare('UPDATE predictions SET correct = 0 WHERE id = ?').run(pred.id);
       }
+      const drawBodyA = finalSplit
+        ? `"${songA.title}" and "${songB.title}" stayed undecided after the final replay. The combined champion and runner-up prizes are split equally.`
+        : `"${songA.title}" and "${songB.title}" ended in a draw. There is no winner. Neither song gets a win or loss.`;
+      const drawBodyB = finalSplit
+        ? `"${songB.title}" and "${songA.title}" stayed undecided after the final replay. The combined champion and runner-up prizes are split equally.`
+        : `"${songB.title}" and "${songA.title}" ended in a draw. There is no winner. Neither song gets a win or loss.`;
       notifications.push({
         userId: songA.creator_id,
         kind: 'battle_result',
-        title: 'Draw',
-        body: `"${songA.title}" and "${songB.title}" ended in a draw. There is no winner. Neither song gets a win or loss.`,
+        title: finalSplit ? 'Final prizes split' : 'Draw',
+        body: drawBodyA,
         link: `/battle/${b.id}`,
       });
       notifications.push({
         userId: songB.creator_id,
         kind: 'battle_result',
-        title: 'Draw',
-        body: `"${songB.title}" and "${songA.title}" ended in a draw. There is no winner. Neither song gets a win or loss.`,
+        title: finalSplit ? 'Final prizes split' : 'Draw',
+        body: drawBodyB,
         link: `/battle/${b.id}`,
       });
       let replayId: number | null = null;
@@ -669,12 +718,13 @@ export function finalizeBattle(battleId: number): any | null {
         }
         broadcast('tournament:update', { tournamentId: b.tournament_id, status: 'live', matchId: b.bracket_match_id, event: 'replay', battleId: replayId });
       }
-      return { draw: true, replayId, tournamentId: b.tournament_id || null, bracketMatchId: b.bracket_match_id || null };
+      return { draw: true, replayId, splitFinal: finalSplit, tournamentId: b.tournament_id || null, bracketMatchId: b.bracket_match_id || null };
     }
 
     let winnerId: number;
     let loserId: number;
-    if (aVotes > bVotes) {
+    const aWins = combinedWinner ? combinedWinner === 'a' : aVotes > bVotes;
+    if (aWins) {
       winnerId = b.song_a_id;
       loserId = b.song_b_id;
     } else {
@@ -683,8 +733,14 @@ export function finalizeBattle(battleId: number): any | null {
     }
     const winnerSong = winnerId === songA.id ? songA : songB;
     const loserSong = winnerId === songA.id ? songB : songA;
+    const combinedNote = combinedWinner ? 'More total valid votes across both rounds (original round and replay).' : null;
 
-    db.prepare("UPDATE battles SET status = 'finished', winner_song_id = ?, tie_break = NULL, finished_at = ? WHERE id = ?").run(winnerId, finishedAt, b.id);
+    db.prepare("UPDATE battles SET status = 'finished', winner_song_id = ?, tie_break = ?, finished_at = ? WHERE id = ?").run(
+      winnerId,
+      combinedNote,
+      finishedAt,
+      b.id,
+    );
     db.prepare('UPDATE songs SET wins = wins + 1 WHERE id = ?').run(winnerId);
     db.prepare('UPDATE songs SET losses = losses + 1 WHERE id = ?').run(loserId);
     db.prepare('UPDATE users SET points = points + 50 WHERE id = ?').run(winnerSong.creator_id);
@@ -723,7 +779,7 @@ export function finalizeBattle(battleId: number): any | null {
       userId: winnerSong.creator_id,
       kind: 'win',
       title: 'Winner declared!',
-      body: `"${winnerSong.title}" won the ${modeLabel(b.mode)}. +50 battle points.`,
+      body: `"${winnerSong.title}" won the ${modeLabel(b.mode)}${combinedWinner ? ' by total votes across both rounds' : ''}. +50 battle points.`,
       link: `/battle/${b.id}`,
     });
     notifications.push({

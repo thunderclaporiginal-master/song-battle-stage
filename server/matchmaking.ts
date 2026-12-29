@@ -339,7 +339,7 @@ export function enterQuickBattle(userId: number, songId: number, rawMode: string
   const rows = db
     .prepare(
       `SELECT s.* FROM songs s JOIN users u ON u.id = s.creator_id
-       WHERE s.status = 'active' AND s.creator_id != ? AND u.suspended = 0
+       WHERE s.status = 'active' AND s.creator_id != ? AND u.suspended = 0 AND u.role != 'admin'
          AND s.id NOT IN (SELECT song_a_id FROM battles WHERE status = 'live')
          AND s.id NOT IN (SELECT song_b_id FROM battles WHERE status = 'live')`,
     )
@@ -433,7 +433,7 @@ export function pickDailyPair(genre: string): { a: any; b: any; reason: string }
   const rows = db
     .prepare(
       `SELECT s.* FROM songs s JOIN users u ON u.id = s.creator_id
-       WHERE s.status = 'active' AND s.genre = ? AND u.suspended = 0
+       WHERE s.status = 'active' AND s.genre = ? AND u.suspended = 0 AND u.role != 'admin'
          AND s.id NOT IN (SELECT song_a_id FROM battles WHERE status = 'live')
          AND s.id NOT IN (SELECT song_b_id FROM battles WHERE status = 'live')
          AND s.id NOT IN (

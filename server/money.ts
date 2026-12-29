@@ -1569,7 +1569,7 @@ export function serializeTournament(t: any, viewerId: number | null): any {
   const poolCents = t.status === 'finished' ? t.prize_pool_cents : proj.poolCents;
   const feeCents = t.status === 'finished' ? t.platform_fee_cents : proj.feeCents;
   const netCents = poolCents - feeCents;
-  const firstCents = Math.round((netCents * WEEKEND.firstPlacePct) / 100);
+  const firstCents = t.split_final ? Math.floor(netCents / 2) : Math.round((netCents * WEEKEND.firstPlacePct) / 100);
   const secondCents = netCents - firstCents;
 
   // A cancelled matchup can rerun only when both creators enter again with the same song.
@@ -1648,6 +1648,7 @@ export function serializeTournament(t: any, viewerId: number | null): any {
     rounds,
     winner: miniSong(t.winner_song_id),
     runnerUp: miniSong(t.runner_up_song_id),
+    splitFinal: !!t.split_final,
     awards,
     startedAt: t.started_at || null,
     finishedAt: t.finished_at || null,
@@ -1954,18 +1955,57 @@ function finishTournament(t: any, final: any): void {
   const feeCents = Math.round((poolCents * TOURNAMENT_PLATFORM_FEE_PCT) / 100);
   const netCents = poolCents - feeCents;
   const winnerSongId: number | null = final.winner_song_id || null;
-  const runnerSongId: number | null = final.song_a_id && final.song_b_id && final.song_a_id !== final.song_b_id
-    ? final.winner_song_id === final.song_a_id
-      ? final.song_b_id
-      : final.song_a_id
-    : null;
+  const finalHasTwoSongs = !!(final.song_a_id && final.song_b_id && final.song_a_id !== final.song_b_id);
+  // A paid final replay can end still undecided. Then there is no single champion:
+  // both finalists share the combined champion and runner-up prizes.
+  const splitFinal = !winnerSongId && final.status === 'done' && finalHasTwoSongs;
+  const runnerSongId: number | null = splitFinal
+    ? null
+    : finalHasTwoSongs
+      ? final.winner_song_id === final.song_a_id
+        ? final.song_b_id
+        : final.song_a_id
+      : null;
   const now = nowIso();
   db.prepare(
-    "UPDATE tournaments SET status = 'finished', finished_at = ?, winner_song_id = ?, runner_up_song_id = ?, prize_pool_cents = ?, platform_fee_cents = ? WHERE id = ?",
-  ).run(now, winnerSongId, runnerSongId, poolCents, feeCents, t.id);
+    "UPDATE tournaments SET status = 'finished', finished_at = ?, winner_song_id = ?, runner_up_song_id = ?, prize_pool_cents = ?, platform_fee_cents = ?, split_final = ? WHERE id = ?",
+  ).run(now, winnerSongId, runnerSongId, poolCents, feeCents, splitFinal ? 1 : 0, t.id);
 
   if (feeCents > 0) {
     addLedger(platformLedgerUserId(), 'platform_fee', feeCents, `Platform cut (${TOURNAMENT_PLATFORM_FEE_PCT}%) · ${t.name} prize pool`, 'tournament', t.id);
+  }
+  if (splitFinal) {
+    const finalSongs = [final.song_a_id, final.song_b_id].map(
+      (songId) => db.prepare('SELECT * FROM songs WHERE id = ?').get(songId) as any,
+    );
+    const firstShare = Math.floor(netCents / 2);
+    const shares = [firstShare, netCents - firstShare];
+    finalSongs.forEach((song, index) => {
+      if (!song) return;
+      const share = shares[index];
+      const other = finalSongs[1 - index];
+      db.prepare(
+        'INSERT INTO prize_awards (tournament_id, user_id, song_id, place, label, amount_cents, platform_fee_cents, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+      ).run(t.id, song.creator_id, song.id, index + 1, 'Final prize split', share, index === 0 ? feeCents : 0, now);
+      if (share > 0) {
+        db.prepare('UPDATE users SET wallet_cents = wallet_cents + ?, total_earnings_cents = total_earnings_cents + ? WHERE id = ?').run(
+          share,
+          share,
+          song.creator_id,
+        );
+        addLedger(song.creator_id, 'prize', share, `${t.name} · Final prize split`, 'tournament', t.id);
+      }
+      notify(
+        song.creator_id,
+        'tournament_result',
+        'Weekend tournament final prize split',
+        `"${song.title}" and "${other?.title || 'the other finalist'}" stayed undecided after the final replay. The combined champion and runner-up prizes were split: ${formatMoney(share)}.`,
+        `/tournaments/${t.id}`,
+      );
+      broadcast('money:update', { event: 'prize', userId: song.creator_id }, userRoom(song.creator_id));
+    });
+    broadcast('tournament:update', { tournamentId: t.id, status: 'finished' });
+    return;
   }
   if (winnerSongId) {
     const winnerSong = db.prepare('SELECT * FROM songs WHERE id = ?').get(winnerSongId) as any;
@@ -2080,8 +2120,20 @@ export function handleBattleFinalized(battleId: number): void {
     const t = getTournamentRow(b.tournament_id);
     if (!t) return;
     if (b.replay_of) {
-      // Replay ended. More valid votes wins; a replay tie or zero votes advances the first entered song.
-      const winnerSongId = b.winner_song_id || firstEnteredSong(t.id, match);
+      // Paid replay: combined votes may set a winner in the engine. A paid final that is still
+      // undecided after the replay has no single winner; both finalists split the combined
+      // champion and runner-up prizes. Non-final paid replays that are still undecided keep the
+      // first-entered fallback until the separate refund question is decided.
+      const paidTournament = (Number(t.entry_fee_cents) || 0) > 0;
+      const isFinal = match.round === 3 && match.position === 0;
+      let winnerSongId = b.winner_song_id || null;
+      if (!winnerSongId && paidTournament && isFinal) {
+        db.prepare("UPDATE tournament_matches SET winner_song_id = NULL, status = 'done' WHERE id = ?").run(match.id);
+        broadcast('tournament:update', { tournamentId: t.id, status: 'live', matchId: match.id, event: 'split' });
+        advanceTournamentInternal(b.tournament_id);
+        return;
+      }
+      if (!winnerSongId) winnerSongId = firstEnteredSong(t.id, match);
       if (!winnerSongId) {
         db.prepare("UPDATE tournament_matches SET winner_song_id = NULL, status = 'cancelled' WHERE id = ?").run(match.id);
         advanceTournamentInternal(b.tournament_id);

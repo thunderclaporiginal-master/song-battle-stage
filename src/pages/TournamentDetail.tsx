@@ -261,11 +261,11 @@ export default function TournamentDetail() {
             <strong>{formatCents(t.platformFeeCents)}</strong>
           </div>
           <div>
-            <small>Champion prize (70% of what is left)</small>
+            <small>{t.splitFinal ? 'Final split prize (first finalist)' : 'Champion prize (70% of what is left)'}</small>
             <strong>{formatCents(t.prizeFirstCents)}</strong>
           </div>
           <div>
-            <small>Runner-up prize (30% of what is left)</small>
+            <small>{t.splitFinal ? 'Final split prize (second finalist)' : 'Runner-up prize (30% of what is left)'}</small>
             <strong>{formatCents(t.prizeSecondCents)}</strong>
           </div>
           <div>
@@ -313,16 +313,17 @@ export default function TournamentDetail() {
         )}
       </div>
 
-      {t.status === 'finished' && t.winner && (
+      {t.status === 'finished' && (t.winner || t.splitFinal) && (
         <div className="card m3-champion-card">
           <div className="m3-champion-head">
             <Crown size={24} />
             <div>
-              <span className="section-kicker">Champion</span>
-              <h2 className="display m3-champion-title">{t.winner.title}</h2>
+              <span className="section-kicker">{t.splitFinal ? 'Final split' : 'Champion'}</span>
+              <h2 className="display m3-champion-title">{t.splitFinal ? 'PRIZES SPLIT EQUALLY' : t.winner?.title}</h2>
               <p className="muted small">
-                by {t.winner.creator?.name || 'Creator'} · {t.winner.genre}
-                {t.runnerUp ? ` · Runner-up: ${t.runnerUp.title} by ${t.runnerUp.creator?.name || 'Creator'}` : ''}
+                {t.splitFinal
+                  ? 'The final stayed undecided after the replay. Both finalists share the combined champion and runner-up prizes.'
+                  : `by ${t.winner?.creator?.name || 'Creator'} · ${t.winner?.genre || ''}${t.runnerUp ? ` · Runner-up: ${t.runnerUp.title} by ${t.runnerUp.creator?.name || 'Creator'}` : ''}`}
               </p>
             </div>
           </div>
@@ -343,9 +344,9 @@ export default function TournamentDetail() {
                 </div>
               ))}
               <p className="muted small">
-                Prize pool {formatCents(t.prizePoolCents)} after card fees, minus the {t.platformFeePct}% platform cut of{' '}
-                {formatCents(t.platformFeeCents)}. The champion got 70% of what was left, and the runner-up got 30%. Paid into creator
-                wallets. Votes decided every battle.
+                {t.splitFinal
+                  ? `The combined champion and runner-up prizes were split equally after the ${t.platformFeePct}% platform cut of ${formatCents(t.platformFeeCents)}. Paid into creator wallets.`
+                  : `Prize pool ${formatCents(t.prizePoolCents)} after card fees, minus the ${t.platformFeePct}% platform cut of ${formatCents(t.platformFeeCents)}. The champion got 70% of what was left, and the runner-up got 30%. Paid into creator wallets. Votes decided every battle.`}
               </p>
             </div>
           )}

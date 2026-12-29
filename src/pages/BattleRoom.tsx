@@ -1336,7 +1336,7 @@ export default function BattleRoom() {
 
             {battle.isReplay && (
               <div className="notice notice-info" role="status">
-                Tournament replay. If this replay ties or gets no votes, the song entered into the tournament first advances.
+                Tournament replay. A paid replay needs 10 valid votes and can extend once. If it is tied or still short of 10, more total votes across both rounds advances, as long as the total reaches 10. In the final, if it is still undecided, the champion and runner-up prizes split equally.
               </div>
             )}
 
@@ -1370,7 +1370,13 @@ export default function BattleRoom() {
                       <span className="section-kicker">Draw</span>
                       <h3 className="display winner-title">DRAW</h3>
                       <p className="winner-line">This battle is a draw. There is no winner. Neither song gets a win or loss.</p>
-                      {battle.isReplay && <p className="winner-line">The song entered into the tournament first advances.</p>}
+                      {battle.isReplay && (
+                        <p className="winner-line">
+                          {battle.tieBreak && /Final replay still undecided/i.test(battle.tieBreak)
+                            ? 'The final stayed undecided. The combined champion and runner-up prizes are split equally.'
+                            : 'The song entered into the tournament first advances.'}
+                        </p>
+                      )}
                     </div>
                   </div>
                 )}

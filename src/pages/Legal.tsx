@@ -509,7 +509,7 @@ const DOCS: Record<LegalDoc, Doc> = {
         title: '3. How winners are chosen',
         bullets: [
           'Fans listen and vote in blind battles. The song with the most valid votes wins that battle.',
-          'In an 8-song bracket, winners move forward until one champion is left. The champion gets the top prize and the runner-up gets the second prize.',
+          'In an 8-song bracket, winners move forward until one champion is left. The champion gets the top prize and the runner-up gets the second prize. If a paid final replay stays undecided after the combined vote check, both finalists split the combined champion and runner-up prizes equally.',
           'No random draw or lottery picks a winner. Winners are chosen by fan votes, not by chance. Paid tournament battles need at least 10 valid votes. Left and right song sides are placed at random, and placement never changes the result.',
           QUORUM_RULE,
           TIE_RULE,
@@ -530,6 +530,7 @@ const DOCS: Record<LegalDoc, Doc> = {
           'We may withhold or take back a prize if we find fraud, fake votes, or a rule break.',
           'If a contest is cancelled before the first battle, entry fees are refunded.',
           'If a paid tournament matchup is cancelled because it misses the 10 valid vote minimum after the one extension, every paid entry for that matchup is refunded in full. The matchup reruns only when both creators enter again.',
+          'If a paid final replay is still undecided after the combined vote check, the combined champion and runner-up prizes are split equally between both finalists.',
         ],
       },
       {

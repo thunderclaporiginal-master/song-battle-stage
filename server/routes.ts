@@ -1206,6 +1206,44 @@ api.post(
   }),
 );
 
+// Admin management: update an account display name and handle, and optionally remove
+// unpaid Pro and Artist Store plans. Paid Stripe subscriptions must be cancelled in Stripe first.
+api.patch(
+  '/admin/users/:id/identity',
+  requireRole('admin'),
+  ah((req, res) => {
+    const id = Number(req.params.id);
+    const user = getUserById(id);
+    if (!user) throw new HttpError(404, 'User not found.');
+    const name = String(req.body?.name ?? user.name).trim();
+    const handle = String(req.body?.handle ?? user.handle)
+      .trim()
+      .toLowerCase()
+      .replace(/^@/, '');
+    if (name.length < 2 || name.length > 40) throw new HttpError(400, 'Name must be 2 to 40 characters.');
+    if (!/^[a-z0-9_]{3,20}$/.test(handle)) throw new HttpError(400, 'Handle must be 3 to 20 letters, numbers, or underscores.');
+    const taken = db.prepare('SELECT id FROM users WHERE handle = ? AND id != ?').get(handle, id) as any;
+    if (taken) throw new HttpError(409, 'That handle is taken. Try another.');
+    let plansRemoved = false;
+    if (req.body?.removePlans === true) {
+      const paid = db
+        .prepare(
+          "SELECT stripe_sub_pro, stripe_sub_store FROM users WHERE id = ? AND (COALESCE(stripe_sub_pro, '') != '' OR COALESCE(stripe_sub_store, '') != '')",
+        )
+        .get(id) as any;
+      if (paid) {
+        throw new HttpError(409, 'This account has a paid Stripe subscription. Cancel it in Stripe before removing plans.');
+      }
+      db.prepare(
+        "UPDATE users SET plan = 'free', plan_renews_at = NULL, store_until = NULL, stripe_sub_pro = NULL, stripe_sub_store = NULL WHERE id = ?",
+      ).run(id);
+      plansRemoved = true;
+    }
+    db.prepare('UPDATE users SET name = ?, handle = ? WHERE id = ?').run(name, handle, id);
+    res.json({ user: safeUser(getUserById(id), true), plansRemoved, message: 'Account updated.' });
+  }),
+);
+
 // ---------------------------------------------------------------------------
 // Stage 3: money, tournaments, featured slots, Creator Pro, tips, wallet, admin money queue
 // ---------------------------------------------------------------------------

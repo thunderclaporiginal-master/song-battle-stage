@@ -178,8 +178,8 @@ async function main(): Promise<void> {
   }
 
   // ---------------------------------------------------------------------------
-  // Step 8b: paid tournament tie plays one free replay; a tied or zero-vote
-  // replay advances the song entered first. Decisive replay advances the vote winner.
+  // Step 8b: paid tournament tie plays one free replay. A paid replay needs 10
+  // valid votes, can extend once, then uses total votes across both rounds.
   // ---------------------------------------------------------------------------
   console.log('\nTournament tie replay...');
   const t1 = makeTournament('Builder Tie Cup', 500, [
@@ -204,10 +204,14 @@ async function main(): Promise<void> {
   ok(get<any>('SELECT COUNT(*) AS c FROM tournament_entries WHERE tournament_id = ?', t1.tournamentId).c === entryCountBefore, 'tie replay does not remove or refund entries');
   pastEnds(replay1.id);
   engine.finalizeBattle(replay1.id);
+  const replayExtended = get<any>('SELECT * FROM battles WHERE id = ?', replay1.id);
+  ok(replayExtended.status === 'live' && replayExtended.extension_used === 1, 'zero-vote paid replay extends once and stays live', replayExtended);
+  pastEnds(replay1.id);
+  engine.finalizeBattle(replay1.id);
   const replay1Row = get<any>('SELECT * FROM battles WHERE id = ?', replay1.id);
   const matchAfterReplayTie = get<any>('SELECT * FROM tournament_matches WHERE id = ?', t1.matchId);
-  ok(replay1Row.status === 'finished' && replay1Row.winner_song_id === null, 'zero-vote replay ends as a draw with no vote winner');
-  ok(matchAfterReplayTie.status === 'done' && matchAfterReplayTie.winner_song_id === songC.id, 'replay tie or zero votes advances the song entered first', matchAfterReplayTie);
+  ok(replay1Row.status === 'finished' && replay1Row.winner_song_id === null && replay1Row.extension_used === 1, 'paid replay still undecided after one extension ends with no replay winner', replay1Row);
+  ok(matchAfterReplayTie.status === 'done' && matchAfterReplayTie.winner_song_id === songC.id, 'non-final still-undecided replay keeps first-entered fallback until the refund decision', matchAfterReplayTie);
   ok(all<any>('SELECT * FROM battles WHERE replay_of = ?', replay1.id).length === 0, 'replay never creates a second replay');
 
   // Decisive replay: more votes wins.
@@ -227,27 +231,63 @@ async function main(): Promise<void> {
   const replay1bRow = get<any>('SELECT * FROM battles WHERE id = ?', replay1b.id);
   ok(match1b.status === 'done' && match1b.winner_song_id === replay1bRow.winner_song_id && replay1bRow.winner_song_id !== null, 'decisive replay advances the vote winner', { match1b, replay1bRow });
 
+  // Paid replay below 10 votes: extend once, then total votes across both rounds decide.
+  const t1c = makeTournament('Builder Replay Combined Cup', 500, [
+    { song: songE, minutesAgo: 5 },
+    { song: songF, minutesAgo: 1 },
+  ], 1, 3);
+  addVotes(t1c.battleId, songE.id, songF.id, 6, 6, voters.slice(0, 12));
+  pastEnds(t1c.battleId);
+  engine.finalizeBattle(t1c.battleId);
+  const replay1c = get<any>('SELECT * FROM battles WHERE replay_of = ?', t1c.battleId);
+  ok(!!replay1c, 'paid tie with 12 votes creates one replay');
+  addVotes(replay1c.id, songE.id, songF.id, 1, 2, voters.slice(0, 3));
+  pastEnds(replay1c.id);
+  engine.finalizeBattle(replay1c.id);
+  const replay1cMid = get<any>('SELECT * FROM battles WHERE id = ?', replay1c.id);
+  ok(replay1cMid.status === 'live' && replay1cMid.extension_used === 1, 'paid replay below 10 valid votes extends once', replay1cMid);
+  pastEnds(replay1c.id);
+  engine.finalizeBattle(replay1c.id);
+  const replay1cRow = get<any>('SELECT * FROM battles WHERE id = ?', replay1c.id);
+  const match1c = get<any>('SELECT * FROM tournament_matches WHERE id = ?', t1c.matchId);
+  ok(replay1cRow.status === 'finished' && replay1cRow.winner_song_id === songF.id, 'paid replay still below 10 after extension advances the combined vote leader', replay1cRow);
+  ok(/across both rounds/i.test(replay1cRow.tie_break || ''), 'combined vote replay records the two-round tie-break note', replay1cRow.tie_break);
+  ok(match1c.status === 'done' && match1c.winner_song_id === songF.id, 'combined vote leader advances in the bracket', match1c);
+
   // ---------------------------------------------------------------------------
-  // Step 8b final: in the final round, a replay tie/no votes advances the
-  // first-entered song and crowns it champion.
+  // Step 8b final: a paid final replay that stays undecided splits the combined
+  // champion and runner-up prizes equally between both finalists.
   // ---------------------------------------------------------------------------
-  console.log('\nTournament final replay...');
-  const t2 = makeTournament('Builder Final Cup', 0, [
+  console.log('\nTournament final split...');
+  const t2 = makeTournament('Builder Final Split Cup', 500, [
     { song: songE, minutesAgo: 9 },
     { song: songF, minutesAgo: 3 },
   ], 3, 0);
   ok(!!t2.matchId, 'final match is set up');
-  addVotes(t2.battleId, songE.id, songF.id, 2, 2, voters.slice(0, 4));
+  addVotes(t2.battleId, songE.id, songF.id, 5, 5, voters.slice(0, 10));
   pastEnds(t2.battleId);
   engine.finalizeBattle(t2.battleId);
   const finalReplay = get<any>('SELECT * FROM battles WHERE replay_of = ?', t2.battleId);
-  ok(!!finalReplay && finalReplay.status === 'live', 'final tie creates one free replay');
+  ok(!!finalReplay && finalReplay.status === 'live', 'paid final tie creates one free replay');
   pastEnds(finalReplay.id);
   engine.finalizeBattle(finalReplay.id);
+  const finalReplayMid = get<any>('SELECT * FROM battles WHERE id = ?', finalReplay.id);
+  ok(finalReplayMid.status === 'live' && finalReplayMid.extension_used === 1, 'final replay with no votes extends once');
+  pastEnds(finalReplay.id);
+  engine.finalizeBattle(finalReplay.id);
+  const finalReplayDone = get<any>('SELECT * FROM battles WHERE id = ?', finalReplay.id);
   const finalMatch = get<any>('SELECT * FROM tournament_matches WHERE id = ?', t2.matchId);
   const finalTournament = get<any>('SELECT * FROM tournaments WHERE id = ?', t2.tournamentId);
-  ok(finalMatch.winner_song_id === songE.id, 'final replay tie or zero votes advances the first-entered finalist', finalMatch);
-  ok(finalTournament.status === 'finished' && finalTournament.winner_song_id === songE.id, 'first-entered finalist becomes champion', finalTournament);
+  ok(finalReplayDone.status === 'finished' && finalReplayDone.winner_song_id === null, 'still-undecided paid final replay has no single battle winner', finalReplayDone);
+  ok(finalMatch.status === 'done' && finalMatch.winner_song_id === null, 'still-undecided paid final has no single finalist winner', finalMatch);
+  ok(finalTournament.status === 'finished' && finalTournament.split_final === 1 && finalTournament.winner_song_id === null && finalTournament.runner_up_song_id === null, 'paid final split finishes the tournament without one champion', finalTournament);
+  const splitAwards = all<any>('SELECT * FROM prize_awards WHERE tournament_id = ? ORDER BY place ASC', t2.tournamentId);
+  const splitTotal = splitAwards.reduce((sum, a) => sum + a.amount_cents, 0);
+  const splitNet = finalTournament.prize_pool_cents - finalTournament.platform_fee_cents;
+  ok(splitAwards.length === 2 && splitAwards.every((a) => a.label === 'Final prize split'), 'split final creates two split prize awards', splitAwards);
+  ok(Math.abs(splitAwards[0].amount_cents - splitAwards[1].amount_cents) <= 1, 'split final awards are equal up to one cent', splitAwards);
+  ok(splitTotal === splitNet && splitNet > 0, 'split final awards use the full combined champion and runner-up prize', { splitTotal, splitNet, splitAwards });
+  ok(splitAwards.some((a) => a.song_id === songE.id) && splitAwards.some((a) => a.song_id === songF.id), 'both finalists get a split prize award');
 
   // ---------------------------------------------------------------------------
   // Paid tournament low-vote rule stays: extend once, then cancel and remove
@@ -276,6 +316,10 @@ async function main(): Promise<void> {
   const lowEntries = all<any>('SELECT * FROM tournament_entries WHERE tournament_id = ?', t3.tournamentId);
   ok(lowEntries.length === 0, 'cancelled low-vote matchup removes both entries so creators can re-enter', lowEntries.length);
   ok(all<any>('SELECT * FROM battles WHERE replay_of = ?', t3.battleId).length === 0, 'low-vote matchup does not create a replay');
+
+  // Admin account has no Creator Pro or Artist Store plan by default.
+  const adminRow = get<any>("SELECT * FROM users WHERE role = 'admin' ORDER BY id ASC LIMIT 1");
+  ok(!!adminRow && engine.isPro(adminRow) === false && engine.isStoreActive(adminRow) === false, 'admin account does not get Creator Pro or Artist Store plans');
 
   db.close();
   console.log(`\nBuild-fixes builder checks passed: ${passed}`);

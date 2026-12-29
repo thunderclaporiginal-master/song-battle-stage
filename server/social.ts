@@ -461,22 +461,22 @@ function buildLeaders(finished: any[], opts: { genre?: string | null; category?:
   return [...stats.values()]
     .filter((s) => s.wins + s.losses + s.titles > 0)
     .sort((a, b) => b.score - a.score || b.wins - a.wins || a.userId - b.userId)
+    .map((s) => ({ s, user: getUserById(s.userId) }))
+    // Admin accounts run the site. They stay off public creator lists.
+    .filter(({ user }) => !!user && user.role !== 'admin')
     .slice(0, opts.limit)
-    .map((s, index) => {
-      const user = getUserById(s.userId);
-      return {
-        rank: index + 1,
-        userId: s.userId,
-        name: user?.name || 'Creator',
-        handle: user?.handle || '',
-        accentColor: user?.accent_color || '#f5b942',
-        avatarUrl: user?.avatar_url || '',
-        wins: s.wins,
-        losses: s.losses,
-        score: s.score,
-        championTitles: s.titles,
-      };
-    });
+    .map(({ s, user }, index) => ({
+      rank: index + 1,
+      userId: s.userId,
+      name: user?.name || 'Creator',
+      handle: user?.handle || '',
+      accentColor: user?.accent_color || '#f5b942',
+      avatarUrl: user?.avatar_url || '',
+      wins: s.wins,
+      losses: s.losses,
+      score: s.score,
+      championTitles: s.titles,
+    }));
 }
 
 export function getLeaderboards(input: { genre?: string | null; category?: string | null; limit?: number } = {}): any {
@@ -504,7 +504,7 @@ export function getLeaderboards(input: { genre?: string | null; category?: strin
                 (SELECT COUNT(*) FROM votes v WHERE v.user_id = u.id) AS votes_cast,
                 (SELECT COUNT(*) FROM predictions p WHERE p.user_id = u.id AND p.correct = 1) AS correct_calls
          FROM users u
-         WHERE u.voter_points > 0 OR EXISTS (SELECT 1 FROM votes v WHERE v.user_id = u.id)
+         WHERE u.role != 'admin' AND (u.voter_points > 0 OR EXISTS (SELECT 1 FROM votes v WHERE v.user_id = u.id))
          ORDER BY u.voter_points DESC, votes_cast DESC, u.id ASC LIMIT ?`,
       )
       .all(limit) as any[]
@@ -524,7 +524,7 @@ export function getLeaderboards(input: { genre?: string | null; category?: strin
     db
       .prepare(
         `SELECT u.id, u.name, u.handle, u.accent_color, u.avatar_url, u.best_ear_points, u.best_ear_correct, u.best_ear_total
-         FROM users u WHERE u.best_ear_total > 0
+         FROM users u WHERE u.role != 'admin' AND u.best_ear_total > 0
          ORDER BY u.best_ear_points DESC, (CAST(u.best_ear_correct AS REAL) / u.best_ear_total) DESC, u.id ASC LIMIT ?`,
       )
       .all(limit) as any[]
@@ -593,7 +593,11 @@ export function getGenresOverview(): any {
     ).c;
     const songsCount = (db.prepare("SELECT COUNT(*) AS c FROM songs WHERE status = 'active' AND genre = ?").get(genre) as any).c;
     const creatorsCount = (
-      db.prepare("SELECT COUNT(DISTINCT creator_id) AS c FROM songs WHERE status = 'active' AND genre = ?").get(genre) as any
+      db
+        .prepare(
+          "SELECT COUNT(DISTINCT s.creator_id) AS c FROM songs s JOIN users u ON u.id = s.creator_id WHERE s.status = 'active' AND s.genre = ? AND u.role != 'admin'",
+        )
+        .get(genre) as any
     ).c;
     const top = getLeaderboards({ genre, limit: 1 });
     return {
@@ -651,7 +655,11 @@ export function getGenrePage(rawSlug: string): any {
   const board = getLeaderboards({ genre, limit: 8 });
   const songsCount = (db.prepare("SELECT COUNT(*) AS c FROM songs WHERE status = 'active' AND genre = ?").get(genre) as any).c;
   const creatorsCount = (
-    db.prepare("SELECT COUNT(DISTINCT creator_id) AS c FROM songs WHERE status = 'active' AND genre = ?").get(genre) as any
+    db
+      .prepare(
+        "SELECT COUNT(DISTINCT s.creator_id) AS c FROM songs s JOIN users u ON u.id = s.creator_id WHERE s.status = 'active' AND s.genre = ? AND u.role != 'admin'",
+      )
+      .get(genre) as any
   ).c;
 
   return {

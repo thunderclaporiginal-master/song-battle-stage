@@ -459,6 +459,7 @@ ensureColumn('battles', 'battle_genre', 'TEXT');
 ensureColumn('battles', 'match_reason', 'TEXT');
 ensureColumn('battles', 'open_genre_used', 'INTEGER NOT NULL DEFAULT 0');
 ensureColumn('battles', 'tie_break', 'TEXT');
+ensureColumn('tournaments', 'split_final', 'INTEGER NOT NULL DEFAULT 0');
 ensureColumn('champions', 'genre', 'TEXT');
 ensureColumn('queue', 'battle_id', 'INTEGER');
 // Stage 3 money columns for databases created by earlier stages.

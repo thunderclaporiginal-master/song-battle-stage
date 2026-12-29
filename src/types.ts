@@ -447,6 +447,7 @@ export interface Tournament {
   rounds: TournamentRound[];
   winner: TournamentSong | null;
   runnerUp: TournamentSong | null;
+  splitFinal?: boolean;
   awards: PrizeAward[];
   startedAt: string | null;
   finishedAt: string | null;
