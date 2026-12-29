@@ -21,12 +21,14 @@ import {
   registerPurpose,
   registerSubscriptionHandlers,
   confirmStripeRefund,
+  stripeConfigured,
+  stripeClient,
   stripePaymentMode,
 } from './checkout.ts';
 import { activeDisputeHoldCents, listStripeDisputes } from './disputes.ts';
 import { broadcast, userRoom } from './bus.ts';
 import { createBattle, finalizeExpiredBattles, getUserById, isFanPass, isPro, isStoreActive, notify, serializeSong } from './engine.ts';
-import { setBattleFinalizedHook } from './hooks.ts';
+import { setBattleFinalizedHook, setStripeRefundHook } from './hooks.ts';
 
 // ---------------------------------------------------------------------------
 // Stage 3 money rules
@@ -43,27 +45,95 @@ function autoRefundInitialStatus(payment: any): 'processing' | 'approved' {
   return payment.provider === 'stripe' ? 'processing' : 'approved';
 }
 
+// Use Stripe's refund status to finish an internal refund automatically. This runs from the
+// charge.refund.updated webhook and from the money clock, so a refund stuck in processing or
+// waiting on a manual approval still completes without an admin click.
+function refreshStripeRefund(refundRow: any, stripeRefund: { id: string; status: string }): void {
+  if (!refundRow || !stripeRefund) return;
+  const stripeId = String(stripeRefund.id || '');
+  const stripeStatus = String(stripeRefund.status || '');
+  const now = nowIso();
+  const current = db.prepare('SELECT * FROM refunds WHERE id = ?').get(refundRow.id) as any;
+  if (!current) return;
+  const payment = getPaymentRow(current.payment_id);
+
+  if (stripeStatus === 'succeeded') {
+    if (current.status === 'approved' || current.status === 'denied') {
+      if (stripeId && !current.stripe_refund_id) db.prepare('UPDATE refunds SET stripe_refund_id = ? WHERE id = ?').run(stripeId, current.id);
+      return;
+    }
+    let notifyUser = false;
+    let notifyAmount = 0;
+    const tx = db.transaction(() => {
+      const fresh = db.prepare('SELECT * FROM refunds WHERE id = ?').get(current.id) as any;
+      if (!fresh || fresh.status === 'approved' || fresh.status === 'denied') return;
+      const freshPayment = getPaymentRow(fresh.payment_id);
+      if (freshPayment && freshPayment.status === 'paid') {
+        reversePurposeForRefund(freshPayment, fresh);
+        db.prepare("UPDATE payments SET status = 'refunded' WHERE id = ? AND status = 'paid'").run(freshPayment.id);
+        db.prepare(
+          "UPDATE refunds SET status = 'approved', admin_note = CASE WHEN admin_note IS NULL OR admin_note = '' THEN ? ELSE admin_note END, resolved_at = COALESCE(resolved_at, ?), stripe_refund_id = ?, last_error = NULL WHERE id = ? AND status IN ('requested', 'processing', 'failed')",
+        ).run('Refund approved after Stripe confirmed it.', now, stripeId || fresh.stripe_refund_id || null, fresh.id);
+        notifyUser = true;
+        notifyAmount = fresh.amount_cents;
+      } else {
+        db.prepare(
+          "UPDATE refunds SET status = 'approved', resolved_at = COALESCE(resolved_at, ?), stripe_refund_id = ?, last_error = NULL WHERE id = ? AND status IN ('requested', 'processing', 'failed')",
+        ).run(now, stripeId || fresh.stripe_refund_id || null, fresh.id);
+      }
+    });
+    tx();
+    if (notifyUser) {
+      notify(
+        current.user_id,
+        'refund_update',
+        'Refund approved',
+        `Your ${formatMoney(notifyAmount)} refund was approved. It returns to your card in 5 to 10 business days.`,
+        '/wallet',
+      );
+    }
+    return;
+  }
+
+  if (['failed', 'canceled'].includes(stripeStatus)) {
+    if (current.status === 'approved' || current.status === 'denied') return;
+    const message = `Stripe refund ${stripeStatus}.`;
+    if (payment && payment.status === 'paid') {
+      db.prepare(
+        "UPDATE refunds SET status = 'requested', last_error = ?, stripe_refund_id = COALESCE(?, stripe_refund_id), stripe_attempt = COALESCE(stripe_attempt, 0) + 1 WHERE id = ? AND status IN ('requested', 'processing', 'failed')",
+      ).run(message, stripeId || null, current.id);
+    } else {
+      db.prepare(
+        "UPDATE refunds SET status = 'failed', last_error = ?, stripe_refund_id = COALESCE(?, stripe_refund_id), stripe_attempt = COALESCE(stripe_attempt, 0) + 1 WHERE id = ? AND status IN ('processing', 'failed')",
+      ).run(message, stripeId || null, current.id);
+    }
+    return;
+  }
+
+  db.prepare(
+    "UPDATE refunds SET stripe_refund_id = COALESCE(?, stripe_refund_id), last_error = ? WHERE id = ? AND status IN ('processing', 'requested')",
+  ).run(stripeId || null, `Stripe has not confirmed this refund yet (status: ${stripeStatus || 'pending'}).`, current.id);
+}
+
+export function applyStripeRefundUpdate(stripeRefund: { id?: string; status?: string; metadata?: Record<string, any> }): void {
+  const stripeId = String(stripeRefund?.id || '');
+  let row: any = null;
+  if (stripeId) row = db.prepare('SELECT * FROM refunds WHERE stripe_refund_id = ? ORDER BY id DESC LIMIT 1').get(stripeId);
+  if (!row) {
+    const metaRefundId = Number(stripeRefund?.metadata?.refundId || 0);
+    if (metaRefundId) row = db.prepare('SELECT * FROM refunds WHERE id = ?').get(metaRefundId);
+  }
+  if (row) refreshStripeRefund(row, { id: stripeId, status: String(stripeRefund?.status || '') });
+}
+
+setStripeRefundHook(applyStripeRefundUpdate);
+
 function startStripeAutoRefund(payment: any, amountCents: number, refundId: number, attempt = 0): void {
   if (payment.provider !== 'stripe') return;
   void confirmStripeRefund(payment, amountCents, refundId, attempt)
     .then((result) => {
-      if (result.status === 'succeeded') {
-        db.prepare(
-          "UPDATE refunds SET status = 'approved', stripe_refund_id = ?, last_error = NULL, resolved_at = COALESCE(resolved_at, ?) WHERE id = ? AND status = 'processing'",
-        ).run(result.id, nowIso(), refundId);
-        return;
-      }
-      if (['failed', 'canceled'].includes(result.status)) {
-        db.prepare("UPDATE refunds SET status = 'failed', last_error = ?, stripe_attempt = COALESCE(stripe_attempt, 0) + 1 WHERE id = ? AND status = 'processing'").run(
-          `Stripe refund failed with status ${result.status}.`,
-          refundId,
-        );
-        return;
-      }
-      db.prepare("UPDATE refunds SET last_error = ? WHERE id = ? AND status = 'processing'").run(
-        `Stripe has not confirmed this refund yet (status: ${result.status}).`,
-        refundId,
-      );
+      const row = db.prepare('SELECT * FROM refunds WHERE id = ?').get(refundId);
+      if (row) refreshStripeRefund(row, result);
     })
     .catch((err) => {
       db.prepare("UPDATE refunds SET status = 'failed', last_error = ?, stripe_attempt = COALESCE(stripe_attempt, 0) + 1 WHERE id = ? AND status = 'processing'").run(
@@ -71,6 +141,51 @@ function startStripeAutoRefund(payment: any, amountCents: number, refundId: numb
         refundId,
       );
     });
+}
+
+let refundSyncRunning = false;
+let lastRefundSyncAt = 0;
+const REFUND_SYNC_MS = Math.max(5000, Number(process.env.SBS_REFUND_CHECK_MS || 300000));
+
+async function reconcilePendingStripeRefunds(): Promise<void> {
+  const stripe = stripeClient();
+  if (!stripe || refundSyncRunning) return;
+  refundSyncRunning = true;
+  try {
+    const rows = db
+      .prepare(
+        "SELECT * FROM refunds WHERE status IN ('processing', 'failed', 'requested') AND ((stripe_refund_id IS NOT NULL AND stripe_refund_id != '') OR status = 'processing') ORDER BY id DESC LIMIT 40",
+      )
+      .all() as any[];
+    for (const row of rows) {
+      try {
+        if (row.stripe_refund_id) {
+          const stripeRefund = await stripe.refunds.retrieve(row.stripe_refund_id);
+          refreshStripeRefund(row, { id: stripeRefund.id, status: String(stripeRefund.status || '') });
+          continue;
+        }
+        // Old processing refunds may not have a Stripe id yet. Find the existing refund by metadata.
+        if (row.status === 'processing') {
+          const payment = getPaymentRow(row.payment_id);
+          if (!payment || payment.provider !== 'stripe') continue;
+          const found = await confirmStripeRefund(payment, row.amount_cents, row.id, Number(row.stripe_attempt || 0));
+          refreshStripeRefund(row, found);
+        }
+      } catch (err) {
+        console.error('Stripe refund sync failed for refund', row.id, err);
+      }
+    }
+  } finally {
+    refundSyncRunning = false;
+  }
+}
+
+function maybeReconcileStripeRefunds(): void {
+  if (!stripeConfigured() || refundSyncRunning) return;
+  const now = Date.now();
+  if (now - lastRefundSyncAt < REFUND_SYNC_MS) return;
+  lastRefundSyncAt = now;
+  void reconcilePendingStripeRefunds().catch((err) => console.error('Stripe refund sync failed:', err));
 }
 
 export function paymentsMode(): 'test' | 'stripe-test' | 'live' {
@@ -2014,6 +2129,7 @@ export function runMoneyClock(): void {
       console.error('Tournament advance failed', t.id, err);
     }
   }
+  maybeReconcileStripeRefunds();
 }
 
 // ---------------------------------------------------------------------------
@@ -2388,6 +2504,7 @@ export async function resolveRefund(adminId: number, refundId: number, input: an
     }
     const claimRetry = db.prepare("UPDATE refunds SET status = 'processing', last_error = NULL WHERE id = ? AND status IN ('failed', 'processing')").run(refund.id);
     if (!claimRetry.changes) throw new HttpError(409, 'This refund is already being checked.');
+    let retryMessage = 'Stripe confirmed the refund.';
     try {
       const retryPayment = getPaymentRow(refund.payment_id);
       if (!retryPayment || retryPayment.provider !== 'stripe') throw new HttpError(409, 'This refund is not a Stripe refund.');
@@ -2399,7 +2516,11 @@ export async function resolveRefund(adminId: number, refundId: number, input: an
       } else if (['failed', 'canceled'].includes(result.status)) {
         throw new HttpError(502, `Stripe refund failed with status ${result.status}. The request is still in the queue.`);
       } else {
-        throw new HttpError(409, `Stripe has not confirmed this refund yet (status: ${result.status}). Check Stripe and try again.`);
+        // Keep the Stripe id so the webhook and the money clock can finish it without another click.
+        db.prepare(
+          "UPDATE refunds SET stripe_refund_id = ?, last_error = ?, stripe_attempt = COALESCE(stripe_attempt, 0) + 1 WHERE id = ? AND status = 'processing'",
+        ).run(result.id, `Stripe has not confirmed this refund yet (status: ${result.status}).`, refund.id);
+        retryMessage = 'Stripe has not confirmed this refund yet. It will update automatically when Stripe confirms it.';
       }
     } catch (err) {
       const message = String((err as any)?.message || 'Stripe refund failed.').slice(0, 500);
@@ -2415,7 +2536,7 @@ export async function resolveRefund(adminId: number, refundId: number, input: an
     return {
       refund: serializeRefund(retried),
       payment: retryPayment ? serializePayment(getPaymentRow(retryPayment.id)) : null,
-      message: 'Stripe confirmed the refund.',
+      message: retryMessage,
     };
   }
 
@@ -2439,20 +2560,20 @@ export async function resolveRefund(adminId: number, refundId: number, input: an
   const claim = db.prepare("UPDATE refunds SET status = 'processing', last_error = NULL WHERE id = ? AND status = 'requested'").run(refund.id);
   if (!claim.changes) throw new HttpError(409, 'This refund request is already being handled.');
 
+  let stripeRefundId: string | null = null;
   try {
     const payment = getPaymentRow(refund.payment_id);
     if (!payment || payment.status !== 'paid') throw new HttpError(409, 'This payment can no longer be refunded.');
-    let stripeRefundId: string | null = null;
     if (payment.provider === 'stripe') {
       // Wait for Stripe to confirm. The payment and refund stay unapproved until then.
       const stripeRefund = await confirmStripeRefund(payment, refund.amount_cents, refund.id, Number(refund.stripe_attempt || 0));
+      stripeRefundId = stripeRefund.id;
       if (stripeRefund.status !== 'succeeded') {
         if (['failed', 'canceled'].includes(stripeRefund.status)) {
           throw new HttpError(502, `Stripe refund failed with status ${stripeRefund.status}. The request is still in the queue.`);
         }
-        throw new HttpError(409, `Stripe has not confirmed this refund yet (status: ${stripeRefund.status}). Check Stripe and try again.`);
+        throw new HttpError(409, `Stripe has not confirmed this refund yet (status: ${stripeRefund.status}). It will update automatically when Stripe confirms it.`);
       }
-      stripeRefundId = stripeRefund.id;
     }
     const tx = db.transaction(() => {
       const currentRefund = db.prepare('SELECT * FROM refunds WHERE id = ?').get(refund.id) as any;
@@ -2468,7 +2589,9 @@ export async function resolveRefund(adminId: number, refundId: number, input: an
     tx();
   } catch (err) {
     const message = String((err as any)?.message || 'Stripe refund failed.').slice(0, 500);
-    db.prepare("UPDATE refunds SET status = 'requested', last_error = ?, stripe_attempt = COALESCE(stripe_attempt, 0) + 1 WHERE id = ? AND status = 'processing'").run(message, refund.id);
+    db.prepare(
+      "UPDATE refunds SET status = 'requested', last_error = ?, stripe_refund_id = COALESCE(?, stripe_refund_id), stripe_attempt = COALESCE(stripe_attempt, 0) + 1 WHERE id = ? AND status = 'processing'",
+    ).run(message, stripeRefundId, refund.id);
     if (err instanceof HttpError) throw err;
     throw new HttpError(502, `Stripe refund failed: ${message}. The request is still in the queue.`);
   }

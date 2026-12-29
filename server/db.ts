@@ -442,6 +442,8 @@ CREATE TABLE IF NOT EXISTS dispute_holds (
 CREATE INDEX IF NOT EXISTS idx_dispute_holds_user ON dispute_holds(user_id, status);
 CREATE INDEX IF NOT EXISTS idx_dispute_holds_dispute ON dispute_holds(dispute_id, status);
 `);
+ensureColumn('stripe_disputes', 'handling_note', 'TEXT');
+ensureColumn('stripe_disputes', 'entry_snapshot', 'TEXT');
 
 // Schema upgrades for databases created by earlier stages.
 function ensureColumn(table: string, column: string, definition: string): void {

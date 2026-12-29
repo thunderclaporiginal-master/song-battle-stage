@@ -5,6 +5,7 @@ import { db, nowIso, parseJson } from './db.ts';
 import { APP_URL, STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET } from './config.ts';
 import { HttpError } from './errors.ts';
 import { handleStripeDisputeEvent } from './disputes.ts';
+import { runStripeRefundHook } from './hooks.ts';
 
 // ---------------------------------------------------------------------------
 // Real Stripe Checkout wiring.
@@ -372,6 +373,15 @@ async function handleStripeEvent(event: Stripe.Event): Promise<void> {
   if (event.type.startsWith('charge.dispute.')) {
     const stripe = stripeClient();
     await handleStripeDisputeEvent(event, stripe);
+    return;
+  }
+  if (event.type === 'charge.refund.updated' || event.type === 'refund.updated' || event.type === 'refund.failed' || event.type === 'refund.created') {
+    const refundObj = event.data.object as any;
+    runStripeRefundHook({
+      id: String(refundObj.id || ''),
+      status: String(refundObj.status || ''),
+      metadata: refundObj.metadata && typeof refundObj.metadata === 'object' ? refundObj.metadata : {},
+    });
   }
 }
 

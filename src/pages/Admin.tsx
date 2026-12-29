@@ -251,6 +251,7 @@ interface StripeDispute {
   heldCents: number;
   shortfallCents: number;
   alreadyPaidOut: boolean;
+  handlingNote: string;
   outcome: string | null;
   createdAt: string;
   updatedAt: string;
@@ -451,6 +452,7 @@ function MoneyQueue() {
                   ) : (
                     <p className="admin-details">No unpaid creator earnings are tied to this payment.</p>
                   )}
+                  {d.handlingNote && <p className="admin-reason">{d.handlingNote}</p>}
                   {d.closedAt && <p className="admin-details">Closed: {d.outcome || d.status} · {timeAgo(d.closedAt)}</p>}
                 </div>
               </div>

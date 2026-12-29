@@ -20,3 +20,22 @@ export function runBattleFinalizedHook(battleId: number): void {
     }
   }
 }
+
+type StripeRefundHook = (refund: { id: string; status: string; metadata?: Record<string, string> }) => void;
+
+const stripeRefundHooks: StripeRefundHook[] = [];
+
+export function setStripeRefundHook(fn: StripeRefundHook): void {
+  stripeRefundHooks.length = 0;
+  stripeRefundHooks.push(fn);
+}
+
+export function runStripeRefundHook(refund: { id: string; status: string; metadata?: Record<string, string> }): void {
+  for (const hook of stripeRefundHooks) {
+    try {
+      hook(refund);
+    } catch (err) {
+      console.error('Stripe refund hook failed:', err);
+    }
+  }
+}
