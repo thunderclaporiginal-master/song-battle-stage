@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, Navigate } from 'react-router-dom';
 import { AlertTriangle, Check, Database, FileText, Flag, Globe2, HandCoins, Lock, Megaphone, MessageSquare, Radio, RefreshCw, ShieldAlert, Trash2, Undo2, UserX, Wallet, X } from 'lucide-react';
 import { api, errorMessage, formatCents, timeAgo } from '../api';
 import { useAuth } from '../auth';
@@ -1215,7 +1215,7 @@ function CopyrightAgentSettings() {
   );
 }
 
-export default function Admin() {
+export default function Admin({ embedded = false }: { embedded?: boolean } = {}) {
   const { user, loading: authLoading } = useAuth();
   const [view, setView] = useState<'review' | 'money' | 'stage4' | 'email' | 'copyright' | 'poster' | 'backup'>('review');
 
@@ -1248,17 +1248,21 @@ export default function Admin() {
     );
   }
 
+  if (!embedded) {
+    return <Navigate to="/me" replace />;
+  }
+
   return (
-    <div className="container section stage2-page admin-page">
+    <div className="team-admin-tools section stage2-page admin-page">
       <div className="section-head">
         <div>
           <span className="section-kicker">
             <ShieldAlert size={14} /> Song Face-Off Team
           </span>
-          <h2 className="display section-title">SONG FACE-OFF TEAM</h2>
+          <h2 className="display section-title">HUMAN REVIEW QUEUE</h2>
         </div>
         <p className="section-sub">
-          Run the stage from here. The human review queue is first: flagged songs, flagged chat, category cheating, genre cheating, and copyright claims land here. A first report never auto-bans. A human decides.
+          Flagged songs, flagged chat, category cheating, genre cheating, and copyright claims land here. A first report never auto-bans. A human decides.
         </p>
       </div>
 

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   ArrowRight,
@@ -15,6 +15,7 @@ import {
   LogOut,
   Mic2,
   Save,
+  ShieldAlert,
   ShoppingBag,
   Sparkles,
   Star,
@@ -38,6 +39,8 @@ import type { Profile, Song } from '../types';
 import { CATEGORY_META } from '../types';
 
 const TEST_CARD = '4242 4242 4242 4242';
+
+const TeamTools = lazy(() => import('./Admin'));
 
 export default function ProfilePage() {
   const params = useParams();
@@ -630,6 +633,18 @@ export default function ProfilePage() {
             )}
           </div>
         </div>
+
+        {isOwn && p.role === 'admin' && user?.role === 'admin' && (
+          <Suspense
+            fallback={
+              <div className="section song-state">
+                <h2 className="display">LOADING SONG FACE-OFF TEAM…</h2>
+              </div>
+            }
+          >
+            <TeamTools embedded />
+          </Suspense>
+        )}
 
         {isOwn && pwOpen && (
           <div className="card aside-card profile-password-card">
