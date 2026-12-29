@@ -8,6 +8,7 @@ import {
   ChevronDown,
   Home,
   LogOut,
+  Mail,
   Megaphone,
   Menu,
   Mic2,
@@ -15,6 +16,7 @@ import {
   Sparkles,
   Music2,
   PlusCircle,
+  Receipt,
   ShieldAlert,
   Swords,
   Trophy,
@@ -58,7 +60,7 @@ export default function Layout() {
   );
   const navigate = useNavigate();
   // The fixed bottom bar covers login fields and demo buttons on phones, so hide it on auth pages.
-  const isAuthPage = ['/login', '/register', '/forgot-password', '/reset-password'].includes(location.pathname);
+  const isAuthPage = ['/login', '/register', '/forgot-password', '/reset-password', '/verify-email'].includes(location.pathname);
 
   // Mark auth routes on <html> so their scroll padding can match the login layout.
   useEffect(() => {
@@ -296,6 +298,9 @@ export default function Layout() {
                   <NavLink to="/sponsors" className="dropdown-item" role="menuitem">
                     <Megaphone size={16} /> Sponsor slots
                   </NavLink>
+                  <NavLink to="/pricing" className="dropdown-item" role="menuitem">
+                    <Receipt size={16} /> Pricing
+                  </NavLink>
                   {user?.role === 'admin' && (
                     <NavLink to="/admin" className="dropdown-item" role="menuitem">
                       <ShieldAlert size={16} /> Review queue
@@ -490,6 +495,9 @@ export default function Layout() {
             <Link to="/pro" className="mobile-drawer-link">
               <BadgeCheck size={18} /> Creator Pro
             </Link>
+            <Link to="/pricing" className="mobile-drawer-link">
+              <Receipt size={18} /> Pricing
+            </Link>
             <Link to="/upload" className="mobile-drawer-link">
               <PlusCircle size={18} /> Upload a song
             </Link>
@@ -521,6 +529,16 @@ export default function Layout() {
         )}
       </header>
 
+      {user && user.emailVerified === false && location.pathname !== '/verify-email' && (
+        <div className="verify-banner" role="status">
+          <Mail size={15} />
+          <span>
+            Verify your email to vote.{' '}
+            <Link to="/verify-email">Verify email</Link>
+          </span>
+        </div>
+      )}
+
       <main className="site-main">
         <Outlet />
       </main>
@@ -538,6 +556,7 @@ export default function Layout() {
             <Link to="/pro">Creator Pro</Link>
             <Link to="/fan-pass">Fan Pass</Link>
             <Link to="/sponsors">Sponsor slots</Link>
+            <Link to="/pricing">Pricing</Link>
             <Link to="/terms">Terms of Service</Link>
             <Link to="/privacy">Privacy Policy</Link>
             <Link to="/rules">Community Rules</Link>

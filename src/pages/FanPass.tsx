@@ -180,7 +180,10 @@ export default function FanPass() {
             <h1 className="display section-title">FAN PASS</h1>
           </div>
           <p className="section-sub">
-            {price}/month{localTest ? ' in test mode' : ''}. {FANPASS_RULE}
+            Extra perks for fans. Voting is always free.{localTest ? ' Test mode only: no real money moves.' : ''} {FANPASS_RULE}{' '}
+            <Link to="/pricing" className="text-link">
+              See all pricing
+            </Link>
           </p>
           <PageArt name="fan-pass" />
         </div>
@@ -205,7 +208,7 @@ export default function FanPass() {
               <span className="section-kicker">
                 <BadgeCheck size={14} /> Fan Pass
               </span>
-              <h2 className="display m3-plan-title">FAN PASS · {price}/MONTH</h2>
+              <h2 className="display m3-plan-title">FAN PASS · {price} / month</h2>
               {data.active && user?.hasFanPass ? (
                 <span className="meta-chip gold-chip">
                   <Check size={13} /> Active until {dateText(data.until)}
@@ -214,6 +217,7 @@ export default function FanPass() {
                 <span className="meta-chip">Not active</span>
               )}
             </div>
+            <p className="muted small">Renews monthly until you cancel. Cancel any time before renewal.</p>
             <ul className="m3-benefits">
               {data.perks.map((perk) => (
                 <li key={perk.key}>
@@ -253,12 +257,12 @@ export default function FanPass() {
                   <p className="field-hint">Secure checkout by Stripe. Cards are never stored on Song Face-Off.</p>
                 )}
                 <button type="submit" className="btn btn-gold btn-block" disabled={busy}>
-                  <CreditCard size={16} /> {busy ? 'Starting Fan Pass…' : `Get Fan Pass · ${price}/month${localTest ? ' (test mode)' : ''}`}
+                  <CreditCard size={16} /> {busy ? 'Starting Fan Pass…' : `Get Fan Pass${localTest ? ' (test mode)' : ''}`}
                 </button>
                 <PayLegalLinks />
                 <p className="field-hint">
                   {localTest ? 'Test mode only. 4242 4242 4242 4242 pays. 4000 0000 0000 0002 tests a failed payment. No real money moves. ' : ''}Your pass lasts{' '}
-                  {data.days} days.
+                  {data.days} day{data.days === 1 ? '' : 's'}.
                 </p>
               </form>
             ) : (

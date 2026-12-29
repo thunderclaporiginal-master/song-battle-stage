@@ -436,7 +436,6 @@ export default function Stage() {
                 Artist B · {reveal.score.b} {voteWord(reveal.score.b)}
               </span>
             </div>
-            {reveal.tieBreak && <p className="stage-reveal-note">Tie-break: {reveal.tieBreak}</p>}
             <p className="stage-reveal-next">Next battle loading…</p>
             <div className="stage-footer">SONG FACE-OFF · one fan, one vote</div>
           </section>

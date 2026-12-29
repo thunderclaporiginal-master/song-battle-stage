@@ -6,6 +6,23 @@ import PageArt from '../components/PageArt';
 import { CATEGORIES_RULE, VOTE_RULE } from '../ruleCopy';
 import type { GenreOverview } from '../types';
 
+function genreIsActive(g: GenreOverview): boolean {
+  return (g.stats?.creators || 0) + (g.stats?.songs || 0) + (g.stats?.liveBattles || 0) > 0;
+}
+
+function sortActiveGenres(list: GenreOverview[]): GenreOverview[] {
+  return [...list].sort(
+    (a, b) =>
+      b.stats.liveBattles - a.stats.liveBattles ||
+      b.stats.songs - a.stats.songs ||
+      b.stats.creators - a.stats.creators,
+  );
+}
+
+function plural(n: number, one: string, many: string): string {
+  return `${n} ${n === 1 ? one : many}`;
+}
+
 export default function Genres() {
   const [genres, setGenres] = useState<GenreOverview[]>([]);
   const [loading, setLoading] = useState(true);
@@ -27,6 +44,11 @@ export default function Genres() {
       active = false;
     };
   }, []);
+
+  const activeGenres = genres.filter(genreIsActive);
+  const hasActiveGenres = activeGenres.length > 0;
+  const mainGenres = hasActiveGenres ? sortActiveGenres(activeGenres) : genres;
+  const emptyGenres = hasActiveGenres ? genres.filter((g) => !genreIsActive(g)) : [];
 
   return (
     <div className="container section stage2-page">
@@ -68,8 +90,10 @@ export default function Genres() {
           ))}
         </div>
       ) : (
+        <>
+        {mainGenres.length > 0 && (
         <div className="genre-grid">
-          {genres.map((g) => (
+          {mainGenres.map((g) => (
             <div key={g.genre} className="card genre-card">
               <div className="genre-card-head">
                 <h3 className="display">{g.genre}</h3>
@@ -80,17 +104,25 @@ export default function Genres() {
                 )}
               </div>
               <p className="genre-blurb">{g.blurb}</p>
-              <div className="genre-stats">
-                <span>
-                  <Mic2 size={13} /> {g.stats.creators} creators
-                </span>
-                <span>
-                  <Music2 size={13} /> {g.stats.songs} songs
-                </span>
-                <span>
-                  <Radio size={13} /> {g.stats.liveBattles} live
-                </span>
-              </div>
+              {(g.stats.creators > 0 || g.stats.songs > 0 || g.stats.liveBattles > 0) && (
+                <div className="genre-stats">
+                  {g.stats.creators > 0 && (
+                    <span>
+                      <Mic2 size={13} /> {plural(g.stats.creators, 'creator', 'creators')}
+                    </span>
+                  )}
+                  {g.stats.songs > 0 && (
+                    <span>
+                      <Music2 size={13} /> {plural(g.stats.songs, 'song', 'songs')}
+                    </span>
+                  )}
+                  {g.stats.liveBattles > 0 && (
+                    <span>
+                      <Radio size={13} /> {plural(g.stats.liveBattles, 'live battle', 'live battles')}
+                    </span>
+                  )}
+                </div>
+              )}
               {g.champion ? (
                 <Link to={`/u/${g.champion.userId}`} className="genre-champion">
                   <Crown size={15} />
@@ -115,6 +147,20 @@ export default function Genres() {
             </div>
           ))}
         </div>
+        )}
+        {emptyGenres.length > 0 && (
+          <details className="more-genres" style={{ marginTop: 18 }}>
+            <summary style={{ cursor: 'pointer', fontWeight: 600 }}>More genres</summary>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px 14px', marginTop: 12 }}>
+              {emptyGenres.map((g) => (
+                <Link key={g.genre} to={`/genres/${g.slug}`} className="text-link">
+                  {g.genre} <ArrowRight size={13} />
+                </Link>
+              ))}
+            </div>
+          </details>
+        )}
+        </>
       )}
     </div>
   );

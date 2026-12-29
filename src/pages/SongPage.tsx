@@ -30,7 +30,7 @@ import { goToCheckout, isLocalTestMode, PayLegalLinks, usePaymentMode } from '..
 import AudioPlayer from '../components/AudioPlayer';
 import ShareMenu from '../components/ShareMenu';
 import SongCover from '../components/SongCover';
-import { FEE_RULE, PLACEMENT_RULE } from '../ruleCopy';
+import { PLACEMENT_RULE } from '../ruleCopy';
 import type { Battle, QueueEntry, SongDetail } from '../types';
 import { CATEGORY_META } from '../types';
 
@@ -480,7 +480,7 @@ export default function SongPage() {
                 <Play size={18} />
               </span>
               <strong>{song.plays || 0}</strong>
-              <small>Plays</small>
+              <small>{(song.plays || 0) === 1 ? 'Play' : 'Plays'}</small>
             </div>
             <div className="stat-card card">
               <span className="stat-icon">
@@ -532,7 +532,7 @@ export default function SongPage() {
                         {h.openGenreUsed ? ' · Open Genre' : ''}
                         {h.isLive
                           ? ` · in progress · ${Math.max(0, new Date(h.endsAt).getTime() - Date.now()) > 0 ? 'ends ' + new Date(h.endsAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : 'finalizing'}`
-                          : ` · ${h.myScore ?? 0}–${h.opponentScore ?? 0} votes · ${h.finishedAt ? new Date(h.finishedAt).toLocaleDateString() : 'finished'}`}
+                          : ` · ${h.myScore ?? 0}–${h.opponentScore ?? 0} vote${((h.myScore ?? 0) + (h.opponentScore ?? 0)) === 1 ? '' : 's'} · ${h.finishedAt ? new Date(h.finishedAt).toLocaleDateString() : 'finished'}`}
                       </small>
                       {h.matchReason && (
                         <em>
@@ -629,7 +629,8 @@ export default function SongPage() {
                       <>
                         <p>
                           <strong>Your first regular battle is free.</strong> No card is needed for this battle. Then{' '}
-                          {formatCents(pricing.battleEntryCents)} per battle. {FEE_RULE} Fans join free to chat and vote.{localTest ? ' Test mode only: no real money moves.' : ''}
+                          {formatCents(pricing.battleEntryCents)} per battle. Fans join free to chat and vote.{localTest ? ' Test mode only: no real money moves.' : ''}{' '}
+                          <Link to="/pricing" className="text-link">See all pricing</Link>
                         </p>
                         <p className="field-hint">
                           Leaving the queue before a match gives your free first battle back. A free battle never buys votes or wins.

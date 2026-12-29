@@ -58,6 +58,7 @@ import {
 } from './social.ts';
 import { createReport, getAdminQueue, resolveReport } from './moderation.ts';
 import { backupConfigured, backupRepo, listBackups, runDatabaseBackup } from './backup.ts';
+import { getCopyrightAgent, setCopyrightAgent } from './settings.ts';
 import {
   bookFeaturedSlot,
   buyStoreSong,
@@ -96,6 +97,7 @@ import { labelNoteFor } from '../shared/labelHelper.ts';
 import { publicLyrics } from '../shared/lyrics.ts';
 import { broadcast } from './bus.ts';
 import { captureCheckoutSpec, confirmCheckoutSession, createPortalSession, createStripeCheckout, registerPurpose, stripeConfigured } from './checkout.ts';
+import { emailVerificationRequired, issueEmailVerification, verifyEmailToken } from './verification.ts';
 import { getNoticeStatus, getTonightCalendar, listEmailOutbox, queueAdminTestEmail, queueEmail, sendLoginCodeEmail, sendTestNotice, setNoticePrefs, subscribeThisDevice, unsubscribeThisDevice } from './stage5.ts';
 import { PRICING } from './config.ts';
 import {
@@ -251,8 +253,21 @@ api.post(
       }
     }
 
+    let verificationSent = false;
+    if (emailVerificationRequired()) {
+      const issued = await issueEmailVerification(userId, { force: true });
+      verificationSent = issued.sent;
+    } else {
+      // Local runs without an e-mail sender verify at sign-up so local voting still works.
+      db.prepare('UPDATE users SET email_verified_at = ? WHERE id = ?').run(now, userId);
+    }
     const user = getUserById(userId);
-    res.status(201).json({ token: signToken(userId), user: safeUser(user, true) });
+    const message = user.email_verified_at
+      ? 'Account created.'
+      : verificationSent
+        ? 'Account created. Check your email and open the verification link before you vote.'
+        : 'Account created. We could not send the verification email yet. Open Verify email to send it again.';
+    res.status(201).json({ token: signToken(userId), user: safeUser(user, true), verificationSent, message });
   }),
 );
 
@@ -330,6 +345,38 @@ api.post(
     }
     db.prepare('UPDATE users SET last_active_at = ? WHERE id = ?').run(nowIso(), user.id);
     res.json({ token: signToken(user.id), user: safeUser(user, true) });
+  }),
+);
+
+// Verify the e-mail link from a new account. The link works once and ends in 24 hours.
+api.post(
+  '/auth/verify-email',
+  ah((req, res) => {
+    const userId = verifyEmailToken(String(req.body?.token || ''));
+    const user = getUserById(userId);
+    res.json({
+      ok: true,
+      message: 'Email verified. You can vote now.',
+      ...(req.user?.id === userId && user ? { user: safeUser(user, true) } : {}),
+    });
+  }),
+);
+
+// Send a new verification e-mail for a logged-in account that has not verified yet.
+api.post(
+  '/auth/verification/resend',
+  requireAuth,
+  ah(async (req, res) => {
+    const user = getUserById(req.user.id);
+    if (!user) throw new HttpError(401, 'Log in to verify your email.');
+    if (user.email_verified_at) {
+      res.json({ ok: true, message: 'Your email is already verified.' });
+      return;
+    }
+    const issued = await issueEmailVerification(user.id);
+    if (issued.retryAfterSec) throw new HttpError(429, `Please wait ${issued.retryAfterSec} seconds before sending another email.`);
+    if (!issued.sent) throw new HttpError(502, 'We could not send the verification email. Try again in a minute.');
+    res.json({ ok: true, message: `We sent a verification email to ${user.email}.` });
   }),
 );
 
@@ -1240,8 +1287,8 @@ api.post(
 api.post(
   '/admin/money/refunds/:id/resolve',
   requireRole('admin'),
-  ah((req, res) => {
-    res.json(resolveRefund(req.user.id, Number(req.params.id), req.body));
+  ah(async (req, res) => {
+    res.json(await resolveRefund(req.user.id, Number(req.params.id), req.body));
   }),
 );
 
@@ -1264,6 +1311,31 @@ api.post(
 // ---------------------------------------------------------------------------
 // Stage 3 fixes: test prices, share links, Artist Store, promotion
 // ---------------------------------------------------------------------------
+// Public Copyright page details. The owner fills these in from Admin.
+api.get('/copyright', ah((_req, res) => {
+  const agent = getCopyrightAgent();
+  res.json({
+    agent: { name: agent.name, address: agent.address, phone: agent.phone, email: agent.email },
+    configured: agent.configured,
+  });
+}));
+
+api.get(
+  '/admin/site-settings/copyright',
+  requireRole('admin'),
+  ah((_req, res) => {
+    res.json({ agent: getCopyrightAgent() });
+  }),
+);
+
+api.post(
+  '/admin/site-settings/copyright',
+  requireRole('admin'),
+  ah((req, res) => {
+    res.json(setCopyrightAgent(req.body || {}));
+  }),
+);
+
 api.get('/pricing', ah((req, res) => {
   res.json({
     battleEntryCents: PRICING.battleEntryCents,

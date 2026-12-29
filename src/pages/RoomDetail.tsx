@@ -20,7 +20,7 @@ import {
 import { api, countdown, errorMessage, formatCents, timeAgo } from '../api';
 import { useAuth } from '../auth';
 import { goToCheckout, isLocalTestMode, PayLegalLinks, usePaymentMode } from '../payments';
-import { FEE_RULE, ROOM_DETAILS, ROOM_RULE } from '../ruleCopy';
+import { HOST_PRICE_RULE, ROOM_DETAILS, ROOM_RULE } from '../ruleCopy';
 import { socket } from '../socket';
 import ShareMenu from '../components/ShareMenu';
 import ChatPanel from '../components/ChatPanel';
@@ -416,8 +416,11 @@ export default function RoomDetail() {
             <span className="meta-chip">{waitingEntries.length} waiting</span>
           </div>
           <p className="field-hint room-rule">
-            <ShieldCheck size={14} /> {room.rules} Blind vote, reveal after vote, listen 20 seconds to each song to unlock a vote. {ROOM_RULE} {ROOM_DETAILS}
-            Entry fees go to the host minus card fees. Platform keeps the room fee.
+            <ShieldCheck size={14} /> {room.rules} Blind vote, reveal after vote, listen 20 seconds to each song to unlock a vote. {ROOM_RULE} {ROOM_DETAILS}{' '}
+            {HOST_PRICE_RULE} Entry fees minus card fees go to the host wallet; the platform keeps the room rent.{' '}
+            <Link to="/pricing" className="text-link">
+              See all pricing
+            </Link>
           </p>
         </section>
 
@@ -446,7 +449,7 @@ export default function RoomDetail() {
             </div>
             <p className="field-hint">
               Revenue = room fee {formatCents(analytics.roomFeeCents)} (platform) + entry gross {formatCents(analytics.entryGrossCents)} (host). Host payout
-              records: {formatCents(analytics.hostPayoutCents)}.{localTest ? ' Test mode only.' : ''}
+              records: {formatCents(analytics.hostPayoutCents)}. Host earnings wait 7 days before a payout request.{localTest ? ' Test mode only.' : ''}
             </p>
             <div className="room-payouts">
               <div className="section-kicker">
@@ -486,7 +489,7 @@ export default function RoomDetail() {
                 <>
                   <p className="muted small">
                     {waitingEntries.length >= 2
-                      ? `${waitingEntries.length} entries are waiting. Start the night to pair them into automatic battles.`
+                      ? `${waitingEntries.length} ${waitingEntries.length === 1 ? 'entry is' : 'entries are'} waiting. Start the night to pair them into automatic battles.`
                       : 'At least 2 waiting entries are needed to start the night.'}
                   </p>
                   <div className="m3-pay-row">
@@ -536,9 +539,9 @@ export default function RoomDetail() {
                         <span className="muted small">
                           {b.status === 'live'
                             ? b.totalVotes > 0
-                              ? `${b.totalVotes} votes cast · ${left > 0 ? countdown(left) + ' left' : 'revealing…'}`
+                              ? `${b.totalVotes} vote${b.totalVotes === 1 ? '' : 's'} cast · ${left > 0 ? countdown(left) + ' left' : 'revealing…'}`
                               : `Scores hidden until you vote · ${left > 0 ? countdown(left) + ' left' : 'revealing…'}`
-                            : `${b.totalVotes} votes · final`}
+                            : `${b.totalVotes} vote${b.totalVotes === 1 ? '' : 's'} · final`}
                         </span>
                       </Link>
                     );
@@ -596,7 +599,7 @@ export default function RoomDetail() {
                     {room.entryPriceCents > 0 && <PayLegalLinks />}
                     <p className="field-hint">
                       {localTest ? 'Test mode only. 4242 4242 4242 4242 pays. ' : ''}Your song waits for the host to start the night. Entry fees go to the host minus card fees; the platform keeps
-                      only the room fee. {FEE_RULE} Money never buys votes or wins.
+                      only the room fee. Money never buys votes or wins.
                     </p>
                   </form>
                 ) : (

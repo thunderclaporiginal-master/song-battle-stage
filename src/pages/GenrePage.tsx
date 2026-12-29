@@ -23,9 +23,9 @@ function BattleRow({ battle }: { battle: Battle }) {
         </strong>
         <small>
           {battle.status === 'live'
-            ? `Live · ${battle.totalVotes} votes · ends in ${left > 0 ? countdown(left) : 'moments'}`
+            ? `Live · ${battle.totalVotes} vote${battle.totalVotes === 1 ? '' : 's'} · ends in ${left > 0 ? countdown(left) : 'moments'}`
             : winner
-              ? `Winner: ${winner.title} · ${battle.score?.a ?? 0}–${battle.score?.b ?? 0} votes · ${timeAgo(battle.finishedAt || battle.endsAt)}`
+              ? `Winner: ${winner.title} · ${battle.score?.a ?? 0}–${battle.score?.b ?? 0} vote${(battle.score?.total ?? 0) === 1 ? '' : 's'} · ${timeAgo(battle.finishedAt || battle.endsAt)}`
               : 'Battle ended'}
           {battle.openGenreUsed ? ' · Open Genre' : ''}
         </small>
@@ -127,10 +127,10 @@ export default function GenrePage() {
             <p className="genre-page-blurb">{data.blurb}</p>
             <div className="genre-stats">
               <span>
-                <Mic2 size={14} /> {data.stats.creators} creators
+                <Mic2 size={14} /> {data.stats.creators} creator{data.stats.creators === 1 ? '' : 's'}
               </span>
               <span>
-                <Music2 size={14} /> {data.stats.songs} active songs
+                <Music2 size={14} /> {data.stats.songs} active song{data.stats.songs === 1 ? '' : 's'}
               </span>
               <span>
                 <Radio size={14} /> {data.stats.liveBattles} live battle{data.stats.liveBattles === 1 ? '' : 's'}

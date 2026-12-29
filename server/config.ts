@@ -88,7 +88,7 @@ export const PRICING = {
   minTipCents: 100,
   maxTipCents: 50000,
   minPayoutCents: 1000,
-  // New earnings from tips, song sales, and prizes wait this many days before a payout request.
+  // New earnings from tips, song sales, prizes, and room host payouts wait this many days before a payout request.
   payoutHoldDays: Number(process.env.SBS_PAYOUT_HOLD_DAYS ?? 7),
   featured: {
     feature_24h: { hours: 24, cents: 499, label: 'Spotlight · 24 hours', blurb: 'Homepage spotlight for 24 hours.', primeTime: false },
@@ -114,7 +114,11 @@ export const WEEKEND = {
   defaultEntryFeeCents: 500,
   maxEntryFeeCents: 10000,
 };
+// Payout methods for test modes only. Live mode uses LIVE_PAYOUT_METHODS.
 export const PAYOUT_METHODS = ['bank_test', 'paypal', 'cashapp'] as const;
+// Real payout methods in live mode. The stage team sends the money through the
+// chosen method and records the transfer reference. The app does not send payouts by itself.
+export const LIVE_PAYOUT_METHODS = ['paypal_live', 'cashapp_live'] as const;
 export const TEST_CARD_OK = '4242424242424242';
 export const TEST_CARD_DECLINE = '4000000000000002';
 

@@ -112,7 +112,10 @@ export async function deliverEmail(id: number): Promise<void> {
   const key = RESEND_API_KEY();
   if (!key) return;
   // Password reset mail is not a notice, so it does not get the notices footer.
-  const footer = row.kind === 'password_reset' || row.kind === 'login_code' ? '' : '\n\nYou get this because you turned on e-mail notices. Turn them off on the Tonight page.';
+  const footer =
+    row.kind === 'password_reset' || row.kind === 'login_code' || row.kind === 'email_verification'
+      ? ''
+      : '\n\nYou get this because you turned on e-mail notices. Turn them off on the Tonight page.';
   const text = row.link ? `${row.body}\n\nOpen: ${siteBase()}${row.link}${footer}` : `${row.body}${footer}`;
   try {
     const res = await fetch('https://api.resend.com/emails', {
@@ -130,6 +133,26 @@ export async function deliverEmail(id: number): Promise<void> {
   } catch (err: any) {
     db.prepare("UPDATE email_outbox SET status = 'failed', error = ? WHERE id = ?").run(String(err?.message || 'E-mail sender did not answer.').slice(0, 200), id);
   }
+}
+
+// Verification e-mail for new accounts. The link works once and ends in 24 hours.
+export async function sendVerificationEmail(user: { id: number; email?: string; name?: string }, token: string): Promise<boolean> {
+  if (!user?.email) return false;
+  const link = `/verify-email?token=${encodeURIComponent(token)}`;
+  const info = db
+    .prepare("INSERT INTO email_outbox (user_id, email, kind, subject, body, link, status, created_at) VALUES (?, ?, 'email_verification', ?, ?, ?, 'queued', ?)")
+    .run(
+      user.id,
+      user.email,
+      'Verify your email for Song Face-Off',
+      `Hi ${user.name},\n\nOpen this link to verify your email for Song Face-Off. You need a verified email before you can vote.`,
+      link,
+      nowIso(),
+    );
+  const id = Number(info.lastInsertRowid);
+  await deliverEmail(id);
+  const row = db.prepare('SELECT status FROM email_outbox WHERE id = ?').get(id) as any;
+  return row?.status === 'sent';
 }
 
 // Login code e-mail for owner (admin) accounts. Sent right away; the reply
@@ -320,13 +343,13 @@ export function notifyRoomNightLive(): number {
         fan,
         'room_live',
         `${room.name} night is live!`,
-        `Night #${night.number} just started in ${room.name} with ${night.entries_count} entries. Watch the battles and vote free.`,
+        `Night #${night.number} just started in ${room.name} with ${night.entries_count} ${night.entries_count === 1 ? 'entry' : 'entries'}. Watch the battles and vote free.`,
         `/rooms/${room.slug}`,
       );
       sent += 1;
     }
     if (host && host.notify_email && host.email) {
-      queueEmail(host, 'room_host', `${room.name} Night #${night.number} is live`, `Hi ${host.name},\n\nNight #${night.number} is live in ${room.name} with ${night.entries_count} entries. Share the room link to bring in more fans.`, `/rooms/${room.slug}`);
+      queueEmail(host, 'room_host', `${room.name} Night #${night.number} is live`, `Hi ${host.name},\n\nNight #${night.number} is live in ${room.name} with ${night.entries_count} ${night.entries_count === 1 ? 'entry' : 'entries'}. Share the room link to bring in more fans.`, `/rooms/${room.slug}`);
     }
   }
   return sent;

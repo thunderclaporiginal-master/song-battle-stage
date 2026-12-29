@@ -30,8 +30,10 @@ const Stage = lazy(() => import('./pages/Stage'));
 const Tonight = lazy(() => import('./pages/Tonight'));
 const Legal = lazy(() => import('./pages/Legal'));
 const PasswordReset = lazy(() => import('./pages/PasswordReset'));
+const VerifyEmail = lazy(() => import('./pages/VerifyEmail'));
 const PaymentComplete = lazy(() => import('./pages/PaymentComplete'));
 const StoreLanding = lazy(() => import('./pages/StoreLanding'));
+const Pricing = lazy(() => import('./pages/Pricing'));
 
 function PageLoading() {
   return (
@@ -53,6 +55,7 @@ export default function App() {
           <Route element={<Layout />}>
             <Route path="/" element={<Home />} />
             <Route path="/login" element={<Login mode="login" />} />
+            <Route path="/verify-email" element={<VerifyEmail />} />
             <Route path="/register" element={<Login mode="register" />} />
             <Route path="/signup" element={<Navigate to="/register" replace />} />
             <Route path="/sponsor" element={<Navigate to="/sponsors" replace />} />
@@ -74,6 +77,7 @@ export default function App() {
             <Route path="/creator-pro" element={<Navigate to="/pro" replace />} />
             <Route path="/store/payouts/connect" element={<StoreConnect />} />
             <Route path="/store" element={<StoreLanding />} />
+            <Route path="/pricing" element={<Pricing />} />
             <Route path="/artist-store" element={<StoreLanding />} />
             <Route path="/payment/complete" element={<PaymentComplete />} />
             <Route path="/fan-pass" element={<FanPass />} />

@@ -18,6 +18,7 @@ import { api, cleanErrorMessage, errorMessage, formatCents, timeAgo } from '../a
 import PageArt from '../components/PageArt';
 import { useAuth } from '../auth';
 import type { WalletData, WalletPayment, WalletPayout } from '../types';
+import { PAYOUT_PROCESS_RULE } from '../ruleCopy';
 
 const LEDGER_LABELS: Record<string, string> = {
   tip: 'Tip received',
@@ -41,12 +42,13 @@ const LEDGER_LABELS: Record<string, string> = {
   sale_refund: 'Song sale refund',
   promotion_purchase: 'Song or battle promotion',
   promotion_refund: 'Promotion refund',
-  payout_paid: 'Automatic payout paid',
+  payout_paid: 'Automatic test payout paid',
   fan_pass: 'Fan Pass monthly plan',
   sponsor_purchase: 'Sponsor slot purchase',
   room_fee: 'White-label battle room fee',
   room_entry: 'Room battle entry',
   room_payout: 'Room host payout',
+  chargeback_clawback: 'Chargeback clawback',
 };
 
 const PAYOUT_STATUS_LABEL: Record<string, string> = {
@@ -55,10 +57,13 @@ const PAYOUT_STATUS_LABEL: Record<string, string> = {
   cancelled: 'Cancelled · money returned',
   rejected: 'Rejected',
   disputed: 'Disputed · in review queue',
+  recorded: 'Earnings record · not paid out',
 };
 
 const REFUND_STATUS_LABEL: Record<string, string> = {
   requested: 'Refund waiting in review queue',
+  processing: 'Refund processing',
+  failed: 'Refund failed · waiting for admin retry',
   approved: 'Refund approved',
   denied: 'Refund denied',
 };
@@ -84,7 +89,7 @@ function ReceiptCard({ p, onRefund, busy }: { p: WalletPayment; onRefund: (p: Wa
         <div className="m3-receipt-amount">
           <strong>{formatCents(p.amountCents)}</strong>
           <span className={`meta-chip ${p.status === 'refunded' ? 'refunded' : p.status === 'paid' ? 'gold-chip' : ''}`}>
-            {p.status === 'refunded' ? 'Refunded' : p.status === 'paid' ? 'Paid' : p.status === 'failed' ? 'Failed' : 'Closed'}
+            {p.status === 'refunded' ? 'Refunded' : p.status === 'paid' ? 'Paid' : p.status === 'failed' ? 'Failed' : p.status === 'disputed' ? 'Card dispute' : p.status === 'chargeback' ? 'Chargeback' : 'Closed'}
           </span>
         </div>
       </div>
@@ -95,13 +100,13 @@ function ReceiptCard({ p, onRefund, busy }: { p: WalletPayment; onRefund: (p: Wa
       )}
       {p.purpose === 'song_sale' && p.status === 'paid' && (
         <p className="muted small m3-receipt-note">
-          No platform cut. Payment processor fee: {formatCents(p.processorFeeCents || 0)}. The artist keeps {formatCents(p.amountCents - (p.processorFeeCents || 0))}. Receipt and automatic payout are automatic.
+          No platform cut. Payment processor fee: {formatCents(p.processorFeeCents || 0)}. The artist keeps {formatCents(p.amountCents - (p.processorFeeCents || 0))}. Song sales go to the artist wallet.
         </p>
       )}
       {p.purpose === 'battle_entry' && p.status === 'paid' && (
         <p className="muted small m3-receipt-note">
           {p.amountCents === 0
-            ? 'Free first regular battle. No card was charged. Leaving the queue before a match gives the free battle back. Tournament entry is $5.00. Creator Pro includes 4 battles monthly.'
+            ? 'Free first regular battle. No card was charged. Leaving the queue before a match gives the free battle back. Tournament entry is $5.00 per tournament. Creator Pro includes 4 battles monthly.'
             : 'Creator battle entry paid. Leaving the queue before a match refunds this entry.'}
         </p>
       )}
@@ -109,10 +114,10 @@ function ReceiptCard({ p, onRefund, busy }: { p: WalletPayment; onRefund: (p: Wa
         <p className="muted small m3-receipt-note">Artist Store add-on for one month. Sell your own songs on your profile. No platform cut on song sales.</p>
       )}
       {p.purpose === 'promotion' && p.status === 'paid' && (
-        <p className="muted small m3-receipt-note">Paid spotlight is always labeled. It buys stage and reach only. It never enters a song in a battle. Battle entry is separate. It cannot pick an opponent, change preview order, give an advantage, or affect matching. It never buys votes or wins.</p>
+        <p className="muted small m3-receipt-note">Paid spotlight is always labeled. It buys stage and reach only. It never enters a song in a battle. Battle entry is separate. It cannot pick an opponent, change preview order, give an advantage, or affect matching. One paid spotlight per song or battle. Paid spotlights cannot be booked after voting starts. It never buys votes, a win, or a better bracket position.</p>
       )}
       {p.purpose === 'fan_pass' && p.status === 'paid' && (
-        <p className="muted small m3-receipt-note">Fan Pass monthly plan. PASS badge, private Fan Lounge, Finals Night predictions, and battle replay only. Finals Night is free for every verified account: watch, chat, and vote. Regular battle predictions stay free. Fan Pass never buys votes or wins.</p>
+        <p className="muted small m3-receipt-note">Fan Pass monthly plan. PASS badge, private Fan Lounge, and Finals Night predictions. Finals Night is free for every verified account: watch, chat, and vote. Regular battle predictions stay free. Fan Pass never buys votes or wins.</p>
       )}
       {p.purpose === 'sponsor_slot' && p.status === 'paid' && (
         <p className="muted small m3-receipt-note">Sponsor slot paid. Review is needed before it shows on stage. Sponsor slots buy stage and reach only. They never buy votes or wins.</p>
@@ -217,6 +222,12 @@ export default function Wallet() {
     else setLoading(false);
   }, [user, load]);
 
+  // Keep the payout method valid when the mode changes (live methods vs test methods).
+  useEffect(() => {
+    const options = data?.payoutMethods || [];
+    if (options.length && !options.some((o) => o.value === method)) setMethod(options[0].value);
+  }, [data?.payoutMethods, method]);
+
   const onRefund = async (p: WalletPayment) => {
     setBusyId(`r${p.id}`);
     setActionError('');
@@ -306,6 +317,20 @@ export default function Wallet() {
   }
 
   const s = data?.summary;
+  const live = data?.paymentMode === 'live';
+  const methodOptions =
+    data?.payoutMethods && data.payoutMethods.length
+      ? data.payoutMethods
+      : live
+        ? [
+            { value: 'paypal_live', label: 'PayPal' },
+            { value: 'cashapp_live', label: 'Cash App' },
+          ]
+        : [
+            { value: 'bank_test', label: 'Test bank transfer' },
+            { value: 'paypal', label: 'PayPal (test)' },
+            { value: 'cashapp', label: 'Cash App (test)' },
+          ];
 
   return (
     <div className="container section stage2-page m3-page">
@@ -360,7 +385,7 @@ export default function Wallet() {
             <div className="card m3-stat-card">
               <small>Tips received</small>
               <strong>{formatCents(s?.tipsReceivedCents || 0)}</strong>
-              <span>After the card fee and the {s?.platformFeePct ?? 10}% platform cut</span>
+              <span>The card fee (2.9% + $0.30) and the {s?.platformFeePct ?? 10}% platform cut come off first</span>
             </div>
             <div className="card m3-stat-card">
               <small>Prizes and entries</small>
@@ -372,8 +397,17 @@ export default function Wallet() {
           <div className="notice notice-info">
             <CreditCard size={15} />
             <span>
-              <strong>Receipts.</strong> Every card payment shows a receipt code. Minimum payout is {formatCents(s?.minPayoutCents || 1000)}. Payout requests go
-              to the review queue.
+              <strong>Receipts.</strong> Every card payment shows a receipt code.
+            </span>
+          </div>
+
+          <div className="notice notice-info">
+            <ArrowDownToLine size={15} />
+            <span>
+              <strong>Payouts.</strong> {PAYOUT_PROCESS_RULE}
+              {live
+                ? ''
+                : ' Test mode is on: payout requests use test methods and no real money moves.'}
             </span>
           </div>
 
@@ -434,15 +468,18 @@ export default function Wallet() {
                   <span>Amount in dollars</span>
                   <input type="text" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} aria-label="Payout amount in dollars" />
                   <small className="field-hint">
-                    Available now: {formatCents(data.availableCents ?? data.balanceCents)} · On {s?.payoutHoldDays ?? 7}-day hold: {formatCents(s?.pendingHoldCents || 0)} · Minimum {formatCents(s?.minPayoutCents || 1000)}
+                    Available now: {formatCents(data.availableCents ?? data.balanceCents)} · On {s?.payoutHoldDays ?? 7}-day hold: {formatCents(s?.pendingHoldCents || 0)}
+                    {s?.disputeHoldCents ? ` · Card dispute hold: ${formatCents(s.disputeHoldCents)}` : ''} · Minimum {formatCents(s?.minPayoutCents || 1000)}
                   </small>
                 </label>
                 <label className="field">
                   <span>Method</span>
                   <select value={method} onChange={(e) => setMethod(e.target.value)} aria-label="Payout method">
-                    <option value="bank_test">Test bank transfer</option>
-                    <option value="paypal">PayPal (test)</option>
-                    <option value="cashapp">Cash App (test)</option>
+                    {methodOptions.map((m) => (
+                      <option key={m.value} value={m.value}>
+                        {m.label}
+                      </option>
+                    ))}
                   </select>
                 </label>
                 <label className="field">
@@ -451,7 +488,7 @@ export default function Wallet() {
                     type="text"
                     value={destination}
                     onChange={(e) => setDestination(e.target.value)}
-                    placeholder="test@example.com or Test bank •••• 4242"
+                    placeholder={live ? 'PayPal e-mail or Cash App $cashtag' : 'test@example.com or Test bank •••• 4242'}
                     maxLength={80}
                     aria-label="Payout destination"
                   />
@@ -459,6 +496,11 @@ export default function Wallet() {
                 <button type="submit" className="btn btn-gold" disabled={payoutBusy}>
                   <ArrowDownToLine size={16} /> {payoutBusy ? 'Sending request…' : 'Request payout'}
                 </button>
+                <p className="field-hint">
+                  {live
+                    ? 'The stage team reviews each request. The money is sent through the method you pick, then the payout is marked paid with the transfer reference.'
+                    : 'Test mode only. Payouts are marked paid with a test reference and no real money moves.'}
+                </p>
               </form>
 
               {data.payouts.length ? (
@@ -467,7 +509,7 @@ export default function Wallet() {
                 <div className="empty-state card">
                   <ArrowDownToLine size={26} />
                   <h3>No payouts yet</h3>
-                  <p>Earn from tips or tournament prizes, then request a payout.</p>
+                  <p>Earn from tips, tournament prizes, or room nights, then request a payout.</p>
                   <Link to="/tournaments" className="btn btn-outline">
                     See tournaments <ArrowRight size={15} />
                   </Link>
@@ -540,7 +582,7 @@ export default function Wallet() {
                 <div className="empty-state card">
                   <Trophy size={26} />
                   <h3>No prize payouts yet</h3>
-                  <p>Win a weekend tournament to get a prize payout record here.</p>
+                  <p>Win a weekend tournament to get a prize record here. The prize goes to your wallet and follows the payout process above.</p>
                   <Link to="/tournaments" className="btn btn-gold">
                     See tournaments <ArrowRight size={15} />
                   </Link>

@@ -20,7 +20,7 @@ import {
 import { api, errorMessage } from '../api';
 import PageArt from '../components/PageArt';
 import HookPicker from '../components/HookPicker';
-import { CATEGORY_GUIDE, CATEGORIES_RULE, FEE_RULE, UPLOAD_LIMITS } from '../ruleCopy';
+import { CATEGORY_GUIDE, CATEGORIES_RULE, UPLOAD_LIMITS } from '../ruleCopy';
 import { useAuth } from '../auth';
 import { GENRES, type Song } from '../types';
 import { LABEL_OPTIONS, LABEL_QUESTION, LABEL_QUESTION_HINT, suggestedLabel } from '../../shared/labelHelper';
@@ -47,7 +47,7 @@ function UploadGateChecklist() {
           <strong>Rights:</strong> upload only songs, covers, and lyrics you own or have permission to use. No covers, remixes, or samples without a license.
         </li>
         <li>
-          <strong>Price after the first:</strong> {FEE_RULE}
+          <strong>Price after the first:</strong> First regular battle free, then $5.00 per battle. <Link to="/pricing" className="text-link">See all pricing</Link>
         </li>
       </ul>
     </div>
@@ -371,8 +371,11 @@ export default function Upload() {
             </Link>
           </div>
           <p className="gate-fine">
-            Free accounts can hold {songLimit} active songs. Creator Pro raises that to 50 plus analytics, a verified badge, and 4 battles monthly.
-            Artist Store is a separate add-on at $4.99 per month.
+            Free accounts can hold 5 active songs. Creator Pro raises that to 50 plus analytics, a verified badge, and 4
+            battles monthly. Artist Store is a separate add-on.{' '}
+            <Link to="/pricing" className="text-link">
+              See all pricing
+            </Link>
           </p>
         </div>
       </div>
@@ -665,7 +668,9 @@ export default function Upload() {
             <span className="section-kicker">
               <Sparkles size={14} /> {user.isPro ? 'Creator Pro' : 'Free plan'}
             </span>
-            <h3>{songLimit} active songs</h3>
+            <h3>
+              {songLimit} active songs
+            </h3>
             <p>
               You are using {user.songsCount} of {songLimit} slots.{' '}
               {user.isPro

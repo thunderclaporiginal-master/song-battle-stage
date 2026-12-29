@@ -245,7 +245,9 @@ function createUser(spec: UserSpec): number {
       now,
       now,
     );
-  return Number(info.lastInsertRowid);
+  const userId = Number(info.lastInsertRowid);
+  db.prepare('UPDATE users SET email_verified_at = ? WHERE id = ?').run(now, userId);
+  return userId;
 }
 
 interface SongSpec {

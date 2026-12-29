@@ -3,7 +3,8 @@ import { Link } from 'react-router-dom';
 import { ArrowRight, CalendarClock, Crown, RefreshCw, Ticket, Trophy, Users } from 'lucide-react';
 import { api, errorMessage, formatCents } from '../api';
 import PageArt from '../components/PageArt';
-import { BRACKET_RULE, FEE_RULE, PRIZE_EXAMPLE, PRIZE_FORMULA, QUORUM_RULE, TIE_RULE } from '../ruleCopy';
+import { usePaymentMode } from '../payments';
+import { BATTLE_WINDOW_RULE, BRACKET_RULE, PRIZE_EXAMPLE, PRIZE_FORMULA, QUORUM_RULE, TIE_RULE, TOURNAMENT_VOTE_RULE } from '../ruleCopy';
 import type { Tournament } from '../types';
 
 function startLabel(t: Tournament): string {
@@ -21,7 +22,7 @@ function TournamentCard({ t }: { t: Tournament }) {
           {t.status === 'live' ? 'LIVE' : t.status.toUpperCase()}
         </span>
         <span className="meta-chip">
-          <Users size={13} /> {t.entriesCount}/{t.maxEntries} songs
+          <Users size={13} /> {t.entriesCount}/{t.maxEntries} song{t.maxEntries === 1 ? '' : 's'}
         </span>
         {t.status === 'upcoming' && t.earlyAccessActive && (
           <span className="meta-chip gold-chip">
@@ -48,9 +49,6 @@ function TournamentCard({ t }: { t: Tournament }) {
           <CalendarClock size={14} /> {startLabel(t)}
         </span>
       </div>
-      <p className="muted small m3-card-payout">
-        Full 8-song bracket: champion $21.66, runner-up $9.28. Card fees (2.9% + $0.30 per entry) and the 15% platform cut come out first.
-      </p>
       <div className="m3-card-foot">
         <small>{t.genre ? `${t.genre} only` : 'Open Genre weekend · by choice'}</small>
         <span className="card-go">
@@ -62,6 +60,8 @@ function TournamentCard({ t }: { t: Tournament }) {
 }
 
 export default function Tournaments() {
+  const paymentMode = usePaymentMode();
+  const livePayments = paymentMode === 'live';
   const [tournaments, setTournaments] = useState<Tournament[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -106,8 +106,14 @@ export default function Tournaments() {
       <div className="notice notice-info">
         <Ticket size={15} />
         <span>
-          <strong>Payments are live.</strong> Secure checkout by Stripe. Cards are never stored on Song Face-Off. Join free to chat and vote.{' '}
-          {FEE_RULE}
+          <strong>{livePayments ? 'Payments are live.' : 'Test mode.'}</strong>{' '}
+          {livePayments
+            ? 'Secure checkout by Stripe. Cards are never stored on Song Face-Off.'
+            : 'Use test card 4242 4242 4242 4242. No real money moves. Cards are never stored on Song Face-Off.'}{' '}
+          Join free to chat and vote.{' '}
+          <Link to="/pricing" className="text-link">
+            See all pricing
+          </Link>
         </span>
       </div>
 
@@ -119,7 +125,7 @@ export default function Tournaments() {
       <div className="notice notice-info">
         <Users size={15} />
         <span>
-          {BRACKET_RULE} {QUORUM_RULE} {TIE_RULE}
+          {BRACKET_RULE} {QUORUM_RULE} {BATTLE_WINDOW_RULE} {TOURNAMENT_VOTE_RULE} {TIE_RULE}
         </span>
       </div>
 

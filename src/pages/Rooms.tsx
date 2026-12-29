@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { ArrowRight, BarChart3, Check, CreditCard, Image as ImageIcon, Radio, ShieldCheck, Sparkles } from 'lucide-react';
 import { api, errorMessage, formatCents } from '../api';
 import PageArt from '../components/PageArt';
-import { ROOM_DETAILS } from '../ruleCopy';
+import { HOST_PRICE_RULE, ROOM_ENTRY_DETAILS, ROOM_RENT_RULE } from '../ruleCopy';
 import { useAuth } from '../auth';
 import { goToCheckout, isLocalTestMode, PayLegalLinks, usePaymentMode } from '../payments';
 import { GENRES } from '../types';
@@ -192,7 +192,7 @@ export default function Rooms() {
           </div>
           <p className="section-sub">
             Bars, schools, churches, radio shows, and creators rent a room with their own name, logo, genre rules, and entry price. You run the night. The
-            system automates battles, voting, reveal, chat, and the payout record.
+            system automates battles, voting, reveal, chat, and the payout record. Host earnings wait 7 days before a payout request.
           </p>
           <PageArt name="rooms" />
         </div>
@@ -201,24 +201,29 @@ export default function Rooms() {
           <ShieldCheck size={15} />
           <span>
             <strong>Free to fans:</strong> Public chat and voting are free for every account. The paid private room buys host controls only, not votes.
-            Hosts and moderators cannot remove a vote.
+            Hosts and admins cannot enter their own rooms. Hosts, moderators, and admins cannot vote in their own rooms and cannot remove a vote.
           </span>
         </div>
 
-        <div className="notice notice-gold">
-          <ShieldCheck size={15} />
-          <span>{ROOM_DETAILS}</span>
-        </div>
-
-        <div className="notice notice-gold">
-          <ShieldCheck size={15} />
-          <span>
-            <strong>How the money works{localTest ? ' (test mode)' : ''}:</strong> Room rent is {fee} per {data?.days ?? 30} days, paid by the host. The host sets the room
-            entry price, and players pay it. Entry fees go to the host wallet minus card fees. The host can request a payout from the wallet. The platform keeps the
-            room rent. Every host is reviewed first.
+        <div className="card stage4-card">
+          <span className="section-kicker">
+            <ShieldCheck size={14} /> Room rent{localTest ? ' (test mode)' : ''}
+          </span>
+          <p>
+            {ROOM_RENT_RULE}
             {localTest ? ' No real money moves yet.' : ''}
-          </span>
+          </p>
         </div>
+
+        <div className="notice notice-info">
+          <ShieldCheck size={15} />
+          <span>{HOST_PRICE_RULE}</span>
+        </div>
+
+        <details className="card stage4-card">
+          <summary>Refund and payout details</summary>
+          <p className="muted small">{ROOM_ENTRY_DETAILS}</p>
+        </details>
 
         {error && (
           <div className="notice notice-bad" role="alert">
@@ -322,7 +327,8 @@ export default function Rooms() {
                     <PayLegalLinks />
                     <p className="field-hint">
                       {localTest ? 'Test mode only. 4242 4242 4242 4242 pays. 4000 0000 0000 0002 tests a failed payment. ' : ''}Your room goes to the review queue, then
-                      runs for {data?.days ?? 30} days. The platform keeps the room fee. Entry fees minus card fees go to the host wallet.
+                      runs for {data?.days ?? 30} day{(data?.days ?? 30) === 1 ? '' : 's'}. The platform keeps the room fee. Entry fees minus card fees go to the host
+                      wallet.
                     </p>
                   </form>
                 ) : (
@@ -425,10 +431,14 @@ export default function Rooms() {
                       <div className="chip-row">
                         <span className="meta-chip">{r.openGenre ? 'Open Genre night' : `${r.genre || 'Same genre'} only`}</span>
                         <span className="meta-chip gold-chip">Entry {formatCents(r.entryPriceCents)}</span>
-                        {r.liveBattlesCount > 0 && <span className="meta-chip gold-chip">{r.liveBattlesCount} live</span>}
+                        {r.liveBattlesCount > 0 && (
+                          <span className="meta-chip gold-chip">
+                            {r.liveBattlesCount} live battle{r.liveBattlesCount === 1 ? '' : 's'}
+                          </span>
+                        )}
                       </div>
                       <span className="card-go">
-                        {r.waitingEntries >= 2 ? `${r.waitingEntries} entries waiting` : 'Open room'} <ArrowRight size={15} />
+                        {r.waitingEntries >= 2 ? `${r.waitingEntries} entries waiting` : r.waitingEntries === 1 ? '1 entry waiting' : 'Open room'} <ArrowRight size={15} />
                       </span>
                     </Link>
                   ))}

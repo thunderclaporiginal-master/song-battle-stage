@@ -340,7 +340,7 @@ export default function Sponsors() {
                     </span>
                     <small>{p.blurb}</small>
                     <em>
-                      {p.days} days · {p.requires === 'genre' ? 'Pick one genre' : p.requires === 'battle' ? 'Pick one live battle' : 'Under the LIVE NOW card'}
+                      {p.days} day{p.days === 1 ? '' : 's'} · {p.requires === 'genre' ? 'Pick one genre' : p.requires === 'battle' ? 'Pick one live battle' : 'Under the LIVE NOW card'}
                     </em>
                   </button>
                 ))}
@@ -462,7 +462,7 @@ export default function Sponsors() {
                   <PayLegalLinks />
                   <p className="field-hint">
                     {localTest ? 'Test mode only. 4242 4242 4242 4242 pays. 4000 0000 0000 0002 tests a failed payment. ' : ''}Your slot goes to the review queue, then
-                    starts when approved and runs for {selected?.days || 7} days. No raw HTML is shown; names, lines, labels, and button text are plain
+                    starts when approved and runs for {selected?.days || 7} day{(selected?.days || 7) === 1 ? '' : 's'}. No raw HTML is shown; names, lines, labels, and button text are plain
                     text. Images are checked as PNG, JPG, or WebP files.
                   </p>
                 </form>
@@ -510,7 +510,7 @@ export default function Sponsors() {
                       <select value={inqSlot} onChange={(e) => setInqSlot(e.target.value)}>
                         {packages.map((p) => (
                           <option key={p.key} value={p.key}>
-                            {p.label} · {formatCents(p.cents)} · {p.days} days
+                            {p.label} · {formatCents(p.cents)} · {p.days} day{p.days === 1 ? '' : 's'}
                           </option>
                         ))}
                       </select>
@@ -587,7 +587,7 @@ export default function Sponsors() {
                         <p className="muted small">
                           {s.genre ? `${s.genre} · ` : ''}
                           {s.battleId ? `Battle #${s.battleId} · ` : ''}
-                          {formatCents(s.priceCents)} · {s.days} days
+                          {formatCents(s.priceCents)} · {s.days} day{s.days === 1 ? '' : 's'}
                           {s.status === 'active' ? ` · until ${when(s.endsAt)}` : ''}
                         </p>
                         {s.rejectionReason && <p className="small">Review note: {s.rejectionReason}</p>}

@@ -85,7 +85,11 @@ export default function Login({ mode }: Props) {
           return;
         }
       } else {
-        await register({ email: emailValue, password: passwordValue, name: nameValue, role, website, birthdate });
+        const created = await register({ email: emailValue, password: passwordValue, name: nameValue, role, website, birthdate });
+        if (created.emailVerified === false) {
+          navigate('/verify-email', { replace: true });
+          return;
+        }
       }
       navigate(next, { replace: true });
     } catch (err) {
@@ -363,8 +367,9 @@ export default function Login({ mode }: Props) {
               <p className="auth-free-note">
                 <Ticket size={16} />
                 <span>
-                  <strong>Your first regular battle is free.</strong> Then $5.00 per battle. Tournament entry is $5.00. Creator Pro includes 4 battles
-                  monthly. Fans join free to listen and vote.
+                  {role === 'creator'
+                    ? 'Your first regular battle is free. Then $5.00 per battle. Tournament entry is $5.00. Creator Pro includes 4 battles monthly.'
+                    : 'Fans join free to listen and vote.'}
                 </span>
               </p>
             )}

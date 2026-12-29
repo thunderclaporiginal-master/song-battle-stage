@@ -1,19 +1,18 @@
 import { Link } from 'react-router-dom';
 import { ArrowRight, BadgeCheck, BarChart3, Check, CreditCard, ShoppingBag, Sparkles, Wallet as WalletIcon } from 'lucide-react';
 import { useAuth } from '../auth';
-import { ARTIST_STORE_RULE, STORE_DETAILS } from '../ruleCopy';
+import { STORE_FEES_DETAILS } from '../ruleCopy';
 
 const FEATURES = [
-  { icon: <ShoppingBag size={18} />, title: 'Sell your own songs', body: 'List any active song on your profile with your own price, from $1.00 to $500.00.' },
+  { icon: <ShoppingBag size={18} />, title: 'Sell your own songs', body: 'List any active song on your profile with your own price.' },
   { icon: <WalletIcon size={18} />, title: 'You keep the sale', body: 'The artist keeps the sale money minus payment processor fees. No platform cut on song sales.' },
-  { icon: <BadgeCheck size={18} />, title: 'Automatic payouts', body: 'Connect payouts on the secure processor page. No bank details are stored in this app.' },
+  { icon: <BadgeCheck size={18} />, title: 'Wallet payouts', body: 'Song sales go to your wallet. Request a payout from the wallet. The stage team sends it by PayPal or Cash App after review and records the transfer reference.' },
   { icon: <BarChart3 size={18} />, title: 'Creator analytics', body: 'See plays, votes, win rate, followers, tips, prizes, shares, clicks, and store sales for every song.' },
 ];
 
-// Public Artist Store page: shows the features and the $4.99/month price before login.
+// Public Artist Store page: shows the features and the monthly price once, on the plan card.
 export default function StoreLanding() {
   const { user, loading } = useAuth();
-  const price = '$4.99';
   return (
     <div className="container section stage2-page m3-page">
       <div className="section-head">
@@ -24,8 +23,10 @@ export default function StoreLanding() {
           <h2 className="display section-title">YOUR SONGS. YOUR STORE.</h2>
         </div>
         <p className="section-sub">
-          {price} per month. Sell your own songs on your profile. You set the prices and keep the sale money minus payment processor fees. No platform cut on
-          song sales. {ARTIST_STORE_RULE}
+          Sell your own songs on your profile. You set the prices and keep the sale money minus payment processor fees. No platform cut on song sales.{' '}
+          <Link to="/pricing" className="text-link">
+            See all pricing
+          </Link>
         </p>
       </div>
 
@@ -33,12 +34,9 @@ export default function StoreLanding() {
         <div className="m3-plan-head">
           <div>
             <span className="section-kicker">Artist Store add-on</span>
-            <h3 className="display m3-plan-title">ARTIST STORE · {price} / MONTH</h3>
-            <p className="muted small">
-              Cancel any time before the next renewal date. You keep the store until the paid month ends. New earnings wait 7 days before a payout request.
-            </p>
+            <h3 className="display m3-plan-title">ARTIST STORE · $4.99 / month</h3>
+            <p className="muted small">Renews monthly until you cancel. Cancel any time before renewal. Not included in Creator Pro.</p>
           </div>
-          <span className="meta-chip">{price} / month</span>
         </div>
 
         <ul className="m3-benefits">
@@ -74,22 +72,17 @@ export default function StoreLanding() {
         )}
 
         <p className="field-hint">
-          <Check size={13} /> Artist Store never buys votes or wins. Battles stay one account, one blind vote.
+          <Check size={13} /> Artist Store never buys votes or wins. Battles stay one account, one blind vote. Artist Store is separate from Creator Pro.
+          Fan accounts are free to join, chat, and vote.
         </p>
       </div>
 
-      <div className="notice notice-info">
-        <Sparkles size={15} />
-        <span>{STORE_DETAILS}</span>
-      </div>
-
-      <div className="notice notice-gold">
-        <Sparkles size={15} />
-        <span>
-          Artist Store is a monthly add-on for creator accounts at {price} per month. It is separate from Creator Pro. Creator Pro does not include Artist
-          Store. Fan accounts are free to join, chat, and vote.
-        </span>
-      </div>
+      <details className="card stage4-card">
+        <summary>
+          <Sparkles size={15} /> Fees and payouts
+        </summary>
+        <p className="muted small">{STORE_FEES_DETAILS}</p>
+      </details>
     </div>
   );
 }

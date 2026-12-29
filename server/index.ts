@@ -134,7 +134,7 @@ app.get('/share/clip/:type/:id.mp4', async (req, res) => {
     const size = fs.statSync(clip.file).size;
     res.setHeader('Content-Type', 'video/mp4');
     res.setHeader('Content-Length', String(size));
-    res.setHeader('Content-Disposition', `inline; filename="song-battle-stage-${type}-${id}.mp4"`);
+    res.setHeader('Content-Disposition', `inline; filename="song-face-off-${type}-${id}.mp4"`);
     res.setHeader('Accept-Ranges', 'bytes');
     res.setHeader('Cache-Control', 'public, max-age=300');
     fs.createReadStream(clip.file).pipe(res);

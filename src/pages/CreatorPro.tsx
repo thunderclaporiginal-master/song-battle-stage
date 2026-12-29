@@ -18,7 +18,7 @@ import {
 } from 'lucide-react';
 import { api, cleanErrorMessage, errorMessage, formatCents } from '../api';
 import PageArt from '../components/PageArt';
-import { ARTIST_STORE_RULE, FEE_RULE, PLACEMENT_DETAILS, PLACEMENT_RULE, PRO_CREDITS_RULE } from '../ruleCopy';
+import { PLACEMENT_RULE, PRO_DISCLOSURE } from '../ruleCopy';
 import { useAuth } from '../auth';
 import { goToCheckout, isLocalTestMode, ManageSubscriptionButton, PayLegalLinks, usePaymentMode } from '../payments';
 
@@ -51,7 +51,7 @@ interface Analytics {
 
 const BENEFITS = [
   { icon: <UploadCloud size={18} />, title: 'Up to 50 active songs', body: 'Free plan holds 5 active songs. Creator Pro holds 50.' },
-  { icon: <Ticket size={18} />, title: '4 battle entries each month', body: 'Creator Pro includes 4 regular battle entries every month. Tournament entry stays $5.00.' },
+  { icon: <Ticket size={18} />, title: '4 battle entries each month', body: 'Creator Pro includes 4 regular battle entries every month. Tournament entry is separate.' },
   { icon: <BarChart3 size={18} />, title: 'Creator analytics', body: 'Plays, votes, win rate, followers, tips, prizes, shares, clicks, store sales, and per-song numbers.' },
   { icon: <Palette size={18} />, title: 'Custom profile', body: 'Pick your profile color and add a tagline on your creator page.' },
   { icon: <BadgeCheck size={18} />, title: 'Verified badge', body: 'A verified badge shows next to your name on profiles, songs, and battle rooms.' },
@@ -138,8 +138,10 @@ export default function CreatorPro() {
           <h2 className="display section-title">MORE STAGE. SAME FAIR VOTES.</h2>
         </div>
         <p className="section-sub">
-          $9.99 per month{localTest ? ' in test mode' : ''}. Money buys stage, status, and access. It never buys votes or wins. Join free to chat and vote.{' '}
-          {FEE_RULE} {ARTIST_STORE_RULE}
+          Money never buys votes or wins. Join free to chat and vote.{localTest ? ' Test mode only: no real money moves.' : ''}{' '}
+          <Link to="/pricing" className="text-link">
+            See all pricing
+          </Link>
         </p>
         <PageArt name="creator-pro" />
       </div>
@@ -154,16 +156,17 @@ export default function CreatorPro() {
                 ? `Active${user?.planRenewsAt ? ` until ${new Date(user.planRenewsAt).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' })}` : ''}.`
                 : !user
                   ? 'Log in to see your plan.'
-                  : 'Free creators hold 5 active songs and enter tournaments after early access. First regular battle free, then $5.00 per battle. Tournament entry is $5.00. Creator Pro is $9.99 a month and includes 4 battles monthly. Artist Store is a separate add-on at $4.99 per month.'}
+                  : 'Free creators hold 5 active songs and enter tournaments after early access. Creator Pro adds more stage, status, and access.'}
             </p>
           </div>
-          {isPro ? (
-            <span className="mini-badge gold">
-              <BadgeCheck size={13} /> VERIFIED
-            </span>
-          ) : (
+          <div className="chip-row">
             <span className="meta-chip">$9.99 / month</span>
-          )}
+            {isPro && (
+              <span className="mini-badge gold">
+                <BadgeCheck size={13} /> VERIFIED
+              </span>
+            )}
+          </div>
         </div>
 
         <ul className="m3-benefits">
@@ -177,7 +180,7 @@ export default function CreatorPro() {
             </li>
           ))}
         </ul>
-        <p className="field-hint">{PRO_CREDITS_RULE}</p>
+        <p className="field-hint">{PRO_DISCLOSURE}</p>
 
         {!isPro ? (
           !user ? (
@@ -188,7 +191,6 @@ export default function CreatorPro() {
               <Link to="/login?next=/pro" className="btn btn-outline btn-lg">
                 Log in to subscribe
               </Link>
-              <p className="field-hint">$9.99 per month. Monthly passes renew each month until you cancel. Cancel any time before the next renewal date.</p>
             </div>
           ) : user.role === 'fan' ? (
             <div className="notice notice-gold">
@@ -222,7 +224,7 @@ export default function CreatorPro() {
                 <p className="field-hint">Secure checkout by Stripe. Cards are never stored on Song Face-Off.</p>
               )}
               <button type="submit" className="btn btn-gold btn-lg" disabled={busy}>
-                <BadgeCheck size={18} /> {busy ? 'Starting Creator Pro…' : `Subscribe for $9.99${localTest ? ' (test mode)' : ''}`}
+                <BadgeCheck size={18} /> {busy ? 'Starting Creator Pro…' : `Subscribe${localTest ? ' (test mode)' : ''}`}
               </button>
               <PayLegalLinks />
             </form>
@@ -278,7 +280,10 @@ export default function CreatorPro() {
             <h3>Analytics are a Creator Pro or Artist Store feature</h3>
             <p>
               Subscribe to Creator Pro or add Artist Store to see plays, votes, win rate, followers, tips, prizes, shares, clicks, and store sales for
-              every song. {ARTIST_STORE_RULE}
+              every song. Artist Store is a separate add-on.{' '}
+              <Link to="/pricing" className="text-link">
+                See all pricing
+              </Link>
             </p>
           </div>
         ) : analyticsLoading && !analytics ? (
@@ -300,7 +305,9 @@ export default function CreatorPro() {
               <div className="card m3-stat-card gold">
                 <small>Plays</small>
                 <strong>{analytics.totals.plays}</strong>
-                <span>{analytics.totals.songs} active songs</span>
+                <span>
+                  {analytics.totals.songs} active song{analytics.totals.songs === 1 ? '' : 's'}
+                </span>
               </div>
               <div className="card m3-stat-card">
                 <small>Votes on your songs</small>
@@ -311,7 +318,7 @@ export default function CreatorPro() {
                 <small>Win rate</small>
                 <strong>{analytics.totals.winRate}%</strong>
                 <span>
-                  {analytics.totals.wins} wins · {analytics.totals.losses} losses
+                  {analytics.totals.wins} win{analytics.totals.wins === 1 ? '' : 's'} · {analytics.totals.losses} loss{analytics.totals.losses === 1 ? '' : 'es'}
                 </span>
               </div>
               <div className="card m3-stat-card">
@@ -324,7 +331,7 @@ export default function CreatorPro() {
               <div className="card m3-stat-card">
                 <small>Tips (net)</small>
                 <strong>{formatCents(analytics.totals.tipsCents)}</strong>
-                <span>After platform cut</span>
+                <span>After the card fee and platform cut</span>
               </div>
               <div className="card m3-stat-card">
                 <small>Prizes</small>
@@ -410,8 +417,13 @@ export default function CreatorPro() {
       <div className="notice notice-info">
         <Megaphone size={15} />
         <span>
-          <strong>Paid spotlight for creators:</strong> Paid spotlight is open to every creator. It is not part of Creator Pro. {PLACEMENT_RULE}{' '}
-          {PLACEMENT_DETAILS}
+          <strong>Paid spotlight for creators:</strong> Paid spotlight is open to every creator. It is not part of Creator Pro. {PLACEMENT_RULE} Limit: one paid
+          spotlight booking per song and one paid spotlight booking per battle. A second booking for the same song or the same battle is blocked. Paid
+          spotlights cannot be booked after voting starts for that battle. A paid spotlight booked before voting starts may run during voting, but it cannot
+          be renewed, stacked, extended, or replaced during that battle.{' '}
+          <Link to="/pricing" className="text-link">
+            See all pricing
+          </Link>
         </span>
       </div>
 

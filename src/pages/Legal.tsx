@@ -1,15 +1,20 @@
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, FileText } from 'lucide-react';
+import { api } from '../api';
 import PageArt from '../components/PageArt';
 import {
-  ARTIST_STORE_RULE,
+  BATTLE_WINDOW_RULE,
   BRACKET_RULE,
   CATEGORIES_RULE,
   CATEGORY_GUIDE,
   DISQUALIFY_RULE,
   FANPASS_RULE,
+  CREATOR_PRICING_RULE,
   FEE_RULE,
+  HOST_PRICE_RULE,
   LENGTH_RULE,
+  PAYOUT_PROCESS_RULE,
   PLACEMENT_DETAILS,
   PLACEMENT_RULE,
   PREDICTION_POINTS_RULE,
@@ -22,6 +27,8 @@ import {
   SPONSOR_RULE,
   STORE_DETAILS,
   TIE_RULE,
+  TIP_FEE_RULE,
+  TOURNAMENT_VOTE_RULE,
   UPLOAD_LIMITS,
   VOTE_RULE,
 } from '../ruleCopy';
@@ -58,7 +65,15 @@ interface Doc {
   sections: Section[];
 }
 
-const UPDATED = 'December 24, 2026 (America/Chicago)';
+const UPDATED = 'December 29, 2026 (America/Chicago)';
+
+interface CopyrightAgentInfo {
+  name: string;
+  address: string;
+  phone: string;
+  email: string;
+  configured: boolean;
+}
 
 const DOCS: Record<LegalDoc, Doc> = {
   how: {
@@ -74,11 +89,13 @@ const DOCS: Record<LegalDoc, Doc> = {
           VOTE_RULE,
           'In each battle, the songs from Artist A and Artist B play in full. The creator names, artist names, and category labels stay hidden.',
           'After you vote, the labels drop: AI, Hybrid, AI-Assisted, or Organic. Then you see who made each song and who won.',
-          'You can also call the winner for points, send an optional tip, and use chat. A tip never counts as a vote.',
+          'You can also call the winner for points, send an optional tip, and use chat. A tip never counts as a vote. ' + TIP_FEE_RULE,
           FANPASS_RULE,
           QUORUM_RULE,
           TIE_RULE,
-          'Battle rooms: public chat and voting are free for every account. The paid private room buys host controls only. Hosts and moderators cannot remove a vote.',
+          BATTLE_WINDOW_RULE,
+          TOURNAMENT_VOTE_RULE,
+          'Paid private rooms buy host controls only: room name, logo, genre rule, entry price, and room nights. Hosts, moderators, and admins cannot vote in their own rooms and cannot remove a vote. Hosts and admins cannot enter their own rooms. Moderation never changes a vote or a result.',
         ],
       },
       {
@@ -86,14 +103,15 @@ const DOCS: Record<LegalDoc, Doc> = {
         bullets: [
           'Upload your song and declare its category honestly. ' + CATEGORIES_RULE,
           'Battles use the same genre by default. Open Genre is a choice both songs make.',
-          FEE_RULE,
-          PRO_CREDITS_RULE,
           UPLOAD_LIMITS,
           'You can battle in quick matches, challenges, rematches, tournaments, and weekly genre brackets.',
-          'Creator Pro is $9.99 per month. It adds more uploads, analytics, a custom profile, a verified badge, early tournament access, and 4 battles monthly.',
-          ARTIST_STORE_RULE + ' You set your own prices and keep your song sales. The platform takes no cut on song sales.',
-          STORE_DETAILS,
+          'Creator Pro adds more uploads, analytics, a custom profile, a verified badge, early tournament access, and 4 battles monthly. Artist Store is a separate add-on. You set your own prices and keep your song sales. The platform takes no cut on song sales.',
         ],
+      },
+      {
+        title: 'Creator pricing',
+        paragraphs: [CREATOR_PRICING_RULE, HOST_PRICE_RULE, 'See all pricing.'],
+        link: { text: 'See all pricing', to: '/pricing' },
       },
       {
         title: 'Genres and categories',
@@ -109,7 +127,7 @@ const DOCS: Record<LegalDoc, Doc> = {
         bullets: [
           'Money buys stage, status, and access. It never buys votes or wins.',
           'One account, one vote per battle. Fake accounts and vote rings can be removed.',
-          PLACEMENT_RULE + ' ' + PLACEMENT_DETAILS,
+          PLACEMENT_RULE,
           SPONSOR_RULE,
           'The full rule list is on the Community Rules page.',
         ],
@@ -154,6 +172,9 @@ const DOCS: Record<LegalDoc, Doc> = {
         bullets: [
           VOTE_RULE,
           FANPASS_RULE,
+          TIE_RULE,
+          BATTLE_WINDOW_RULE,
+          TOURNAMENT_VOTE_RULE,
           'Money buys stage, status, and access. It never buys votes or wins.',
           ROOM_RULE + ' ' + ROOM_DETAILS,
           PLACEMENT_RULE + ' ' + PLACEMENT_DETAILS,
@@ -166,17 +187,19 @@ const DOCS: Record<LegalDoc, Doc> = {
       {
         title: '4. Payments, prices, and billing',
         bullets: [
-          'Prices show on the site before you pay. Current prices are: battle entry $5.00 per battle (first regular battle free), weekend tournament entry $5.00 per tournament, Creator Pro $9.99 per month (includes 4 battles monthly), Artist Store $4.99 per month (separate add-on, not included in Creator Pro), Fan Pass $4.99 per month, battle room $9.99 per 30 days, Paid spotlight $4.99 for 24 hours or $9.99 for 72 hours, Prime Time spotlight $14.99 for 72 hours, and sponsor slots as shown on the sponsor page.',
+          'Prices show on the site before you pay. Current prices are: battle entry $5.00 per battle (first regular battle free), tournament entry $5.00 per tournament, Creator Pro $9.99 per month (includes 4 battles monthly), Artist Store $4.99 per month (separate add-on, not included in Creator Pro), Fan Pass $4.99 per month, battle room $9.99 per 30 days with host-set room entry from $0.00 to $100.00 per song, Featured spotlight $4.99 for 24 hours or $9.99 for 72 hours, Prime Time spotlight $14.99 for 72 hours, tips $1.00 to $500.00, homepage sponsor slot $29.99 for 7 days, genre night sponsor slot $19.99 for 7 days, and battle sponsor slot $9.99 for 3 days.',
+          HOST_PRICE_RULE,
           PRIZE_FORMULA + ' ' + PRIZE_EXAMPLE,
           BRACKET_RULE,
           FEE_RULE,
+          TIP_FEE_RULE,
           PRO_CREDITS_RULE,
           UPLOAD_LIMITS,
           STORE_DETAILS,
           "Secure checkout by Stripe. Cards are never stored on Song Face-Off. Apple Pay and Google Pay show at checkout when available.",
           'Subscriptions renew each month until you cancel. You can manage or cancel a subscription with the Manage / Cancel Subscription button, which opens the Stripe Customer Portal.',
           'You can request a refund from your wallet page. Approved refunds return the full payment amount. We absorb the card fee. Approved refunds return to your card in 5 to 10 business days after approval.',
-          'Fans join free to chat and vote. Creators pay to enter regular battles after one free first regular battle. ' + FEE_RULE,
+          'Fans join free to chat and vote. Creators pay to enter regular battles after one free first regular battle.',
         ],
       },
       {
@@ -184,7 +207,7 @@ const DOCS: Record<LegalDoc, Doc> = {
         bullets: [
           'Tips, prizes, room entry fees, and song sales can add to your wallet as shown on the site.',
           'Artist Store sales are paid to the creator. The platform takes no cut on song sales.',
-          'New earnings wait 7 days before a payout request. The minimum payout is $10.00.',
+          PAYOUT_PROCESS_RULE,
           'We may ask for identity checks before a payout. We may hold or deny a payout if we find fraud, fake votes, or a legal problem.',
           'You are responsible for your own taxes. We report prizes and payouts as the law requires.',
         ],
@@ -365,12 +388,11 @@ const DOCS: Record<LegalDoc, Doc> = {
       {
         title: '1. DMCA agent',
         paragraphs: [
-          'Send copyright complaints to support@songfaceoff.com, or use the Report button in the app and write "Copyright notice" in the details.',
+          'The designated agent receives copyright complaints under the Digital Millennium Copyright Act (DMCA).',
         ],
         bullets: [
-          "Before live payments start, we must complete our DMCA designated agent listing. The listing needs: (1) the designated agent's full legal name, (2) a street address, (3) a phone number, and (4) an e-mail address.",
-          'These same four details must show on this page and be registered in the U.S. Copyright Office DMCA Designated Agent Directory. Registration costs $6 and must be renewed every 3 years.',
-          'Current status: those four agent details are not yet filled in. Copyright contact now goes to support@songfaceoff.com. Add the full agent details here and register them with the U.S. Copyright Office before live payments start.',
+          "The listing needs the designated agent's full legal name, mailing address, phone number, and e-mail address.",
+          'These same details must show on this page and be registered in the U.S. Copyright Office DMCA Designated Agent Directory. Registration costs $6 per filing and must be renewed every 3 years.',
         ],
       },
       {
@@ -416,13 +438,13 @@ const DOCS: Record<LegalDoc, Doc> = {
         title: '1. Prices',
         bullets: [
           'Battle entry: $5.00 per regular battle. First regular battle free. Tournament entry: $5.00 per tournament. Fans join free to chat and vote.',
-          'Creator Pro: $9.99 per month. Includes 4 battles monthly.',
+          'Creator Pro: $9.99 per month. Includes up to 50 active songs and 4 battles monthly. Renews monthly until you cancel.',
           STORE_DETAILS,
           'Fan Pass: $4.99 per month. Adds status, access, and predictions only. Finals Night voting is free for every verified account. Fan Pass adds no vote gate and no extra vote weight.',
-          'Battle room: $9.99 per 30 days. Buys host controls only. Public chat and voting are free for every account. Hosts and moderators cannot remove a vote.',
-          'Paid spotlight: $4.99 for 24 hours or $9.99 for 72 hours. Prime Time spotlight: $14.99 for 72 hours. Paid spotlight is always labeled, never enters a song in a battle, and never buys votes or wins.',
-          'Sponsor slots: prices show on the sponsor page before you pay.',
-          'Tips: from $1.00 to $500.00. A tip never counts as a vote.',
+          'Battle room: $9.99 per 30 days. Host-set room entry is $0.00 to $100.00 per song. Buys host controls only. Public chat and voting are free for every account. Hosts and admins cannot enter their own rooms. Hosts, moderators, and admins cannot vote in their own rooms and cannot remove a vote.',
+          'Paid spotlight: $4.99 for 24 hours or $9.99 for 72 hours. Prime Time spotlight: $14.99 for 72 hours. Paid spotlight is always labeled, never enters a song in a battle, and never buys votes, a win, or a better bracket position. One paid spotlight per song or battle. Paid spotlights cannot be booked after voting starts.',
+          'Sponsor slots: homepage $29.99 for 7 days, genre night $19.99 for 7 days, and battle slot $9.99 for 3 days. Prices also show on the sponsor page before you pay.',
+          'Tips: from $1.00 to $500.00. A tip never counts as a vote. ' + TIP_FEE_RULE,
         ],
       },
       {
@@ -440,17 +462,22 @@ const DOCS: Record<LegalDoc, Doc> = {
           'You can request a refund from the payment receipt in your wallet.',
           'Approved refunds return the full payment amount. We absorb the card fee. No card fee is taken from your refund.',
           'Approved refunds return to your card in 5 to 10 business days after approval. Your bank may add a short extra time.',
-          'If you leave a battle queue before a match, your battle entry is refunded automatically. A free first battle comes back instead. ' + FEE_RULE,
+          'If you leave a battle queue before a match, your battle entry is refunded automatically. A free first battle comes back instead.',
+          'If a paid tournament matchup is cancelled because it misses the 10 valid vote minimum after the one extension, every paid entry for that matchup is refunded in full. The matchup reruns only when both creators enter again.',
           'Our team reviews each refund request. You get a message with the decision.',
           'We may deny a refund in a case of clear abuse or fraud.',
         ],
       },
       {
         title: '4. Failed payments',
-        paragraphs: ['If a payment fails, the item does not start. You can try again or ask our team to review the charge.'],
+        paragraphs: ['If a payment fails, the item does not start and the card is not charged. A failed payment row in the money queue is not marked paid from the site. You can try again or e-mail our team about the charge.'],
       },
       {
-        title: '5. Questions',
+        title: '5. Payouts',
+        paragraphs: [PAYOUT_PROCESS_RULE],
+      },
+      {
+        title: '6. Questions',
         paragraphs: ['E-mail support@songfaceoff.com or use the Report button in the app and write "Billing" in the details. Include the receipt code.'],
       },
     ],
@@ -461,7 +488,7 @@ const DOCS: Record<LegalDoc, Doc> = {
     title: 'CONTEST AND PRIZE RULES',
     updated: UPDATED,
     intro:
-      'These rules cover paid tournaments, prizes, and featured contests on Song Face-Off. These are skill contests. Winners are chosen by fan votes and song quality, not by chance.',
+      'These rules cover paid tournaments, prizes, and featured contests on Song Face-Off. These are skill contests. Winners are chosen by fan votes, not by chance.',
     sections: [
       {
         title: '1. Who can enter',
@@ -483,9 +510,11 @@ const DOCS: Record<LegalDoc, Doc> = {
         bullets: [
           'Fans listen and vote in blind battles. The song with the most valid votes wins that battle.',
           'In an 8-song bracket, winners move forward until one champion is left. The champion gets the top prize and the runner-up gets the second prize.',
-          'No random draw or lottery picks the champion. Winners come from fan votes. Left and right song sides are placed at random, and placement never changes the result. The only random draw is the disclosed stage draw when votes and plays are both tied.',
+          'No random draw or lottery picks a winner. Winners are chosen by fan votes, not by chance. Paid tournament battles need at least 10 valid votes. Left and right song sides are placed at random, and placement never changes the result.',
           QUORUM_RULE,
           TIE_RULE,
+          BATTLE_WINDOW_RULE,
+          TOURNAMENT_VOTE_RULE,
           LENGTH_RULE,
           DISQUALIFY_RULE,
           'Votes from fake accounts, bots, or vote buying are removed. A result may be corrected if these changed it.',
@@ -496,10 +525,11 @@ const DOCS: Record<LegalDoc, Doc> = {
         title: '4. Prizes and payment',
         bullets: [
           PRIZE_FORMULA + ' ' + PRIZE_EXAMPLE + ' The prize pool and split are shown on the tournament page before you enter.',
-          'Prizes go to your wallet. Payouts follow the wallet rules: a 7-day hold on new earnings, a $10.00 minimum, and the payout method you choose.',
+          'Prizes go to your wallet. New prize, tip, song sale, and room host earnings wait 7 days before a payout request. The minimum payout is $10.00. The stage team sends the payout through PayPal or Cash App after a wallet request, as described in the Terms of Service and on the Refunds page.',
           'We may ask for identity checks before we pay a prize.',
           'We may withhold or take back a prize if we find fraud, fake votes, or a rule break.',
           'If a contest is cancelled before the first battle, entry fees are refunded.',
+          'If a paid tournament matchup is cancelled because it misses the 10 valid vote minimum after the one extension, every paid entry for that matchup is refunded in full. The matchup reruns only when both creators enter again.',
         ],
       },
       {
@@ -511,11 +541,15 @@ const DOCS: Record<LegalDoc, Doc> = {
         ],
       },
       {
-        title: '6. Paid spotlight and sponsors',
+        title: '6. Paid rooms',
+        paragraphs: [ROOM_RULE, ROOM_DETAILS],
+      },
+      {
+        title: '7. Paid spotlight and sponsors',
         paragraphs: [PLACEMENT_RULE + ' ' + PLACEMENT_DETAILS, SPONSOR_RULE],
       },
       {
-        title: '7. Payments',
+        title: '8. Payments',
         paragraphs: ['Secure checkout by Stripe. Cards are never stored on Song Face-Off. Paid entries, prizes, and payouts follow these rules and the Terms of Service.'],
       },
     ],
@@ -526,6 +560,28 @@ const ORDER: LegalDoc[] = ['how', 'terms', 'privacy', 'rules', 'copyright', 'ref
 
 export default function Legal({ doc }: { doc: LegalDoc }) {
   const d = DOCS[doc];
+  const [agent, setAgent] = useState<CopyrightAgentInfo | null>(null);
+  const [agentLoading, setAgentLoading] = useState(doc === 'copyright');
+
+  useEffect(() => {
+    if (doc !== 'copyright') return;
+    let active = true;
+    setAgentLoading(true);
+    api<{ agent: CopyrightAgentInfo; configured: boolean }>('/api/copyright')
+      .then((res) => {
+        if (active) setAgent({ ...res.agent, configured: !!res.configured });
+      })
+      .catch(() => {
+        if (active) setAgent(null);
+      })
+      .finally(() => {
+        if (active) setAgentLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [doc]);
+
   return (
     <div className="container section legal-page">
       <div className="section-head">
@@ -544,6 +600,27 @@ export default function Legal({ doc }: { doc: LegalDoc }) {
         {d.sections.map((s) => (
           <section key={s.title} className="legal-section">
             <h2>{s.title}</h2>
+            {doc === 'copyright' && s.title === '1. DMCA agent' && (
+              <div className="dmca-agent-box">
+                {agentLoading ? (
+                  <p>Loading the designated agent details…</p>
+                ) : agent?.configured ? (
+                  <>
+                    <p><strong>Send copyright complaints to the designated agent:</strong></p>
+                    <p><strong>Agent:</strong> {agent.name}</p>
+                    <p><strong>Mailing address:</strong> {agent.address}</p>
+                    <p><strong>Phone:</strong> {agent.phone}</p>
+                    <p><strong>E-mail:</strong> <a href={`mailto:${agent.email}`}>{agent.email}</a></p>
+                  </>
+                ) : (
+                  <p>
+                    Current status: those four agent details are not yet filled in. Copyright contact now goes to{' '}
+                    <a href="mailto:support@songfaceoff.com">support@songfaceoff.com</a>, or use the Report button in the app and write
+                    "Copyright notice" in the details. Add the full agent details in Admin and register them with the U.S. Copyright Office.
+                  </p>
+                )}
+              </div>
+            )}
             {s.paragraphs?.map((p) => (
               <p key={p}>{paragraphWithLink(p, s.link)}</p>
             ))}

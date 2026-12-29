@@ -233,7 +233,7 @@ export function buildShareCardData(rawType: string, rawId: number, host = ''): S
     const votesA = (db.prepare('SELECT COUNT(*) AS c FROM votes WHERE battle_id = ? AND song_id = ?').get(battle.id, battle.song_a_id) as any).c || 0;
     const votesB = (db.prepare('SELECT COUNT(*) AS c FROM votes WHERE battle_id = ? AND song_id = ?').get(battle.id, battle.song_b_id) as any).c || 0;
     const gap = Math.abs(votesA - votesB);
-    const marginText = gap > 0 ? `won by ${gap} vote${gap === 1 ? '' : 's'}` : battle.tie_break ? `tied vote, won on ${battle.tie_break}` : 'tied vote';
+    const marginText = gap > 0 ? `won by ${gap} vote${gap === 1 ? '' : 's'}` : 'tied vote, draw';
     const labelA = songA?.category || 'label hidden';
     const labelB = songB?.category || 'label hidden';
     const artistA = creatorA?.name || 'Artist';
@@ -275,7 +275,7 @@ export function buildShareCardData(rawType: string, rawId: number, host = ''): S
           margin: gap,
           marginText,
           scoreLine: `${votesA}–${votesB}`,
-          tieBreak: gap > 0 ? null : battle.tie_break || null,
+          tieBreak: null,
         }
       : undefined;
     return {
@@ -408,7 +408,7 @@ export function buildShareCardData(rawType: string, rawId: number, host = ''): S
       subtitle: live ? `Night #${night.number} is live — vote now` : champ ? `Night #${night.number} · Champion: ${champ.title}` : `Night #${night.number} · Finished`,
       details: [
         room.tagline || 'White-label battle room',
-        live ? `${night.entries_count} entries · Bracket runs by itself` : champ ? `${champ.title} by ${champCreator?.name || 'Artist'}` : `${night.entries_count} entries`,
+        live ? `${night.entries_count} ${night.entries_count === 1 ? 'entry' : 'entries'} · Bracket runs by itself` : champ ? `${champ.title} by ${champCreator?.name || 'Artist'}` : `${night.entries_count} ${night.entries_count === 1 ? 'entry' : 'entries'}`,
       ],
       statusLabel: live ? 'LIVE NOW' : 'FINISHED',
       accent: room.accent_color || '#f5b942',
@@ -831,10 +831,8 @@ function sceneWinnerSvg(story: BattleStory): string {
     parts.push(`<text x="360" y="${gapY + 116}" text-anchor="middle" font-family="DM Sans" font-weight="800" font-size="24" letter-spacing="1" fill="#150a05">FINAL SCORE ${esc(story.scoreLine)}</text>`);
   } else {
     parts.push(`<rect x="64" y="${gapY}" width="592" height="150" rx="40" fill="#241130" stroke="#f5b942" stroke-width="3"/>`);
-    parts.push(`<text x="360" y="${gapY + 68}" text-anchor="middle" font-family="Bebas Neue" font-size="58" fill="#f5b942">TIED VOTE</text>`);
-    const tieText = story.tieBreak ? `WON ON ${truncateText(story.tieBreak, 22).toUpperCase()}` : 'TIED VOTE';
-    const tieFont = tieText.length > 20 ? 28 : 34;
-    parts.push(`<text x="360" y="${gapY + 114}" text-anchor="middle" font-family="DM Sans" font-weight="800" font-size="${tieFont}" letter-spacing="1" fill="#ffffff">${esc(tieText)}</text>`);
+    parts.push(`<text x="360" y="${gapY + 68}" text-anchor="middle" font-family="Bebas Neue" font-size="58" fill="#f5b942">DRAW</text>`);
+    parts.push(`<text x="360" y="${gapY + 114}" text-anchor="middle" font-family="DM Sans" font-weight="800" font-size="28" letter-spacing="1" fill="#ffffff">TIED VOTE · NO WINNER</text>`);
   }
 
   parts.push(`<text x="60" y="1036" font-family="Bebas Neue" font-size="36" fill="${SIDE_A_COLOR}">A · ${story.votesA}</text>`);
@@ -865,9 +863,7 @@ export function buildClipCaptionTemplate(story: BattleStory): string {
   const w = story.winner;
   const result = story.margin > 0
     ? `won by ${story.margin} vote${story.margin === 1 ? '' : 's'}`
-    : story.tieBreak
-      ? `tied vote, won on ${story.tieBreak}`
-      : 'tied vote';
+    : 'tied vote, draw';
   return [
     `🏆 “${w.title}” by ${w.artist} wins “${story.title}” on Song Face-Off!`,
     `“${a.title}” by ${a.artist} vs “${b.title}” by ${b.artist}. Final score: ${story.votesA}–${story.votesB}. “${w.title}” ${result}.`,

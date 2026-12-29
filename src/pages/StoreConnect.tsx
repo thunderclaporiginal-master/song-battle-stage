@@ -55,7 +55,7 @@ export default function StoreConnect() {
       </Link>
       <div className="card m3-connect-card">
         <span className="section-kicker">
-          <Lock size={14} /> Secure payment processor
+          <Lock size={14} /> Payment processor payouts
         </span>
         <h1 className="display">PAYOUT SETUP</h1>
         {error && (
@@ -74,21 +74,36 @@ export default function StoreConnect() {
               <p><strong>Payouts enabled:</strong> {done.payoutsEnabled ? 'Yes' : 'No'}</p>
               <p><strong>Bank details stored in the app:</strong> No</p>
             </div>
-            <p className="field-hint">Automatic payouts are on. Each Artist Store sale sends the artist net (sale minus processor fees) to this connected processor account.</p>
+            <p className="field-hint">Test mode only. Simulated test payouts are on. Each Artist Store test sale records a test payout to this connected test account. No real money moves.</p>
             <Link to="/me" className="btn btn-gold btn-block">
               Back to your profile
             </Link>
           </>
         ) : (
           <>
-            <div className="notice notice-gold">
-              <ShieldCheck size={16} /> {info?.processor || 'Test Processor'} · {info?.mode === 'test' ? 'TEST MODE' : 'LIVE'} · This page stands in for the secure processor payout page. No real money moves.
-            </div>
-            <p className="muted small">
-              Payout setup happens on the payment processor page only. Song Face-Off stores only your processor account id and payout status. No bank details are stored in the app.
-            </p>
-            {info && (
+            {!info ? (
+              <p className="muted small">Payout setup is not open right now. Use the Payouts tab on your wallet.</p>
+            ) : info.mode === 'live' ? (
               <>
+                <div className="notice notice-gold">
+                  <ShieldCheck size={16} /> {info.processor || 'Payment processor'} · LIVE MODE
+                </div>
+                <div className="notice notice-info">
+                  Live payouts use the wallet payout process. Artist Store sales go to your wallet. Request a payout from the Payouts tab on your wallet, and
+                  the stage team sends it through PayPal or Cash App.
+                </div>
+                <Link to="/wallet" className="btn btn-gold btn-block">
+                  Open wallet payouts
+                </Link>
+              </>
+            ) : (
+              <>
+                <div className="notice notice-gold">
+                  <ShieldCheck size={16} /> {info.processor || 'Test Processor'} · TEST MODE · This page stands in for the secure processor payout page. No real money moves.
+                </div>
+                <p className="muted small">
+                  This simulated payout setup is for test mode only. Song Face-Off stores only your test processor account id and payout status. No bank details are stored in the app.
+                </p>
                 <div className="m3-connect-summary">
                   <p><strong>Artist:</strong> {user?.name}</p>
                   <p><strong>Add-on:</strong> Artist Store active {user?.storeUntil ? `until ${new Date(user.storeUntil).toLocaleDateString()}` : ''}</p>
@@ -110,9 +125,9 @@ export default function StoreConnect() {
                   </label>
                 </div>
                 <button type="button" className="btn btn-gold btn-block btn-lg" onClick={complete} disabled={busy}>
-                  <Lock size={16} /> {busy ? 'Connecting…' : 'Connect payouts'}
+                  <Lock size={16} /> {busy ? 'Connecting…' : 'Connect test payouts'}
                 </button>
-                <p className="field-hint">When you connect, the app receives only a test processor account id (acct_test_…). Payouts and receipts are automatic after that.</p>
+                <p className="field-hint">When you connect in test mode, the app receives only a test processor account id (acct_test_…). Simulated test payouts and receipts are on after that. No real money moves.</p>
               </>
             )}
           </>

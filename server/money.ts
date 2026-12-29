@@ -7,6 +7,7 @@ import {
   TOURNAMENT_PLATFORM_FEE_PCT,
   WEEKEND,
   PAYOUT_METHODS,
+  LIVE_PAYOUT_METHODS,
   TEST_CARD_OK,
   TEST_CARD_DECLINE,
   STRIPE_SECRET_KEY,
@@ -19,9 +20,10 @@ import {
   isCapturing,
   registerPurpose,
   registerSubscriptionHandlers,
-  refundStripePayment,
+  confirmStripeRefund,
   stripePaymentMode,
 } from './checkout.ts';
+import { activeDisputeHoldCents, listStripeDisputes } from './disputes.ts';
 import { broadcast, userRoom } from './bus.ts';
 import { createBattle, finalizeExpiredBattles, getUserById, isFanPass, isPro, isStoreActive, notify, serializeSong } from './engine.ts';
 import { setBattleFinalizedHook } from './hooks.ts';
@@ -34,6 +36,41 @@ import { setBattleFinalizedHook } from './hooks.ts';
 
 export function formatMoney(cents: number): string {
   return `$${(Number(cents || 0) / 100).toFixed(2)}`;
+}
+
+// Automatic refunds through Stripe stay in processing until Stripe confirms the card refund.
+function autoRefundInitialStatus(payment: any): 'processing' | 'approved' {
+  return payment.provider === 'stripe' ? 'processing' : 'approved';
+}
+
+function startStripeAutoRefund(payment: any, amountCents: number, refundId: number, attempt = 0): void {
+  if (payment.provider !== 'stripe') return;
+  void confirmStripeRefund(payment, amountCents, refundId, attempt)
+    .then((result) => {
+      if (result.status === 'succeeded') {
+        db.prepare(
+          "UPDATE refunds SET status = 'approved', stripe_refund_id = ?, last_error = NULL, resolved_at = COALESCE(resolved_at, ?) WHERE id = ? AND status = 'processing'",
+        ).run(result.id, nowIso(), refundId);
+        return;
+      }
+      if (['failed', 'canceled'].includes(result.status)) {
+        db.prepare("UPDATE refunds SET status = 'failed', last_error = ?, stripe_attempt = COALESCE(stripe_attempt, 0) + 1 WHERE id = ? AND status = 'processing'").run(
+          `Stripe refund failed with status ${result.status}.`,
+          refundId,
+        );
+        return;
+      }
+      db.prepare("UPDATE refunds SET last_error = ? WHERE id = ? AND status = 'processing'").run(
+        `Stripe has not confirmed this refund yet (status: ${result.status}).`,
+        refundId,
+      );
+    })
+    .catch((err) => {
+      db.prepare("UPDATE refunds SET status = 'failed', last_error = ?, stripe_attempt = COALESCE(stripe_attempt, 0) + 1 WHERE id = ? AND status = 'processing'").run(
+        String(err?.message || 'Stripe refund failed.').slice(0, 500),
+        refundId,
+      );
+    });
 }
 
 export function paymentsMode(): 'test' | 'stripe-test' | 'live' {
@@ -67,9 +104,21 @@ export const PAYOUT_METHOD_LABELS: Record<string, string> = {
   bank_test: 'Test bank transfer',
   paypal: 'PayPal (test)',
   cashapp: 'Cash App (test)',
+  paypal_live: 'PayPal',
+  cashapp_live: 'Cash App',
   processor_test: 'Automatic processor payout (test)',
-  host_payout_test: 'White-label room host payout (test)',
+  host_payout_test: 'Room host earnings record',
 };
+
+export function isLiveMoney(): boolean {
+  return paymentsMode() === 'live';
+}
+
+// Methods shown in the wallet Payouts tab: real methods in live mode, test methods otherwise.
+export function payoutMethodOptions(): Array<{ value: string; label: string }> {
+  const keys: readonly string[] = isLiveMoney() ? LIVE_PAYOUT_METHODS : PAYOUT_METHODS;
+  return keys.map((value) => ({ value, label: PAYOUT_METHOD_LABELS[value] || value }));
+}
 
 const TEST_CARD_HINT = `Test mode only. Use the test card ${TEST_CARD_OK.replace(/(\d{4})/g, '$1 ').trim()} to pay, or ${TEST_CARD_DECLINE.replace(/(\d{4})/g, '$1 ').trim()} to test a failed payment.`;
 
@@ -577,8 +626,8 @@ export function refundBattleEntryPayment(paymentId: number | null | undefined, r
     const refundCents = payment.amount_cents;
     if (refundCents <= 0) return 0;
     const info = db
-      .prepare("INSERT INTO refunds (payment_id, user_id, amount_cents, reason, status, admin_note, created_at, resolved_at, resolved_by) VALUES (?, ?, ?, ?, 'approved', ?, ?, ?, NULL)")
-      .run(payment.id, payment.user_id, refundCents, reason, 'Automatic refund.', now, now);
+      .prepare("INSERT INTO refunds (payment_id, user_id, amount_cents, reason, status, admin_note, created_at, resolved_at, resolved_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL)")
+      .run(payment.id, payment.user_id, refundCents, reason, autoRefundInitialStatus(payment), 'Automatic refund.', now, now);
     const refundId = Number(info.lastInsertRowid);
     db.prepare("UPDATE payments SET status = 'refunded' WHERE id = ?").run(payment.id);
     addLedger(payment.user_id, 'refund', refundCents, `Refund · ${meta.summary || 'Battle entry'} (${reason})`, 'refund', refundId);
@@ -595,7 +644,7 @@ export function refundBattleEntryPayment(paymentId: number | null | undefined, r
       `Your full ${formatMoney(refundCents)} battle entry refund is on its way because ${reason.toLowerCase()} Receipt ${payment.receipt_code || payment.id}.`,
       '/wallet',
     );
-    if (payment.provider === 'stripe') refundStripePayment(payment, refundCents);
+    if (payment.provider === 'stripe') startStripeAutoRefund(payment, refundCents, refundId);
     return refundCents;
   });
   return tx();
@@ -613,12 +662,12 @@ export function refundRoomEntryPayment(paymentId: number | null | undefined, rea
     const now = nowIso();
     const meta = parseJson<Record<string, any>>(payment.meta, {});
     const info = db
-      .prepare("INSERT INTO refunds (payment_id, user_id, amount_cents, reason, status, admin_note, created_at, resolved_at, resolved_by) VALUES (?, ?, ?, ?, 'approved', ?, ?, ?, NULL)")
-      .run(payment.id, payment.user_id, refundCents, reason, 'Automatic refund.', now, now);
+      .prepare("INSERT INTO refunds (payment_id, user_id, amount_cents, reason, status, admin_note, created_at, resolved_at, resolved_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL)")
+      .run(payment.id, payment.user_id, refundCents, reason, autoRefundInitialStatus(payment), 'Automatic refund.', now, now);
     const refundId = Number(info.lastInsertRowid);
     db.prepare("UPDATE payments SET status = 'refunded' WHERE id = ?").run(payment.id);
     addLedger(payment.user_id, 'refund', refundCents, `Refund · ${meta.summary || 'Room battle entry'} (${reason})`, 'refund', refundId);
-    if (payment.provider === 'stripe') refundStripePayment(payment, refundCents);
+    if (payment.provider === 'stripe') startStripeAutoRefund(payment, refundCents, refundId);
     return refundCents;
   });
   return tx();
@@ -638,8 +687,8 @@ export function refundTournamentEntries(tournamentId: number, reason: string): n
       if (refundCents <= 0) continue;
       const now = nowIso();
       const info = db
-        .prepare("INSERT INTO refunds (payment_id, user_id, amount_cents, reason, status, admin_note, created_at, resolved_at, resolved_by) VALUES (?, ?, ?, ?, 'approved', ?, ?, ?, NULL)")
-        .run(payment.id, payment.user_id, refundCents, reason, 'Automatic refund.', now, now);
+        .prepare("INSERT INTO refunds (payment_id, user_id, amount_cents, reason, status, admin_note, created_at, resolved_at, resolved_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL)")
+        .run(payment.id, payment.user_id, refundCents, reason, autoRefundInitialStatus(payment), 'Automatic refund.', now, now);
       const refundId = Number(info.lastInsertRowid);
       db.prepare("UPDATE payments SET status = 'refunded' WHERE id = ?").run(payment.id);
       addLedger(payment.user_id, 'refund', refundCents, `Refund · ${meta.summary || 'Tournament entry'} (${reason})`, 'refund', refundId);
@@ -650,7 +699,7 @@ export function refundTournamentEntries(tournamentId: number, reason: string): n
         `The tournament was cancelled before the first battle, so your full ${formatMoney(refundCents)} entry fee is refunded. Receipt ${payment.receipt_code || payment.id}.`,
         '/wallet',
       );
-      if (payment.provider === 'stripe') refundStripePayment(payment, refundCents);
+      if (payment.provider === 'stripe') startStripeAutoRefund(payment, refundCents, refundId);
       refunded += 1;
     }
     return refunded;
@@ -661,6 +710,33 @@ export function refundTournamentEntries(tournamentId: number, reason: string): n
 // ---------------------------------------------------------------------------
 // Featured battle slots (homepage feature + prime time)
 // ---------------------------------------------------------------------------
+// Paid spotlight limits: one paid spotlight booking per song and one per battle.
+// No new paid spotlight booking once voting has started for the battle.
+function paidSpotlightBookingExists(kind: 'song' | 'battle', id: number): boolean {
+  const purpose = kind === 'song' ? 'promotion' : 'featured_slot';
+  const rows = db
+    .prepare("SELECT meta FROM payments WHERE purpose = ? AND status IN ('paid', 'refunded')")
+    .all(purpose) as any[];
+  return rows.some((row) => {
+    const meta = parseJson<Record<string, any>>(row.meta, {});
+    return kind === 'song' ? Number(meta.songId) === id : Number(meta.battleId) === id;
+  });
+}
+
+// Voting starts for a battle when its first valid vote is cast.
+function battleHasVotes(battleId: number): boolean {
+  return ((db.prepare('SELECT COUNT(*) AS c FROM votes WHERE battle_id = ?').get(battleId) as any).c || 0) > 0;
+}
+
+function songIsInLiveVotingBattle(songId: number): boolean {
+  return !!db
+    .prepare(
+      `SELECT 1 FROM votes v JOIN battles b ON b.id = v.battle_id
+       WHERE b.status = 'live' AND (b.song_a_id = ? OR b.song_b_id = ?) LIMIT 1`,
+    )
+    .get(songId, songId);
+}
+
 export function featuredPackages(): any[] {
   return Object.entries(PRICING.featured).map(([key, pkg]) => ({
     key,
@@ -681,7 +757,8 @@ function applyFeatured(payment: any, opts: { notifyUser?: boolean } = {}): void 
   const primeTime = !!meta.primeTime;
   const now = nowIso();
   const endsAt = addHoursIso(hours);
-  const until = battle.featured_until && battle.featured_until > endsAt ? battle.featured_until : endsAt;
+  // One booking only. Time never stacks or extends an earlier booking.
+  const until = endsAt;
   db.prepare('UPDATE battles SET is_featured = 1, featured_until = ?, prime_time = CASE WHEN ? = 1 THEN 1 ELSE prime_time END WHERE id = ?').run(
     until,
     primeTime ? 1 : 0,
@@ -712,7 +789,7 @@ function applyFeatured(payment: any, opts: { notifyUser?: boolean } = {}): void 
     payment.user_id,
     'featured_booked',
     primeTime ? 'Prime Time spotlight booked' : 'Spotlight booked',
-    `"${battle.title}" has a paid spotlight on the homepage${primeTime ? ' in Prime Time' : ''} until ${new Date(until).toLocaleString()}. Receipt ${payment.receipt_code}.`,
+    `"${battle.title}" has a paid spotlight on the homepage${primeTime ? ' in Prime Time' : ''} until ${new Date(until).toLocaleString()}. Receipt ${payment.receipt_code}. A paid spotlight buys stage and reach only. It never buys votes, a win, or a better bracket position. One paid spotlight per song or battle.`,
     `/battle/${battle.id}`,
   );
   if (opts.notifyUser) {
@@ -736,6 +813,12 @@ export function bookFeaturedSlot(userId: number, input: any): any {
   const key = String(input?.package || '');
   const pkg = (PRICING.featured as Record<string, { hours: number; cents: number; label: string; blurb: string; primeTime: boolean }>)[key];
   if (!pkg) throw new HttpError(400, 'Pick a featured slot package: feature_24h, feature_72h, or prime_time.');
+  if (paidSpotlightBookingExists('battle', battle.id)) {
+    throw new HttpError(409, 'One paid spotlight per song or battle.');
+  }
+  if (battleHasVotes(battle.id)) {
+    throw new HttpError(409, 'Paid spotlights cannot be booked after voting starts.');
+  }
   const title = battle.title || 'Battle';
   const attempt = payAndFulfill(
     {
@@ -786,6 +869,12 @@ export function promoteTarget(userId: number, input: any): any {
   const key = String(input?.package || '');
   const pkg = (PRICING.featured as Record<string, { hours: number; cents: number; label: string; blurb: string; primeTime: boolean }>)[key];
   if (!pkg) throw new HttpError(400, 'Pick a promotion package: feature_24h, feature_72h, or prime_time.');
+  if (paidSpotlightBookingExists('song', song.id)) {
+    throw new HttpError(409, 'One paid spotlight per song or battle.');
+  }
+  if (songIsInLiveVotingBattle(song.id)) {
+    throw new HttpError(409, 'Paid spotlights cannot be booked after voting starts.');
+  }
   const attempt = payAndFulfill(
     {
       userId,
@@ -805,7 +894,8 @@ export function promoteTarget(userId: number, input: any): any {
     },
     (payment) => {
       const endsAt = addHoursIso(pkg.hours);
-      const until = song.promoted_until && song.promoted_until > endsAt ? song.promoted_until : endsAt;
+      // One booking only. Time never stacks or extends an earlier booking.
+      const until = endsAt;
       db.prepare('UPDATE songs SET is_promoted = 1, promoted_until = ?, prime_time = CASE WHEN ? = 1 THEN 1 ELSE prime_time END WHERE id = ?').run(
         until,
         pkg.primeTime ? 1 : 0,
@@ -836,7 +926,7 @@ export function promoteTarget(userId: number, input: any): any {
         userId,
         'promotion_booked',
         pkg.primeTime ? 'Prime Time spotlight booked' : 'Spotlight booked',
-        `"${song.title}" has a paid spotlight on the stage${pkg.primeTime ? ' in Prime Time' : ''} until ${new Date(until).toLocaleString()}. Receipt ${payment.receipt_code}. A paid spotlight buys reach, never votes or wins, and never enters a song in a battle.`,
+        `"${song.title}" has a paid spotlight on the stage${pkg.primeTime ? ' in Prime Time' : ''} until ${new Date(until).toLocaleString()}. Receipt ${payment.receipt_code}. A paid spotlight buys reach only. It never buys votes, a win, or a better bracket position. It never enters a song in a battle. One paid spotlight per song or battle.`,
         `/song/${song.id}`,
       );
       broadcast('lobby:update', { songId: song.id, event: 'promotion' });
@@ -873,6 +963,8 @@ export function getPromotedSongs(): any[] {
 // ---------------------------------------------------------------------------
 const payoutSessions = new Map<string, { userId: number; createdAt: number }>();
 const PROCESSOR_NAME = 'Secure payment processor';
+const LIVE_STORE_PAYOUT_MESSAGE =
+  'Automatic processor payouts are off in live mode. Artist Store sales go to your wallet. Request a payout from the Payouts tab on your wallet, and the stage team pays it through PayPal or Cash App.';
 
 export function processorFeeFor(amountCents: number): number {
   return Math.round((amountCents * PRICING.processorFeePct) / 100) + PRICING.processorFeeFixedCents;
@@ -1035,9 +1127,10 @@ export function buyStoreSong(userId: number, songId: number, input: any): any {
         `You bought "${song.title}" for ${formatMoney(priceCents)}. Receipt ${payment.receipt_code}.`,
         `/song/${song.id}`,
       );
-      // Automatic payout when the artist has connected payouts on the secure processor page.
+      // Simulated automatic payout in test modes only. In live mode, sales stay in the wallet
+      // and follow the same wallet payout request process as tips and prizes.
       const freshCreator = getUserById(song.creator_id);
-      if (freshCreator?.payouts_enabled && freshCreator?.processor_account_id) {
+      if (!isLiveMoney() && freshCreator?.payouts_enabled && freshCreator?.processor_account_id) {
         db.prepare('UPDATE users SET wallet_cents = wallet_cents - ? WHERE id = ?').run(artistNet, freshCreator.id);
         const pInfo = db
           .prepare(
@@ -1121,6 +1214,7 @@ export function getStoreData(userId: number): any {
     processor: {
       name: PROCESSOR_NAME,
       mode: paymentsMode(),
+      automaticPayoutsAvailable: !isLiveMoney(),
       connected: !!user.processor_account_id,
       accountId: user.processor_account_id || null,
       payoutsEnabled: !!user.payouts_enabled,
@@ -1167,6 +1261,7 @@ export function startStorePayoutSetup(userId: number): any {
   if (!user) throw new HttpError(401, 'Log in to set up payouts.');
   if (user.role === 'fan') throw new HttpError(403, 'Switch to a creator account first.');
   requireAdult(user);
+  if (isLiveMoney()) throw new HttpError(409, LIVE_STORE_PAYOUT_MESSAGE);
   if (!isStoreActive(user)) throw new HttpError(403, 'Add the Artist Store add-on before you set up payouts.');
   const token = crypto.randomBytes(18).toString('hex');
   payoutSessions.set(token, { userId, createdAt: Date.now() });
@@ -1182,6 +1277,7 @@ export function startStorePayoutSetup(userId: number): any {
 }
 
 export function getStorePayoutSession(userId: number, token: string): any {
+  if (isLiveMoney()) throw new HttpError(409, LIVE_STORE_PAYOUT_MESSAGE);
   const session = payoutSessions.get(String(token || ''));
   if (!session || session.userId !== userId || Date.now() - session.createdAt > 15 * 60_000) {
     throw new HttpError(400, 'This payout setup page expired. Open a new payout setup page from your Artist Store.');
@@ -1201,6 +1297,7 @@ export function getStorePayoutSession(userId: number, token: string): any {
 }
 
 export function completeStorePayoutSetup(userId: number, input: any): any {
+  if (isLiveMoney()) throw new HttpError(409, LIVE_STORE_PAYOUT_MESSAGE);
   const session = payoutSessions.get(String(input?.session || ''));
   if (!session || session.userId !== userId || Date.now() - session.createdAt > 15 * 60_000) {
     throw new HttpError(400, 'This payout setup page expired. Open a new payout setup page from your Artist Store.');
@@ -1278,7 +1375,12 @@ function serializeEntry(row: any): any {
 }
 
 function serializeMatch(row: any): any {
-  const battle = row.battle_id ? (db.prepare('SELECT id, status, winner_song_id FROM battles WHERE id = ?').get(row.battle_id) as any) : null;
+  const battle = row.battle_id
+    ? (db.prepare('SELECT id, status, winner_song_id, cancel_reason, replay_of FROM battles WHERE id = ?').get(row.battle_id) as any)
+    : null;
+  const battleVotes = battle
+    ? (db.prepare('SELECT COUNT(*) AS c FROM votes WHERE battle_id = ?').get(battle.id) as any).c || 0
+    : 0;
   return {
     id: row.id,
     round: row.round,
@@ -1287,9 +1389,33 @@ function serializeMatch(row: any): any {
     songB: miniSong(row.song_b_id),
     battleId: row.battle_id || null,
     battleStatus: battle?.status || null,
+    battleCancelReason: battle?.cancel_reason || null,
+    battleIsDraw: !!battle && battle.status === 'finished' && !battle.winner_song_id && battleVotes > 0,
+    battleIsReplay: !!battle?.replay_of,
+    battleWinnerSongId: battle?.winner_song_id || null,
     winnerSongId: row.winner_song_id || null,
     status: row.status,
   };
+}
+
+// Tournament replay tie or no votes: the song entered into the tournament first advances.
+// Entry order is the entry creation time, then the lowest entry id.
+function firstEnteredSong(tournamentId: number, match: any): number | null {
+  const entryA = db
+    .prepare('SELECT id, created_at FROM tournament_entries WHERE tournament_id = ? AND song_id = ? ORDER BY created_at ASC, id ASC LIMIT 1')
+    .get(tournamentId, match.song_a_id) as any;
+  const entryB = db
+    .prepare('SELECT id, created_at FROM tournament_entries WHERE tournament_id = ? AND song_id = ? ORDER BY created_at ASC, id ASC LIMIT 1')
+    .get(tournamentId, match.song_b_id) as any;
+  if (entryA && entryB) {
+    const timeA = new Date(entryA.created_at).getTime();
+    const timeB = new Date(entryB.created_at).getTime();
+    if (timeA !== timeB) return timeA < timeB ? match.song_a_id : match.song_b_id;
+    return entryA.id <= entryB.id ? match.song_a_id : match.song_b_id;
+  }
+  if (entryA) return match.song_a_id;
+  if (entryB) return match.song_b_id;
+  return match.song_a_id || match.song_b_id || null;
 }
 
 // One tournament entry after the card fee. The card fee leaves the prize pool.
@@ -1331,13 +1457,31 @@ export function serializeTournament(t: any, viewerId: number | null): any {
   const firstCents = Math.round((netCents * WEEKEND.firstPlacePct) / 100);
   const secondCents = netCents - firstCents;
 
+  // A cancelled matchup can rerun only when both creators enter again with the same song.
+  const cancelledMatchSongs = matches
+    .filter((m) => m.status === 'cancelled')
+    .flatMap((m) => [m.songA, m.songB])
+    .filter((s): s is any => !!s);
+  const reentrySongIds = viewer
+    ? cancelledMatchSongs
+        .filter((s) => s.creatorId === viewer.id && !entries.some((e) => e.songId === s.id))
+        .map((s) => Number(s.id))
+    : [];
+
   let blockReason: string | null = null;
-  if (t.status !== 'upcoming') blockReason = t.status === 'live' ? 'This tournament has started.' : 'This tournament is finished.';
+  if (t.status === 'finished' || t.status === 'cancelled') blockReason = 'This tournament is finished.';
   else if (!viewer) blockReason = 'Log in as a creator to enter.';
   else if (viewer.role !== 'creator' && viewer.role !== 'admin') blockReason = 'Only creators can enter the weekend tournament.';
   else if (myEntry) blockReason = 'You are already in this tournament.';
   else if (entries.length >= t.max_entries) blockReason = 'This tournament is full.';
-  else if (earlyAccessActive && !viewerIsPro) blockReason = 'Early access is open for Creator Pro members. Free creators can enter when early access ends.';
+  else if (t.status === 'live') {
+    blockReason =
+      reentrySongIds.length > 0
+        ? null
+        : 'This tournament has started. Only creators from a cancelled matchup can enter again, and only with the same song.';
+  } else if (earlyAccessActive && !viewerIsPro) {
+    blockReason = 'Early access is open for Creator Pro members. Free creators can enter when early access ends.';
+  }
   const canEnter = !blockReason;
 
   const rounds: any[] = [];
@@ -1383,6 +1527,7 @@ export function serializeTournament(t: any, viewerId: number | null): any {
     viewerIsPro,
     canEnter,
     blockReason,
+    reentrySongIds,
     myEntry,
     entries,
     rounds,
@@ -1455,17 +1600,27 @@ function validateEntryInput(t: any, userId: number, input: any, opts: { forRetry
   if (!user) throw new HttpError(401, 'Log in to enter.');
   if (user.suspended) throw new HttpError(403, 'This account is suspended.');
   if (user.role !== 'creator' && user.role !== 'admin') throw new HttpError(403, 'Only creators can enter the weekend tournament.');
-  if (t.status !== 'upcoming') throw new HttpError(409, t.status === 'live' ? 'This tournament has already started.' : 'This tournament is finished.');
+  if (t.status !== 'upcoming' && t.status !== 'live') throw new HttpError(409, 'This tournament is finished.');
   const entries = tournamentEntries(t.id);
   if (entries.some((e) => e.user_id === userId)) throw new HttpError(409, 'You are already in this tournament. One entry per creator.');
   if (entries.length >= t.max_entries) throw new HttpError(409, 'This tournament is full.');
-  if (t.early_access_until && t.early_access_until > nowIso() && !isPro(user) && user.role !== 'admin') {
+  if (t.status === 'upcoming' && t.early_access_until && t.early_access_until > nowIso() && !isPro(user) && user.role !== 'admin') {
     throw new HttpError(403, 'Early access is open for Creator Pro members. Free creators can enter when early access ends.');
   }
   const songId = Number(input?.songId);
   const song = db.prepare('SELECT * FROM songs WHERE id = ?').get(songId) as any;
   if (!song || song.status !== 'active') throw new HttpError(404, 'Song not found.');
   if (song.creator_id !== userId && user.role !== 'admin') throw new HttpError(403, 'You can only enter your own song.');
+  if (t.status === 'live') {
+    // A live tournament takes new entries only for a cancelled matchup, with the same song.
+    const cancelled = db.prepare("SELECT * FROM tournament_matches WHERE tournament_id = ? AND status = 'cancelled'").all(t.id) as any[];
+    const allowed = cancelled.some(
+      (m) => (Number(m.song_a_id) === song.id || Number(m.song_b_id) === song.id) && Number(song.creator_id) === userId,
+    );
+    if (!allowed) {
+      throw new HttpError(409, 'This tournament has started. Only creators from a cancelled matchup can enter again, and only with the same song.');
+    }
+  }
   const live = db.prepare("SELECT id FROM battles WHERE status = 'live' AND (song_a_id = ? OR song_b_id = ?) LIMIT 1").get(song.id, song.id);
   if (live) throw new HttpError(409, 'This song is in a live battle. Wait for it to end before entering the tournament.');
   const otherEntry = db
@@ -1530,6 +1685,8 @@ export function enterTournament(userId: number, tournamentId: number, input: any
       );
       broadcast('tournament:update', { tournamentId: t.id, entries: count + 1 });
       maybeStartTournament(t.id);
+      // Re-entry into a cancelled matchup: rerun the matchup when both creators are back.
+      if (t.status === 'live') advanceTournamentInternal(t.id);
     },
   );
   const payment = requirePaid(attempt);
@@ -1630,6 +1787,22 @@ function advanceTournamentInternal(tournamentId: number): void {
       .prepare('SELECT * FROM tournament_matches WHERE tournament_id = ? AND round = ? ORDER BY position ASC')
       .all(t.id, round) as any[];
     for (const m of matches) {
+      if (m.status === 'cancelled') {
+        // Rerun the matchup only when both creators have entered again with the same song.
+        if (m.song_a_id && m.song_b_id) {
+          const back = tournamentEntries(t.id).map((e) => Number(e.song_id));
+          if (back.includes(Number(m.song_a_id)) && back.includes(Number(m.song_b_id))) {
+            try {
+              const battleId = createBracketBattle(t, m, round);
+              db.prepare("UPDATE tournament_matches SET battle_id = ?, status = 'live' WHERE id = ?").run(battleId, m.id);
+              broadcast('tournament:update', { tournamentId: t.id, status: 'live', matchId: m.id, event: 'rerun' });
+            } catch (err) {
+              console.error(`Bracket rerun for tournament ${t.id} round ${round} match ${m.position} delayed:`, (err as Error)?.message || err);
+            }
+          }
+        }
+        continue;
+      }
       if (m.status !== 'pending') continue;
       let a: number | null = m.song_a_id;
       let b: number | null = m.song_b_id;
@@ -1735,7 +1908,53 @@ function finishTournament(t: any, final: any): void {
   broadcast('tournament:update', { tournamentId: t.id, status: 'finished' });
 }
 
-// Called by the engine after any battle finishes. Bracket battles advance the tournament.
+// Refunds every paid entry for one cancelled tournament matchup in full, then removes the
+// two entries so both creators can enter again with the same song to rerun the matchup.
+function refundTournamentMatchup(t: any, match: any, cancelReason: string): void {
+  const songIds = [match.song_a_id, match.song_b_id].filter((id: any) => !!id) as number[];
+  const now = nowIso();
+  for (const songId of songIds) {
+    const entry = db.prepare('SELECT * FROM tournament_entries WHERE tournament_id = ? AND song_id = ?').get(t.id, songId) as any;
+    if (!entry) continue;
+    const payments = db
+      .prepare("SELECT * FROM payments WHERE user_id = ? AND purpose = 'tournament_entry' AND status = 'paid' ORDER BY id DESC")
+      .all(entry.user_id) as any[];
+    const payment = payments.find((p) => {
+      const meta = parseJson<Record<string, any>>(p.meta, {});
+      return Number(meta.entryId) === entry.id || (Number(meta.tournamentId) === t.id && Number(meta.songId) === entry.song_id);
+    });
+    db.prepare('DELETE FROM tournament_entries WHERE id = ?').run(entry.id);
+    let refundedCents = 0;
+    if (payment) {
+      refundedCents = payment.amount_cents || 0;
+      if (refundedCents > 0) {
+        const info = db
+          .prepare(
+            "INSERT INTO refunds (payment_id, user_id, amount_cents, reason, status, admin_note, created_at, resolved_at, resolved_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL)",
+          )
+          .run(payment.id, payment.user_id, refundedCents, 'Cancelled tournament matchup.', autoRefundInitialStatus(payment), 'Automatic refund for a cancelled tournament matchup.', now, now);
+        const refundId = Number(info.lastInsertRowid);
+        db.prepare("UPDATE payments SET status = 'refunded' WHERE id = ?").run(payment.id);
+        addLedger(payment.user_id, 'refund', refundedCents, `Refund · ${t.name} · cancelled matchup`, 'refund', refundId);
+        const procFee = payment.processor_fee_cents || 0;
+        if (procFee > 0) {
+          addLedger(platformLedgerUserId(), 'processor_fee', -procFee, `Card fee absorbed on refund · payment #${payment.id}`, 'refund', refundId);
+        }
+        if (payment.provider === 'stripe') startStripeAutoRefund(payment, refundedCents, refundId);
+      }
+    }
+    notify(
+      entry.user_id,
+      'tournament_result',
+      'Tournament matchup cancelled',
+      `${cancelReason}${refundedCents > 0 ? ` Your ${formatMoney(refundedCents)} entry fee is refunded in full.` : ''} Enter again with the same song to rerun the matchup once both creators are back.`,
+      `/tournaments/${t.id}`,
+    );
+  }
+  db.prepare('UPDATE tournaments SET prize_pool_cents = ? WHERE id = ?').run(tournamentPoolCents(t.id), t.id);
+}
+
+// Called by the engine after any battle finishes or is cancelled. Bracket battles advance the tournament.
 export function handleBattleFinalized(battleId: number): void {
   const b = db.prepare('SELECT * FROM battles WHERE id = ?').get(battleId) as any;
   if (!b || !b.tournament_id) return;
@@ -1743,6 +1962,27 @@ export function handleBattleFinalized(battleId: number): void {
     const match = db.prepare('SELECT * FROM tournament_matches WHERE battle_id = ?').get(b.id) as any;
     if (!match) return;
     if (match.winner_song_id) return;
+    const t = getTournamentRow(b.tournament_id);
+    if (!t) return;
+    if (b.replay_of) {
+      // Replay ended. More valid votes wins; a replay tie or zero votes advances the first entered song.
+      const winnerSongId = b.winner_song_id || firstEnteredSong(t.id, match);
+      if (!winnerSongId) {
+        db.prepare("UPDATE tournament_matches SET winner_song_id = NULL, status = 'cancelled' WHERE id = ?").run(match.id);
+        advanceTournamentInternal(b.tournament_id);
+        return;
+      }
+      db.prepare("UPDATE tournament_matches SET winner_song_id = ?, status = 'done' WHERE id = ?").run(winnerSongId, match.id);
+      broadcast('tournament:update', { tournamentId: t.id, status: 'live', matchId: match.id, event: 'done', replay: true });
+      advanceTournamentInternal(b.tournament_id);
+      return;
+    }
+    if (b.status === 'cancelled' || !b.winner_song_id) {
+      db.prepare("UPDATE tournament_matches SET winner_song_id = NULL, status = 'cancelled' WHERE id = ?").run(match.id);
+      refundTournamentMatchup(t, match, b.cancel_reason || 'This tournament matchup was cancelled.');
+      broadcast('tournament:update', { tournamentId: t.id, status: t.status, matchId: match.id, event: 'cancelled' });
+      return;
+    }
     db.prepare("UPDATE tournament_matches SET winner_song_id = ?, status = 'done' WHERE id = ?").run(b.winner_song_id, match.id);
     advanceTournamentInternal(b.tournament_id);
   });
@@ -1812,6 +2052,8 @@ function serializeRefund(r: any): any {
     reason: r.reason || '',
     status: r.status,
     adminNote: r.admin_note || '',
+    stripeRefundId: r.stripe_refund_id || null,
+    lastError: r.last_error || null,
     createdAt: r.created_at,
     resolvedAt: r.resolved_at || null,
     payment: payment ? serializePayment(payment) : null,
@@ -1839,10 +2081,11 @@ export function getWallet(userId: number): any {
   const battleEntriesCents = payments.filter((p) => p.purpose === 'battle_entry' && p.status === 'paid').reduce((sum, p) => sum + p.amount_cents, 0);
   const storeSalesCents = (db.prepare('SELECT COALESCE(SUM(artist_net_cents), 0) AS s FROM store_purchases WHERE creator_id = ?').get(userId) as any).s;
   const holdCents = payoutHoldCents(userId);
+  const disputeHoldCents = activeDisputeHoldCents(userId);
   const walletBalance = user.wallet_cents || 0;
   return {
     balanceCents: walletBalance,
-    availableCents: Math.max(0, walletBalance - holdCents),
+    availableCents: Math.max(0, walletBalance - holdCents - disputeHoldCents),
     totalEarningsCents: user.total_earnings_cents || 0,
     isPro: isPro(user),
     planRenewsAt: user.plan_renews_at || null,
@@ -1855,9 +2098,12 @@ export function getWallet(userId: number): any {
       storeSalesCents,
       minPayoutCents: PRICING.minPayoutCents,
       pendingHoldCents: holdCents,
+      disputeHoldCents,
       payoutHoldDays: PRICING.payoutHoldDays,
       platformFeePct: TIP_PLATFORM_FEE_PCT,
     },
+    payoutMethods: payoutMethodOptions(),
+    paymentMode: paymentsMode(),
     storeActive: isStoreActive(user),
     fanPassActive: isFanPass(user),
     fanPassUntil: isFanPass(user) ? user.fan_pass_until : null,
@@ -1893,7 +2139,7 @@ export function payoutHoldCents(userId: number): number {
   if (!days || days <= 0) return 0;
   const since = new Date(Date.now() - days * 86400_000).toISOString();
   const row = db
-    .prepare("SELECT COALESCE(SUM(amount_cents), 0) AS s FROM ledger WHERE user_id = ? AND amount_cents > 0 AND kind IN ('tip', 'sale', 'prize') AND created_at >= ?")
+    .prepare("SELECT COALESCE(SUM(amount_cents), 0) AS s FROM ledger WHERE user_id = ? AND amount_cents > 0 AND kind IN ('tip', 'sale', 'prize', 'room_payout') AND created_at >= ?")
     .get(userId, since) as any;
   return row?.s || 0;
 }
@@ -1909,18 +2155,36 @@ export function requestPayout(userId: number, input: any): any {
   if (!Number.isFinite(amountCents) || amountCents < PRICING.minPayoutCents) {
     throw new HttpError(400, `Minimum payout is ${formatMoney(PRICING.minPayoutCents)}.`);
   }
-  if (!(PAYOUT_METHODS as readonly string[]).includes(method)) {
-    throw new HttpError(400, 'Pick a payout method: test bank transfer, PayPal, or Cash App.');
+  const live = isLiveMoney();
+  const allowedMethods: readonly string[] = live ? LIVE_PAYOUT_METHODS : PAYOUT_METHODS;
+  if (!allowedMethods.includes(method)) {
+    throw new HttpError(
+      400,
+      live ? 'Pick a payout method: PayPal or Cash App.' : 'Pick a test payout method: Test bank transfer, PayPal (test), or Cash App (test).',
+    );
   }
   if (destination.length < 2 || destination.length > 80) throw new HttpError(400, 'Add a payout destination (2 to 80 characters).');
+  if (live && method === 'paypal_live' && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(destination)) {
+    throw new HttpError(400, 'Enter the PayPal e-mail address for this payout.');
+  }
+  if (live && method === 'cashapp_live' && !/^\$?[A-Za-z][A-Za-z0-9_]{1,20}$/.test(destination)) {
+    throw new HttpError(400, 'Enter the Cash App $cashtag for this payout, like $YourName.');
+  }
   const holdCents = payoutHoldCents(userId);
+  const disputeHoldCents = activeDisputeHoldCents(userId);
   const walletCents = user.wallet_cents || 0;
-  const availableCents = Math.max(0, walletCents - holdCents);
+  const availableCents = Math.max(0, walletCents - holdCents - disputeHoldCents);
   if (amountCents > availableCents) {
+    if (disputeHoldCents > 0) {
+      throw new HttpError(
+        400,
+        `You can take out ${formatMoney(availableCents)} now. ${formatMoney(disputeHoldCents)} is on hold while a card dispute is reviewed.${holdCents > 0 ? ` ${formatMoney(holdCents)} is on a ${PRICING.payoutHoldDays}-day hold from new tips, sales, prizes, and room host earnings.` : ''}`,
+      );
+    }
     if (holdCents > 0) {
       throw new HttpError(
         400,
-        `You can take out ${formatMoney(availableCents)} now. ${formatMoney(holdCents)} is on a ${PRICING.payoutHoldDays}-day hold from new tips, sales, and prizes.`,
+        `You can take out ${formatMoney(availableCents)} now. ${formatMoney(holdCents)} is on a ${PRICING.payoutHoldDays}-day hold from new tips, sales, prizes, and room host earnings.`,
       );
     }
     throw new HttpError(400, `Payout is more than your wallet balance (${formatMoney(walletCents)}).`);
@@ -1935,17 +2199,23 @@ export function requestPayout(userId: number, input: any): any {
     return payoutId;
   });
   const payoutId = tx();
+  const methodLabel = PAYOUT_METHOD_LABELS[method] || method;
   notify(
     userId,
     'payout_update',
     'Payout requested',
-    `Your ${formatMoney(amountCents)} payout request is in the admin money queue.`,
+    live
+      ? `Your ${formatMoney(amountCents)} payout request is waiting for stage team review. You get a notice when it is marked paid with the transfer reference.`
+      : `Your ${formatMoney(amountCents)} payout request is in the admin money queue. Test mode only: no real money moves.`,
     '/wallet',
   );
   return {
     payout: serializePayout(db.prepare('SELECT * FROM payouts WHERE id = ?').get(payoutId)),
     wallet: getWallet(userId),
-    message: 'Payout requested. The admin money queue will review it.',
+    paymentMode: paymentsMode(),
+    message: live
+      ? `Payout requested. The stage team will review it. When the money is sent through ${methodLabel}, the payout is marked paid with the transfer reference.`
+      : 'Payout requested. The admin money queue will review it. Test mode only: no real money moves.',
   };
 }
 
@@ -2103,52 +2373,119 @@ function reversePurposeForRefund(payment: any, refund: any): void {
   }
 }
 
-export function resolveRefund(adminId: number, refundId: number, input: any): any {
+export async function resolveRefund(adminId: number, refundId: number, input: any): Promise<any> {
   const admin = getUserById(adminId);
   if (!admin || admin.role !== 'admin') throw new HttpError(403, 'Admin only.');
   const refund = db.prepare('SELECT * FROM refunds WHERE id = ?').get(refundId) as any;
   if (!refund) throw new HttpError(404, 'Refund request not found.');
-  if (refund.status !== 'requested') throw new HttpError(409, 'This refund request is already handled.');
   const action = String(input?.action || '');
-  if (!['approve', 'deny'].includes(action)) throw new HttpError(400, 'Action must be approve or deny.');
+  if (!['approve', 'deny', 'retry'].includes(action)) throw new HttpError(400, 'Action must be approve, deny, or retry.');
   const note = String(input?.note || '').trim().slice(0, 400);
-  const payment = getPaymentRow(refund.payment_id);
-  const tx = db.transaction(() => {
-    if (action === 'deny') {
-      db.prepare("UPDATE refunds SET status = 'denied', admin_note = ?, resolved_at = ?, resolved_by = ? WHERE id = ?").run(
-        note || 'Refund denied after review.',
-        nowIso(),
-        adminId,
+
+  if (action === 'retry') {
+    if (!['failed', 'processing'].includes(refund.status)) {
+      throw new HttpError(409, 'Only a failed or unconfirmed Stripe refund can be retried.');
+    }
+    const claimRetry = db.prepare("UPDATE refunds SET status = 'processing', last_error = NULL WHERE id = ? AND status IN ('failed', 'processing')").run(refund.id);
+    if (!claimRetry.changes) throw new HttpError(409, 'This refund is already being checked.');
+    try {
+      const retryPayment = getPaymentRow(refund.payment_id);
+      if (!retryPayment || retryPayment.provider !== 'stripe') throw new HttpError(409, 'This refund is not a Stripe refund.');
+      const result = await confirmStripeRefund(retryPayment, refund.amount_cents, refund.id, Number(refund.stripe_attempt || 0));
+      if (result.status === 'succeeded') {
+        db.prepare(
+          "UPDATE refunds SET status = 'approved', stripe_refund_id = ?, last_error = NULL, resolved_at = COALESCE(resolved_at, ?) WHERE id = ? AND status = 'processing'",
+        ).run(result.id, nowIso(), refund.id);
+      } else if (['failed', 'canceled'].includes(result.status)) {
+        throw new HttpError(502, `Stripe refund failed with status ${result.status}. The request is still in the queue.`);
+      } else {
+        throw new HttpError(409, `Stripe has not confirmed this refund yet (status: ${result.status}). Check Stripe and try again.`);
+      }
+    } catch (err) {
+      const message = String((err as any)?.message || 'Stripe refund failed.').slice(0, 500);
+      db.prepare("UPDATE refunds SET status = 'failed', last_error = ?, stripe_attempt = COALESCE(stripe_attempt, 0) + 1 WHERE id = ? AND status = 'processing'").run(
+        message,
         refund.id,
       );
-      return;
+      if (err instanceof HttpError) throw err;
+      throw new HttpError(502, `Stripe refund failed: ${message}. The request is still in the queue.`);
     }
+    const retried = db.prepare('SELECT * FROM refunds WHERE id = ?').get(refund.id);
+    const retryPayment = getPaymentRow(refund.payment_id);
+    return {
+      refund: serializeRefund(retried),
+      payment: retryPayment ? serializePayment(getPaymentRow(retryPayment.id)) : null,
+      message: 'Stripe confirmed the refund.',
+    };
+  }
+
+  if (refund.status !== 'requested') throw new HttpError(409, 'This refund request is already handled.');
+
+  if (action === 'deny') {
+    const info = db
+      .prepare("UPDATE refunds SET status = 'denied', admin_note = ?, resolved_at = ?, resolved_by = ?, last_error = NULL WHERE id = ? AND status = 'requested'")
+      .run(note || 'Refund denied after review.', nowIso(), adminId, refund.id);
+    if (!info.changes) throw new HttpError(409, 'This refund request is already handled.');
+    const updated = db.prepare('SELECT * FROM refunds WHERE id = ?').get(refund.id);
+    notify(refund.user_id, 'refund_update', 'Refund denied', `Your refund request was denied. ${note || 'See the admin note in your wallet.'}`, '/wallet');
+    return {
+      refund: serializeRefund(updated),
+      payment: null,
+      message: 'Refund request denied.',
+    };
+  }
+
+  // Claim the request so a double click or a second admin cannot start a second refund.
+  const claim = db.prepare("UPDATE refunds SET status = 'processing', last_error = NULL WHERE id = ? AND status = 'requested'").run(refund.id);
+  if (!claim.changes) throw new HttpError(409, 'This refund request is already being handled.');
+
+  try {
+    const payment = getPaymentRow(refund.payment_id);
     if (!payment || payment.status !== 'paid') throw new HttpError(409, 'This payment can no longer be refunded.');
-    reversePurposeForRefund(payment, refund);
-    db.prepare("UPDATE payments SET status = 'refunded' WHERE id = ?").run(payment.id);
-    db.prepare("UPDATE refunds SET status = 'approved', admin_note = ?, resolved_at = ?, resolved_by = ? WHERE id = ?").run(
-      note || 'Refund approved.',
-      nowIso(),
-      adminId,
-      refund.id,
-    );
-  });
-  tx();
-  if (action === 'approve' && payment) refundStripePayment(payment, refund.amount_cents);
+    let stripeRefundId: string | null = null;
+    if (payment.provider === 'stripe') {
+      // Wait for Stripe to confirm. The payment and refund stay unapproved until then.
+      const stripeRefund = await confirmStripeRefund(payment, refund.amount_cents, refund.id, Number(refund.stripe_attempt || 0));
+      if (stripeRefund.status !== 'succeeded') {
+        if (['failed', 'canceled'].includes(stripeRefund.status)) {
+          throw new HttpError(502, `Stripe refund failed with status ${stripeRefund.status}. The request is still in the queue.`);
+        }
+        throw new HttpError(409, `Stripe has not confirmed this refund yet (status: ${stripeRefund.status}). Check Stripe and try again.`);
+      }
+      stripeRefundId = stripeRefund.id;
+    }
+    const tx = db.transaction(() => {
+      const currentRefund = db.prepare('SELECT * FROM refunds WHERE id = ?').get(refund.id) as any;
+      if (!currentRefund || currentRefund.status !== 'processing') throw new HttpError(409, 'This refund request is already handled.');
+      const currentPayment = getPaymentRow(refund.payment_id);
+      if (!currentPayment || currentPayment.status !== 'paid') throw new HttpError(409, 'This payment can no longer be refunded.');
+      reversePurposeForRefund(currentPayment, currentRefund);
+      db.prepare("UPDATE payments SET status = 'refunded' WHERE id = ? AND status = 'paid'").run(currentPayment.id);
+      db.prepare(
+        "UPDATE refunds SET status = 'approved', admin_note = ?, resolved_at = ?, resolved_by = ?, stripe_refund_id = ?, last_error = NULL WHERE id = ? AND status = 'processing'",
+      ).run(note || 'Refund approved after Stripe confirmed it.', nowIso(), adminId, stripeRefundId, refund.id);
+    });
+    tx();
+  } catch (err) {
+    const message = String((err as any)?.message || 'Stripe refund failed.').slice(0, 500);
+    db.prepare("UPDATE refunds SET status = 'requested', last_error = ?, stripe_attempt = COALESCE(stripe_attempt, 0) + 1 WHERE id = ? AND status = 'processing'").run(message, refund.id);
+    if (err instanceof HttpError) throw err;
+    throw new HttpError(502, `Stripe refund failed: ${message}. The request is still in the queue.`);
+  }
+
   const updated = db.prepare('SELECT * FROM refunds WHERE id = ?').get(refund.id);
+  const payment = getPaymentRow(refund.payment_id);
   notify(
     refund.user_id,
     'refund_update',
-    action === 'approve' ? 'Refund approved' : 'Refund denied',
-    action === 'approve'
-      ? `Your ${formatMoney(refund.amount_cents)} refund was approved. It returns to your card in 5 to 10 business days.`
-      : `Your refund request was denied. ${note || 'See the admin note in your wallet.'}`,
+    'Refund approved',
+    `Your ${formatMoney(refund.amount_cents)} refund was approved. It returns to your card in 5 to 10 business days.`,
     '/wallet',
   );
   return {
     refund: serializeRefund(updated),
     payment: payment ? serializePayment(getPaymentRow(payment.id)) : null,
-    message: action === 'approve' ? 'Refund approved.' : 'Refund request denied.',
+    message: 'Refund approved.',
   };
 }
 
@@ -2161,15 +2498,38 @@ export function resolvePayout(adminId: number, payoutId: number, input: any): an
   const action = String(input?.action || '');
   if (!['paid', 'cancel', 'uphold'].includes(action)) throw new HttpError(400, 'Action must be paid, cancel, or uphold.');
   const note = String(input?.note || '').trim().slice(0, 400);
+  const referenceInput = String(input?.reference ?? '').trim().slice(0, 80);
+  const live = isLiveMoney();
   const now = nowIso();
+  let paidReference = '';
   const tx = db.transaction(() => {
     if (action === 'paid') {
-      const reference = `TEST-PAYOUT-${String(payout.id).padStart(4, '0')}`;
-      db.prepare("UPDATE payouts SET status = 'paid', reference = ?, processed_at = ?, processed_by = ?, admin_note = ?, dispute_reason = CASE WHEN status = 'disputed' THEN dispute_reason ELSE dispute_reason END WHERE id = ?").run(
-        reference,
+      if (live) {
+        // Test-mode requests left in the queue must not be paid from live mode. Cancel the
+        // request so the money goes back to the wallet, then the creator can request again.
+        if (!(LIVE_PAYOUT_METHODS as readonly string[]).includes(payout.method)) {
+          throw new HttpError(
+            409,
+            'This payout request uses a test payout method. Cancel it to return the money to the wallet. The creator can then request a payout with PayPal or Cash App.',
+          );
+        }
+        // Live payouts are sent by the stage team outside this screen. Marking paid only
+        // records that the transfer happened, so a real transfer reference is required.
+        if (referenceInput.length < 3) {
+          throw new HttpError(400, 'Enter the transfer reference from PayPal or Cash App before you mark this payout paid.');
+        }
+        paidReference = referenceInput;
+      } else {
+        paidReference = `TEST-PAYOUT-${String(payout.id).padStart(4, '0')}`;
+      }
+      const defaultNote = live
+        ? `Sent through ${PAYOUT_METHOD_LABELS[payout.method] || payout.method}. Transfer reference recorded.`
+        : 'Marked paid in test mode. No real money moved.';
+      db.prepare("UPDATE payouts SET status = 'paid', reference = ?, processed_at = ?, processed_by = ?, admin_note = ? WHERE id = ?").run(
+        paidReference,
         now,
         adminId,
-        note || 'Marked paid.',
+        note || defaultNote,
         payout.id,
       );
     } else if (action === 'cancel') {
@@ -2190,7 +2550,9 @@ export function resolvePayout(adminId: number, payoutId: number, input: any): an
   const updated = db.prepare('SELECT * FROM payouts WHERE id = ?').get(payout.id);
   const message =
     action === 'paid'
-      ? 'Payout marked paid.'
+      ? live
+        ? `Payout marked paid. Transfer reference ${paidReference} recorded.`
+        : 'Payout marked paid in test mode. No real money moved.'
       : action === 'cancel'
         ? 'Payout cancelled. Money returned to the creator wallet.'
         : 'Dispute reviewed. Payout stands.';
@@ -2206,9 +2568,20 @@ export function resolveFailedPayment(adminId: number, paymentId: number, input: 
   if (payment.status !== 'failed') throw new HttpError(409, 'This payment is not in the failed list.');
   const action = String(input?.action || '');
   if (!['retry', 'close'].includes(action)) throw new HttpError(400, 'Action must be retry or close.');
+  if (action === 'retry' && (isLiveMoney() || payment.provider !== 'test')) {
+    throw new HttpError(
+      409,
+      isLiveMoney()
+        ? 'Retry is only for simulated test card payments. In live mode, do not mark a failed payment paid from here. Check the payment in Stripe, then close this row.'
+        : 'Retry only works for simulated test card payments. This payment went through Stripe checkout. Check it in Stripe, then close this row.',
+    );
+  }
   if (action === 'close') {
     db.prepare("UPDATE payments SET status = 'closed', failure_reason = COALESCE(failure_reason, 'Closed after review.') WHERE id = ?").run(payment.id);
-    return { payment: serializePayment(getPaymentRow(payment.id)), message: 'Failed payment closed. No money moved.' };
+    return {
+      payment: serializePayment(getPaymentRow(payment.id)),
+      message: payment.provider === 'test' ? 'Failed test payment closed. No money moved.' : 'Failed payment closed.',
+    };
   }
   const tx = db.transaction(() => {
     const fresh = getPaymentRow(payment.id);
@@ -2255,8 +2628,11 @@ export function resolveFailedPayment(adminId: number, paymentId: number, input: 
 // Admin money queue
 // ---------------------------------------------------------------------------
 export function getAdminMoneyQueue(): any {
+  const stripeDisputes = listStripeDisputes();
   const payouts = (db.prepare("SELECT * FROM payouts WHERE status IN ('requested', 'disputed') ORDER BY CASE status WHEN 'disputed' THEN 0 ELSE 1 END, id DESC LIMIT 100").all() as any[]).map(serializePayout);
-  const refunds = (db.prepare("SELECT * FROM refunds WHERE status = 'requested' ORDER BY id DESC LIMIT 100").all() as any[]).map(serializeRefund);
+  const refunds = (db
+    .prepare("SELECT * FROM refunds WHERE status = 'requested' OR (status IN ('processing', 'failed') AND (last_error IS NOT NULL OR status = 'failed')) ORDER BY id DESC LIMIT 100")
+    .all() as any[]).map(serializeRefund);
   const failedPayments = (db.prepare("SELECT * FROM payments WHERE status = 'failed' ORDER BY id DESC LIMIT 100").all() as any[]).map(serializePayment);
   const historyPayouts = (db.prepare("SELECT * FROM payouts WHERE status NOT IN ('requested', 'disputed') ORDER BY id DESC LIMIT 15").all() as any[]).map(serializePayout);
   const historyRefunds = (db.prepare("SELECT * FROM refunds WHERE status != 'requested' ORDER BY id DESC LIMIT 15").all() as any[]).map(serializeRefund);
@@ -2264,18 +2640,22 @@ export function getAdminMoneyQueue(): any {
     payouts,
     refunds,
     failedPayments,
+    stripeDisputes,
     counts: {
       payouts: payouts.length,
       disputes: payouts.filter((p) => p.status === 'disputed').length,
+      stripeDisputes: stripeDisputes.filter((d) => !d.closedAt).length,
       refunds: refunds.length,
       failed: failedPayments.length,
-      total: payouts.length + refunds.length + failedPayments.length,
+      total: payouts.length + refunds.length + failedPayments.length + stripeDisputes.filter((d) => !d.closedAt).length,
     },
     history: { payouts: historyPayouts, refunds: historyRefunds },
     platform: {
       feePctTips: TIP_PLATFORM_FEE_PCT,
       feePctTournament: TOURNAMENT_PLATFORM_FEE_PCT,
       mode: paymentsMode(),
+      live: isLiveMoney(),
+      payoutMethods: payoutMethodOptions(),
       tipsPlatformCutCents: (db.prepare("SELECT COALESCE(SUM(platform_fee_cents), 0) AS s FROM payments WHERE purpose = 'tip' AND status = 'paid'").get() as any).s,
     },
     serverNow: nowIso(),

@@ -42,7 +42,7 @@ const STATIC_PATHS = new Set([
   '/upload', '/me', '/genres', '/leaderboards', '/challenges', '/tournaments', '/wallet', '/pro',
   '/creator-pro', '/store', '/store/payouts/connect', '/artist-store', '/payment/complete', '/fan-pass',
   '/sponsors', '/rooms', '/tonight', '/admin', '/admin-poster', '/how-it-works', '/terms', '/privacy',
-  '/rules', '/community', '/community-rules', '/chat-rules', '/copyright', '/refunds', '/contest-rules',
+  '/rules', '/community', '/community-rules', '/chat-rules', '/copyright', '/refunds', '/contest-rules', '/pricing',
 ]);
 
 // True when the address matches a real app route. Used to send a real 404 for junk addresses.
@@ -87,7 +87,7 @@ const ENTRIES: Entry[] = [
   { match: (p) => p === '/pro' || p === '/creator-pro', title: 'Creator Pro · Song Face-Off', description: 'Creator Pro is $9.99 per month: 50 active songs, analytics, verified badge, early tournament access, and 4 regular battle entries each month.' },
   { match: (p) => starts('/store')(p) || p === '/artist-store', title: 'Artist Store · Song Face-Off', description: 'Artist Store is $4.99 per month. Sell your own songs, keep the price minus the card fee, and get paid from your wallet.', noindex: true },
   { match: exact('/payment/complete'), title: 'Payment complete · Song Face-Off', noindex: true },
-  { match: starts('/fan-pass'), title: 'Fan Pass · Song Face-Off', description: 'Fan Pass is $4.99 per month. PASS badge, private Fan Lounge, Finals Night predictions, and battle replay only. Finals Night voting stays free for every verified account.' },
+  { match: starts('/fan-pass'), title: 'Fan Pass · Song Face-Off', description: 'Fan Pass is $4.99 per month. PASS badge, private Fan Lounge, and Finals Night predictions. Finals Night voting stays free for every verified account.' },
   { match: starts('/sponsors'), title: 'Sponsor slots · Song Face-Off', description: 'Sponsor a genre night, a live battle, or the homepage spotlight. Sponsors never add votes, picks, or wins.' },
   { match: starts('/rooms'), title: 'Battle rooms · Song Face-Off', description: 'White-label battle rooms for bars, schools, churches, radio, and creators. $9.99 per 30 days buys host controls only.' },
   { match: starts('/tonight'), title: 'Tonight on stage · Song Face-Off', description: 'See what is live tonight on Song Face-Off. Battles, rooms, tournaments, and Finals Night.' },
@@ -102,6 +102,7 @@ const ENTRIES: Entry[] = [
   { match: exact('/copyright'), title: 'Copyright · Song Face-Off', description: 'Copyright and DMCA policy for Song Face-Off.' },
   { match: exact('/refunds'), title: 'Refunds and billing · Song Face-Off', description: 'Prices, renewals, cancellations, and refunds for Song Face-Off.' },
   { match: exact('/contest-rules'), title: 'Contest rules · Song Face-Off', description: 'Official contest rules for Song Face-Off battles and tournaments.' },
+  { match: exact('/pricing'), title: 'Pricing · Song Face-Off', description: 'All Song Face-Off prices in one place: battles, tournaments, Creator Pro, Artist Store, Fan Pass, spotlights, rooms, tips, and sponsors.' },
 ];
 
 export function pageMeta(pathname: string): PageMeta {

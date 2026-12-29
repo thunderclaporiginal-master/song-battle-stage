@@ -16,10 +16,10 @@ import {
   Trophy,
   Volume2,
 } from 'lucide-react';
-import { api, countdown, errorMessage, formatCents } from '../api';
+import { api, countdown, errorMessage } from '../api';
 import SiteShareButton from '../components/SiteShareButton';
 import PageArt from '../components/PageArt';
-import { FEE_RULE, VOTE_RULE } from '../ruleCopy';
+import { VOTE_RULE } from '../ruleCopy';
 import { useAuth } from '../auth';
 import {
   canInstall,
@@ -268,12 +268,6 @@ export default function Tonight() {
           <strong>Vote rule:</strong> {VOTE_RULE}
         </span>
       </div>
-      <div className="notice notice-gold">
-        <Sparkles size={15} />
-        <span>
-          <strong>Entry rule:</strong> {FEE_RULE}
-        </span>
-      </div>
 
       {error && (
         <div className="notice notice-bad" role="alert">
@@ -310,7 +304,7 @@ export default function Tonight() {
                   <Link key={`night-${n.id}`} to={n.href} className="card card-hover s5-live-card s5-night-card" style={{ borderTopColor: n.accentColor }}>
                     <div className="s5-card-tags">
                       <span className="status-pill open">ROOM NIGHT LIVE</span>
-                      <span className="meta-chip"><Radio size={12} /> {n.entriesCount} entries</span>
+                      <span className="meta-chip"><Radio size={12} /> {n.entriesCount} {n.entriesCount === 1 ? 'entry' : 'entries'}</span>
                     </div>
                     <h3 className="display s5-live-title">{n.roomName}</h3>
                     <p className="s5-live-sub">Night #{n.number}{n.tagline ? ` · ${n.tagline}` : ''}</p>
@@ -455,8 +449,7 @@ export default function Tonight() {
                     </div>
                     <div className="s5-upcoming-meta">
                       <span><Clock size={14} /> {u.status === 'live' ? 'Live now' : localTime(u.startsAt)}</span>
-                      <span>Entry {u.entryFeeCents > 0 ? formatCents(u.entryFeeCents) : 'Free'}</span>
-                      <span>Prize pool {formatCents(u.prizePoolCents)}</span>
+                      <span>Entry and prizes on the tournament page</span>
                     </div>
                     <span className="card-go"><ArrowRight size={16} /></span>
                   </Link>

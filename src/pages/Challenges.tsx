@@ -227,13 +227,18 @@ export default function Challenges() {
               {pricing.hasFreeBattle ? (
                 <>
                   <strong>Your first regular battle is free.</strong> Accepting a challenge or rematch uses your free first battle. No card is needed.
-                  After it, creators pay {formatCents(pricing.battleEntryCents)} per battle. Tournament entry is $5.00. Creator Pro includes 4 battles monthly.
-                  Declining is free.{localTest ? ' Test mode only: no real money moves.' : ''}
+                  After it, creators pay {formatCents(pricing.battleEntryCents)} per battle. Declining is free.{localTest ? ' Test mode only: no real money moves.' : ''}{' '}
+                  <Link to="/pricing" className="text-link">
+                    See all pricing
+                  </Link>
                 </>
               ) : (
                 <>
                   <strong>Creators pay {formatCents(pricing.battleEntryCents)} per battle.</strong> Accepting a challenge or rematch charges the
-                  battle entry. Creator Pro includes 4 battles monthly. Tournament entry is $5.00. Declining is free.{localTest ? ' Test mode only: no real money moves.' : ''}
+                  battle entry. Declining is free.{localTest ? ' Test mode only: no real money moves.' : ''}{' '}
+                  <Link to="/pricing" className="text-link">
+                    See all pricing
+                  </Link>
                 </>
               )}
             </p>

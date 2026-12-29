@@ -541,7 +541,7 @@ export function reviewSponsor(adminId: number, sponsorId: number, input: any): a
   );
   notify(s.sponsor_user_id, 'sponsor_approved', 'Sponsor slot approved', `"${s.name}" is live on the stage until ${new Date(ends).toLocaleString()}.`, '/sponsors');
   broadcast('lobby:update', { event: 'sponsor_approved', sponsorId: s.id });
-  return { sponsor: serializeSponsor(db.prepare('SELECT * FROM sponsors WHERE id = ?').get(s.id)), message: `Sponsor approved and live for ${s.days} days.` };
+  return { sponsor: serializeSponsor(db.prepare('SELECT * FROM sponsors WHERE id = ?').get(s.id)), message: `Sponsor approved and live for ${s.days} ${s.days === 1 ? 'day' : 'days'}.` };
 }
 
 // ---------------------------------------------------------------------------
@@ -830,7 +830,11 @@ function validateRoomEntry(room: any, userId: number, input: any): any {
   const user = getUserById(userId);
   if (!user) throw new HttpError(401, 'Log in to enter a room battle.');
   if (user.suspended) throw new HttpError(403, 'This account is suspended.');
-  if (user.role !== 'creator' && user.role !== 'admin') throw new HttpError(403, 'Only creators can enter a room battle with a song. Fans can watch, vote, and chat.');
+  // Hosts cannot enter their own rooms. Admins control every room, so admins cannot enter a room either.
+  if (room.owner_id === userId || user.role === 'admin') {
+    throw new HttpError(403, 'Hosts and admins cannot enter their own rooms.');
+  }
+  if (user.role !== 'creator') throw new HttpError(403, 'Only creators can enter a room battle with a song. Fans can watch, vote, and chat.');
   if (room.status !== 'active' || room.expires_at <= nowIso()) throw new HttpError(409, 'This room is not open.');
   const songId = Number(input?.songId);
   const song = db.prepare('SELECT * FROM songs WHERE id = ?').get(songId) as any;
@@ -931,14 +935,14 @@ function createRoomRound(room: any, nightId: number, round: number, songIds: num
   }
 }
 
-function finishRoomNight(night: any, room: any, championSongId: number): void {
+function finishRoomNight(night: any, room: any, championSongId: number | null): void {
   const fresh = db.prepare('SELECT * FROM room_nights WHERE id = ?').get(night.id) as any;
   if (!fresh || fresh.status !== 'live') return;
   const now = nowIso();
   const entries = db.prepare('SELECT * FROM room_entries WHERE night_id = ?').all(night.id) as any[];
   const gross = entries.reduce((sum, e) => sum + (e.paid_cents || 0), 0);
   // Card fees come off the entry fees first. The host earns the rest, and it stays in the wallet
-  // until the host asks for a payout (the record below is not a payment).
+  // on the same 7-day hold before the host asks for a payout (the record below is not a payment).
   const cardFees = entries.reduce((sum, e) => {
     const p = e.payment_id ? (db.prepare('SELECT processor_fee_cents FROM payments WHERE id = ?').get(e.payment_id) as any) : null;
     return sum + (p ? p.processor_fee_cents || 0 : 0);
@@ -958,7 +962,7 @@ function finishRoomNight(night: any, room: any, championSongId: number): void {
       room.owner_id,
       hostNet,
       `Room host earnings · ${room.name}`,
-      `Room night earnings record. Entry fees ${formatMoney(gross)} minus card fees ${formatMoney(cardFees)} = ${formatMoney(hostNet)}. The money is in the host wallet. Request a payout from the wallet. Platform keeps the room fee.`,
+      `Room night earnings record. Entry fees ${formatMoney(gross)} minus card fees ${formatMoney(cardFees)} = ${formatMoney(hostNet)}. The money is in the host wallet and waits 7 days before a payout request. Platform keeps the room fee.`,
       reference,
       now,
     );
@@ -979,7 +983,7 @@ function finishRoomNight(night: any, room: any, championSongId: number): void {
     room.owner_id,
     'room_night_finished',
     'Room night finished',
-    `${room.name} Night #${night.number} is finished.${gross > 0 ? ` Host earnings ${formatMoney(hostNet)} after card fees are in your wallet.` : ''}`,
+    `${room.name} Night #${night.number} is finished.${gross > 0 ? ` Host earnings ${formatMoney(hostNet)} after card fees are in your wallet and wait 7 days before a payout request.` : ''}`,
     `/rooms/${room.slug}`,
   );
   broadcast('room:update', { roomId: room.id, event: 'night_finished', nightId: night.id });
@@ -997,6 +1001,11 @@ function advanceRoomNight(nightId: number): void {
   if (matches.some((m) => !['done', 'bye', 'empty'].includes(m.status))) return;
   const winners: number[] = [];
   for (const m of matches) if (m.winner_song_id) winners.push(Number(m.winner_song_id));
+  if (winners.length === 0) {
+    // A draw or no valid votes leaves no champion. Close the night gracefully and keep the host payout record.
+    finishRoomNight(night, room, null);
+    return;
+  }
   if (winners.length >= 2) {
     const nextExists = db.prepare('SELECT 1 FROM room_matches WHERE night_id = ? AND round = ? LIMIT 1').get(nightId, maxRound + 1);
     if (!nextExists) {
@@ -1014,7 +1023,8 @@ export function handleRoomBattleFinalized(battleId: number): void {
   const match = db.prepare('SELECT * FROM room_matches WHERE battle_id = ?').get(b.id) as any;
   if (!match || match.winner_song_id) return;
   const tx = db.transaction(() => {
-    db.prepare("UPDATE room_matches SET winner_song_id = ?, status = 'done' WHERE id = ?").run(b.winner_song_id, match.id);
+    // A draw has no winner. Mark the match done with no winner so no random song advances.
+    db.prepare("UPDATE room_matches SET winner_song_id = ?, status = 'done' WHERE id = ?").run(b.winner_song_id || null, match.id);
     advanceRoomNight(match.night_id);
   });
   tx();
@@ -1068,7 +1078,7 @@ export function startRoomNight(userId: number, slug: string): any {
   return {
     ...detail,
     nightId,
-    message: `Night #${detail.currentNight?.number || ''} is live with ${waiting.length} entries. Battles, voting, reveal, chat, and the host payout record run automatically.`,
+    message: `Night #${detail.currentNight?.number || ''} is live with ${waiting.length} ${waiting.length === 1 ? 'entry' : 'entries'}. Battles, voting, reveal, chat, and the host payout record run automatically.`,
   };
 }
 
@@ -1161,13 +1171,14 @@ export function getRoomDetail(slug: string, viewerId: number | null): any {
   let blockReason: string | null = null;
   if (!viewer) blockReason = 'Log in as a creator to enter with a song.';
   else if (viewer.suspended) blockReason = 'This account is suspended.';
-  else if (viewer.role !== 'creator' && viewer.role !== 'admin') blockReason = 'Only creators can enter a room battle with a song. Fans can watch, vote, and chat.';
+  else if (room.owner_id === viewer.id || viewer.role === 'admin') blockReason = 'Hosts and admins cannot enter their own rooms.';
+  else if (viewer.role !== 'creator') blockReason = 'Only creators can enter a room battle with a song. Fans can watch, vote, and chat.';
   else if (room.status === 'pending') blockReason = 'This room is waiting for admin approval.';
   else if (room.status !== 'active') blockReason = 'This room is not open.';
   else if (room.expires_at <= nowIso()) blockReason = 'This room rental has ended.';
   const canEnter = !blockReason;
   const mySongs =
-    viewer && (viewer.role === 'creator' || viewer.role === 'admin')
+    viewer && viewer.role === 'creator'
       ? (db.prepare("SELECT * FROM songs WHERE creator_id = ? AND status = 'active' ORDER BY created_at DESC LIMIT 50").all(viewer.id) as any[]).map((s) => ({
           id: s.id,
           title: s.title,
@@ -1276,6 +1287,7 @@ export function getAdminStage4Queue(): any {
       reviewOpen,
       total: pendingSponsors.length + pendingRooms.length + inquiries.length,
     },
+    paymentMode: paymentsMode(),
     serverNow: nowIso(),
   };
 }

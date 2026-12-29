@@ -7,6 +7,15 @@ import { runNoticeDeliverHook } from './noticebus.ts';
 import { awardBadges, effectiveVoteStreak, getRewards, touchVoteStreak } from './rewards.ts';
 import { publicLyrics } from '../shared/lyrics.ts';
 
+// Paid tournament fairness rules. Keep these in sync with src/ruleCopy.ts.
+export const PAID_TOURNAMENT_MIN_VOTES = 10;
+export const PAID_TOURNAMENT_CANCEL_LOW_VOTES =
+  'Paid tournament battle needs at least 10 valid votes. Voting extended one time and still had fewer than 10 valid votes. This matchup is cancelled. Every paid entry for this matchup is refunded in full. Both creators must enter again to rerun the matchup.';
+// Tournament ties now play one free replay, so there is no tie cancellation note.
+// Kept only if older stored cancel_reason rows exist; new battles never use it.
+export const TOURNAMENT_REPLAY_NOTE =
+  'This tournament battle ended in a draw. The same two songs play one free replay with fresh votes. If the replay also ties or gets no votes, the song entered into the tournament first advances.';
+
 export const MODE_LABELS: Record<string, string> = {
   quick: 'Same Genre Battle',
   daily: 'Daily Champion',
@@ -104,6 +113,7 @@ export function safeUser(user: any, self = false): any {
   };
   if (self) {
     base.email = user.email;
+    base.emailVerified = !!user.email_verified_at;
     base.walletCents = user.wallet_cents || 0;
     base.planRenewsAt = user.plan_renews_at || null;
     base.storeUntil = user.store_until || null;
@@ -215,6 +225,15 @@ export interface CreateBattleInput {
   matchReason?: string | null;
   openGenreUsed?: boolean;
   notifyKind?: string;
+  replayOf?: number | null;
+}
+
+// Every battle window is at least the base length for its mode, and at least the full length
+// of Artist A plus Artist B plus 120 seconds, using the actual song durations.
+export function battleWindowSeconds(mode: string, songA: any, songB: any): number {
+  const baseSeconds = (BATTLE_MINUTES[mode] ?? 10) * 60;
+  const audioSeconds = Math.max(0, Number(songA?.duration_sec) || 0) + Math.max(0, Number(songB?.duration_sec) || 0) + 120;
+  return Math.max(baseSeconds, audioSeconds);
 }
 
 export function createBattle(input: CreateBattleInput): number {
@@ -233,7 +252,12 @@ export function createBattle(input: CreateBattleInput): number {
   const left = swap ? songB : songA;
   const right = swap ? songA : songB;
   const startsAt = input.startsAt || nowIso();
-  const endsAt = input.endsAt || addMinutesIso(BATTLE_MINUTES[input.mode] ?? 10);
+  const minEndsMs = new Date(startsAt).getTime() + battleWindowSeconds(input.mode, songA, songB) * 1000;
+  let endsAt = new Date(minEndsMs).toISOString();
+  if (input.endsAt) {
+    const givenEndsMs = new Date(input.endsAt).getTime();
+    if (Number.isFinite(givenEndsMs) && givenEndsMs > minEndsMs) endsAt = input.endsAt;
+  }
   const featuredUntil = input.featuredHours ? addHoursIso(input.featuredHours) : null;
   const battleGenre = input.battleGenre !== undefined ? input.battleGenre : left.genre === right.genre ? left.genre : null;
   const openGenreUsed = input.openGenreUsed !== undefined ? input.openGenreUsed : left.genre !== right.genre;
@@ -241,8 +265,8 @@ export function createBattle(input: CreateBattleInput): number {
   const info = db
     .prepare(
       `INSERT INTO battles
-        (song_a_id, song_b_id, mode, room_id, tournament_id, bracket_match_id, rematch_of, title, status, starts_at, ends_at, is_featured, featured_until, pool_cents, battle_genre, match_reason, open_genre_used, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'live', ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        (song_a_id, song_b_id, mode, room_id, tournament_id, bracket_match_id, rematch_of, replay_of, title, status, starts_at, ends_at, is_featured, featured_until, pool_cents, battle_genre, match_reason, open_genre_used, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'live', ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
     .run(
       left.id,
@@ -252,6 +276,7 @@ export function createBattle(input: CreateBattleInput): number {
       input.tournamentId ?? null,
       input.bracketMatchId ?? null,
       input.rematchOf ?? null,
+      input.replayOf ?? null,
       input.title || modeLabel(input.mode),
       startsAt,
       endsAt,
@@ -315,11 +340,15 @@ export function getBattleDetail(battleId: number, viewerId: number | null, opts:
   const requiresFanPass = b.mode === 'finals';
 
   const viewerIsArtist = !!viewer && (viewer.id === songA.creator_id || viewer.id === songB.creator_id);
+  const roomRow = b.room_id ? (db.prepare('SELECT owner_id FROM rooms WHERE id = ?').get(b.room_id) as any) : null;
+  const viewerIsRoomHostOrAdmin = !!viewer && !!roomRow && (roomRow.owner_id === viewer.id || viewer.role === 'admin');
   let voteBlockReason: string | null = null;
   if (isLive) {
     if (!viewer) voteBlockReason = 'Log in to vote.';
     else if (viewerIsArtist) voteBlockReason = 'Artists cannot vote in their own battle.';
+    else if (viewerIsRoomHostOrAdmin) voteBlockReason = 'Room hosts and admins cannot vote in their own rooms.';
     else if (viewer.suspended) voteBlockReason = 'This account is suspended.';
+    else if (!viewer.email_verified_at) voteBlockReason = 'Verify your email to vote.';
     else if (viewerVote) voteBlockReason = 'You already voted in this battle.';
   }
 
@@ -404,6 +433,11 @@ export function getBattleDetail(battleId: number, viewerId: number | null, opts:
     viewerStreak: viewer ? effectiveVoteStreak(viewer) : 0,
     winnerSongId: b.status === 'finished' ? b.winner_song_id || null : null,
     tieBreak: b.status === 'finished' ? b.tie_break || null : null,
+    isDraw: b.status === 'finished' && !b.winner_song_id && aVotes + bVotes > 0,
+    isReplay: !!b.replay_of,
+    replayOf: b.replay_of || null,
+    extensionUsed: !!b.extension_used,
+    cancelReason: b.status === 'cancelled' ? b.cancel_reason || null : null,
     canRematch,
     viewerIsArtist,
     rematchOf: b.rematch_of || null,
@@ -531,9 +565,41 @@ export function finalizeBattle(battleId: number): any | null {
 
     const aVotes = (db.prepare('SELECT COUNT(*) AS c FROM votes WHERE battle_id = ? AND song_id = ?').get(b.id, b.song_a_id) as any).c;
     const bVotes = (db.prepare('SELECT COUNT(*) AS c FROM votes WHERE battle_id = ? AND song_id = ?').get(b.id, b.song_b_id) as any).c;
+    const totalVotes = aVotes + bVotes;
+    const tournament = b.tournament_id
+      ? (db.prepare('SELECT id, name, entry_fee_cents FROM tournaments WHERE id = ?').get(b.tournament_id) as any)
+      : null;
+    const paidTournament = !!tournament && (Number(tournament.entry_fee_cents) || 0) > 0;
 
-    // Quorum: a battle needs at least 1 valid vote. With zero votes there is no winner.
-    if (aVotes + bVotes === 0) {
+    const isReplay = !!b.replay_of;
+    const isTournament = !!b.tournament_id;
+    // Paid tournament low-vote rule: one extension for the original window, then cancel and refund.
+    // Replays resolve by fresh votes, or by first entered when the replay ties or gets no votes.
+    if (paidTournament && !isReplay) {
+      if (totalVotes < PAID_TOURNAMENT_MIN_VOTES) {
+        if (!b.extension_used) {
+          // Extend voting one time for the same length as the original voting window.
+          const startedMs = new Date(b.starts_at).getTime();
+          const endedMs = new Date(b.ends_at).getTime();
+          const originalMs =
+            Number.isFinite(startedMs) && Number.isFinite(endedMs) && endedMs > startedMs
+              ? Math.max(60_000, endedMs - startedMs)
+              : 20 * 60_000;
+          const newEnds = new Date(Date.now() + originalMs).toISOString();
+          db.prepare('UPDATE battles SET ends_at = ?, extension_used = 1 WHERE id = ?').run(newEnds, b.id);
+          return { extended: true, endsAt: newEnds };
+        }
+        // After the one extension the battle still has fewer than 10 valid votes.
+        // Cancel the matchup. No plays tie breaker and no random winner pick. Entries are refunded by the hook.
+        const cancelReason = PAID_TOURNAMENT_CANCEL_LOW_VOTES;
+        const cancelledAt = nowIso();
+        db.prepare(
+          "UPDATE battles SET status = 'cancelled', winner_song_id = NULL, tie_break = NULL, finished_at = ?, cancel_reason = ? WHERE id = ?",
+        ).run(cancelledAt, cancelReason, b.id);
+        return { cancelled: true };
+      }
+    } else if (totalVotes === 0 && !(isTournament && isReplay)) {
+      // Regular battle quorum: a battle needs at least 1 valid vote. With zero votes there is no winner.
       const noWinnerAt = nowIso();
       db.prepare("UPDATE battles SET status = 'finished', winner_song_id = NULL, tie_break = NULL, finished_at = ? WHERE id = ?").run(noWinnerAt, b.id);
       notifications.push({
@@ -553,35 +619,72 @@ export function finalizeBattle(battleId: number): any | null {
       return { winnerId: null, loserId: null, noWinner: true };
     }
 
+    const finishedAt = nowIso();
+    if (aVotes === bVotes) {
+      // Draw: no winner, no win or loss, no creator points. No random draw and no plays tie-break.
+      db.prepare("UPDATE battles SET status = 'finished', winner_song_id = NULL, tie_break = NULL, finished_at = ? WHERE id = ?").run(finishedAt, b.id);
+      const drawVotes = db.prepare('SELECT * FROM votes WHERE battle_id = ?').all(b.id) as any[];
+      for (const vote of drawVotes) votersForBadges.add(vote.user_id);
+      const drawPredictions = db.prepare('SELECT id, user_id FROM predictions WHERE battle_id = ?').all(b.id) as any[];
+      for (const pred of drawPredictions) {
+        votersForBadges.add(pred.user_id);
+        db.prepare('UPDATE predictions SET correct = 0 WHERE id = ?').run(pred.id);
+      }
+      notifications.push({
+        userId: songA.creator_id,
+        kind: 'battle_result',
+        title: 'Draw',
+        body: `"${songA.title}" and "${songB.title}" ended in a draw. There is no winner. Neither song gets a win or loss.`,
+        link: `/battle/${b.id}`,
+      });
+      notifications.push({
+        userId: songB.creator_id,
+        kind: 'battle_result',
+        title: 'Draw',
+        body: `"${songB.title}" and "${songA.title}" ended in a draw. There is no winner. Neither song gets a win or loss.`,
+        link: `/battle/${b.id}`,
+      });
+      let replayId: number | null = null;
+      if (isTournament && !isReplay) {
+        // Tournament tie: the same two songs play one free replay with fresh votes.
+        replayId = createBattle({
+          songAId: b.song_a_id,
+          songBId: b.song_b_id,
+          mode: b.mode,
+          title: `${b.title || modeLabel(b.mode)} · Replay`,
+          tournamentId: b.tournament_id,
+          bracketMatchId: b.bracket_match_id,
+          poolCents: 0,
+          battleGenre: b.battle_genre,
+          matchReason: b.match_reason,
+          openGenreUsed: !!b.open_genre_used,
+          notifyCreators: true,
+          notifyKind: 'tournament_match',
+          replayOf: b.id,
+        });
+        if (b.bracket_match_id) {
+          db.prepare("UPDATE tournament_matches SET battle_id = ?, status = 'live' WHERE id = ? OR battle_id = ?").run(replayId, b.bracket_match_id, b.id);
+        } else {
+          db.prepare("UPDATE tournament_matches SET battle_id = ?, status = 'live' WHERE battle_id = ?").run(replayId, b.id);
+        }
+        broadcast('tournament:update', { tournamentId: b.tournament_id, status: 'live', matchId: b.bracket_match_id, event: 'replay', battleId: replayId });
+      }
+      return { draw: true, replayId, tournamentId: b.tournament_id || null, bracketMatchId: b.bracket_match_id || null };
+    }
+
     let winnerId: number;
     let loserId: number;
-    let tieBreak: string | null = null;
     if (aVotes > bVotes) {
       winnerId = b.song_a_id;
       loserId = b.song_b_id;
-    } else if (bVotes > aVotes) {
+    } else {
       winnerId = b.song_b_id;
       loserId = b.song_a_id;
-    } else {
-      tieBreak = 'plays';
-      if (b.plays_a > b.plays_b) {
-        winnerId = b.song_a_id;
-        loserId = b.song_b_id;
-      } else if (b.plays_b > b.plays_a) {
-        winnerId = b.song_b_id;
-        loserId = b.song_a_id;
-      } else {
-        tieBreak = 'random stage draw';
-        const pickA = (b.id * 2654435761 + aVotes * 31 + bVotes * 17) % 2 === 0;
-        winnerId = pickA ? b.song_a_id : b.song_b_id;
-        loserId = pickA ? b.song_b_id : b.song_a_id;
-      }
     }
     const winnerSong = winnerId === songA.id ? songA : songB;
     const loserSong = winnerId === songA.id ? songB : songA;
-    const finishedAt = nowIso();
 
-    db.prepare("UPDATE battles SET status = 'finished', winner_song_id = ?, tie_break = ?, finished_at = ? WHERE id = ?").run(winnerId, tieBreak, finishedAt, b.id);
+    db.prepare("UPDATE battles SET status = 'finished', winner_song_id = ?, tie_break = NULL, finished_at = ? WHERE id = ?").run(winnerId, finishedAt, b.id);
     db.prepare('UPDATE songs SET wins = wins + 1 WHERE id = ?').run(winnerId);
     db.prepare('UPDATE songs SET losses = losses + 1 WHERE id = ?').run(loserId);
     db.prepare('UPDATE users SET points = points + 50 WHERE id = ?').run(winnerSong.creator_id);
@@ -620,7 +723,7 @@ export function finalizeBattle(battleId: number): any | null {
       userId: winnerSong.creator_id,
       kind: 'win',
       title: 'Winner declared!',
-      body: `"${winnerSong.title}" won the ${modeLabel(b.mode)}${tieBreak ? ' on tie-break (' + tieBreak + ')' : ''}. +50 battle points.`,
+      body: `"${winnerSong.title}" won the ${modeLabel(b.mode)}. +50 battle points.`,
       link: `/battle/${b.id}`,
     });
     notifications.push({
@@ -653,10 +756,45 @@ export function finalizeBattle(battleId: number): any | null {
   const result: any = tx();
   if (!result) return null;
 
-  if (result.noWinner) {
+  if (result.extended) {
+    // Paid tournament battle: voting stays open for the one extension.
+    broadcast('battle:update', { battleId, status: 'live', extended: true, endsAt: result.endsAt }, battleRoom(battleId));
+    broadcast('lobby:update', { battleId, event: 'extended', endsAt: result.endsAt });
+    return getBattleDetail(battleId, null, { skipFinalize: true });
+  }
+
+  if (result.draw) {
     for (const n of notifications) notify(n.userId, n.kind, n.title, n.body, n.link);
-    broadcast('battle:update', { battleId, status: 'finished', winnerSongId: null, noWinner: true, finishedAt: nowIso() }, battleRoom(battleId));
-    broadcast('lobby:update', { battleId, status: 'finished', noWinner: true });
+    for (const uid of votersForBadges) {
+      try {
+        awardBadges(uid);
+      } catch (err) {
+        console.error('Badge award failed:', err);
+      }
+    }
+    broadcast(
+      'battle:update',
+      { battleId, status: 'finished', winnerSongId: null, draw: true, finishedAt: nowIso() },
+      battleRoom(battleId),
+    );
+    broadcast('lobby:update', { battleId, status: 'finished', draw: true, replayId: result.replayId || null });
+    try {
+      runBattleFinalizedHook(battleId);
+    } catch (err) {
+      console.error('Battle finalize hook failed:', err);
+    }
+    return getBattleDetail(battleId, null, { skipFinalize: true });
+  }
+
+  if (result.cancelled || result.noWinner) {
+    for (const n of notifications) notify(n.userId, n.kind, n.title, n.body, n.link);
+    const status = result.cancelled ? 'cancelled' : 'finished';
+    broadcast(
+      'battle:update',
+      { battleId, status, winnerSongId: null, noWinner: !result.cancelled, finishedAt: nowIso() },
+      battleRoom(battleId),
+    );
+    broadcast('lobby:update', { battleId, status, noWinner: !result.cancelled });
     try {
       runBattleFinalizedHook(battleId);
     } catch (err) {
@@ -725,6 +863,7 @@ export function castVote(
   const user = getUserById(userId);
   if (!user) throw new HttpError(401, 'Log in to vote.');
   if (user.suspended) throw new HttpError(403, 'This account is suspended.');
+  if (!user.email_verified_at) throw new HttpError(403, 'Verify your email before voting. Open Verify email from the banner or your account page.');
   if (battle.status !== 'live') throw new HttpError(409, 'Voting has closed for this battle.');
   if (songId !== battle.song_a_id && songId !== battle.song_b_id) throw new HttpError(400, 'Pick Artist A or Artist B.');
 
@@ -732,6 +871,12 @@ export function castVote(
   const songB = db.prepare('SELECT * FROM songs WHERE id = ?').get(battle.song_b_id) as any;
   if (user.id === songA.creator_id || user.id === songB.creator_id) {
     throw new HttpError(403, 'Artists cannot vote in their own battle.');
+  }
+  if (battle.room_id) {
+    const room = db.prepare('SELECT owner_id FROM rooms WHERE id = ?').get(battle.room_id) as any;
+    if (room && (room.owner_id === user.id || user.role === 'admin')) {
+      throw new HttpError(403, 'Room hosts and admins cannot vote in their own rooms.');
+    }
   }
   const a = Number(listenedA);
   const b = Number(listenedB);
@@ -795,7 +940,7 @@ export function castVote(
       if (!already) {
         db.prepare(
           "INSERT INTO reports (reporter_id, target_type, target_id, reason, details, source, created_at) VALUES (NULL, 'battle', ?, 'Vote spike detected', ?, 'auto', ?)",
-        ).run(battleId, `${recentVotes} votes arrived in the last 2 minutes.`, nowIso());
+        ).run(battleId, `${recentVotes} ${recentVotes === 1 ? 'vote' : 'votes'} arrived in the last 2 minutes.`, nowIso());
       }
     }
     return voteId;

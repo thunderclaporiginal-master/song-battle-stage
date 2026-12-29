@@ -65,7 +65,7 @@ function VoterBoard({ title, subtitle, rows, mode, icon }: { title: string; subt
                 <small>
                   @{r.handle} ·{' '}
                   {mode === 'voter'
-                    ? `${r.votesCast ?? 0} votes cast · ${r.correctCalls ?? 0} calls right`
+                    ? `${r.votesCast ?? 0} vote${(r.votesCast ?? 0) === 1 ? '' : 's'} cast · ${r.correctCalls ?? 0} call${(r.correctCalls ?? 0) === 1 ? '' : 's'} right`
                     : `${r.correct ?? 0}/${r.total ?? 0} right · ${r.accuracy ?? 0}% accuracy`}
                 </small>
               </span>

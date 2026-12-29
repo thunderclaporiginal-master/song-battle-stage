@@ -1,12 +1,16 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { AlertTriangle, Check, Database, Flag, Globe2, HandCoins, Lock, Megaphone, MessageSquare, Radio, RefreshCw, ShieldAlert, Trash2, Undo2, UserX, Wallet, X } from 'lucide-react';
+import { AlertTriangle, Check, Database, FileText, Flag, Globe2, HandCoins, Lock, Megaphone, MessageSquare, Radio, RefreshCw, ShieldAlert, Trash2, Undo2, UserX, Wallet, X } from 'lucide-react';
 import { api, errorMessage, formatCents, timeAgo } from '../api';
 import { useAuth } from '../auth';
 import IntroPosterCard from '../components/IntroPosterCard';
 import { CATEGORY_META, GENRES, type WalletPayment, type WalletPayout } from '../types';
 
 const CATEGORIES = Object.keys(CATEGORY_META);
+
+function daysText(days: number): string {
+  return `${days} ${days === 1 ? 'day' : 'days'}`;
+}
 
 interface Report {
   id: number;
@@ -224,31 +228,65 @@ interface MoneyRefund {
   adminNote: string;
   createdAt: string;
   resolvedAt: string | null;
+  stripeRefundId?: string | null;
+  lastError?: string | null;
   payment: WalletPayment | null;
+}
+
+interface StripeDispute {
+  id: number;
+  stripeDisputeId: string;
+  paymentId: number | null;
+  paymentPurpose: string;
+  paymentSummary: string;
+  userName: string;
+  userHandle: string;
+  amountCents: number;
+  currency: string;
+  reason: string;
+  status: string;
+  isWarning: boolean;
+  evidenceDueBy: string | null;
+  tiedEarningsCents: number;
+  heldCents: number;
+  shortfallCents: number;
+  alreadyPaidOut: boolean;
+  outcome: string | null;
+  createdAt: string;
+  updatedAt: string;
+  closedAt: string | null;
 }
 
 interface MoneyQueueData {
   payouts: WalletPayout[];
   refunds: MoneyRefund[];
   failedPayments: WalletPayment[];
-  counts: { payouts: number; disputes: number; refunds: number; failed: number; total: number };
+  stripeDisputes: StripeDispute[];
+  counts: { payouts: number; disputes: number; stripeDisputes?: number; refunds: number; failed: number; total: number };
   history: { payouts: WalletPayout[]; refunds: MoneyRefund[] };
-  platform: { feePctTips: number; feePctTournament: number; mode: string; tipsPlatformCutCents: number };
+  platform: { feePctTips: number; feePctTournament: number; mode: string; live?: boolean; tipsPlatformCutCents: number };
 }
 
 const PAYOUT_LABEL: Record<string, string> = {
   requested: 'Payout request',
   disputed: 'Payout dispute',
-  paid: 'Paid (test mode)',
   cancelled: 'Cancelled · returned to wallet',
   rejected: 'Rejected',
+  recorded: 'Room host earnings record',
 };
+
+function payoutStatusLabel(status: string, live: boolean): string {
+  if (status === 'paid') return live ? 'Paid' : 'Paid (test mode)';
+  return PAYOUT_LABEL[status] || status;
+}
 
 function MoneyQueue() {
   const [data, setData] = useState<MoneyQueueData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState('');
+  const [references, setReferences] = useState<Record<number, string>>({});
+  const live = data?.platform.mode === 'live';
 
   const load = useCallback(async (quiet = false) => {
     if (!quiet) setLoading(true);
@@ -268,10 +306,17 @@ function MoneyQueue() {
   }, [load]);
 
   const resolvePayout = async (p: WalletPayout, action: string) => {
+    const reference = (references[p.id] || '').trim();
+    if (live && action === 'paid' && reference.length < 3) {
+      setError('Enter the transfer reference from PayPal or Cash App before you mark this payout paid.');
+      return;
+    }
     setBusy(`p${p.id}:${action}`);
     setError('');
     try {
-      await api(`/api/admin/money/payouts/${p.id}/resolve`, { body: { action } });
+      await api(`/api/admin/money/payouts/${p.id}/resolve`, {
+        body: { action, ...(live && action === 'paid' ? { reference } : {}) },
+      });
       await load(true);
     } catch (err) {
       setError(errorMessage(err));
@@ -323,6 +368,7 @@ function MoneyQueue() {
     <div className="m3-money-queue">
       <div className="chip-row admin-tabs">
         <span className="filter-chip active">Payouts &amp; disputes ({data?.counts.payouts ?? 0})</span>
+        <span className="filter-chip active">Stripe disputes ({data?.counts.stripeDisputes ?? 0})</span>
         <span className="filter-chip active">Refunds ({data?.counts.refunds ?? 0})</span>
         <span className="filter-chip active">Failed payments ({data?.counts.failed ?? 0})</span>
         <button type="button" className="btn btn-ghost btn-sm" onClick={() => load()}>
@@ -333,8 +379,19 @@ function MoneyQueue() {
       <div className="notice notice-info">
         <Wallet size={15} />
         <span>
-          <strong>Test mode money queue.</strong> Payout requests, payout disputes, refund requests, and failed test payments land here. A human decides.
-          No real money moves. {data?.platform.mode === 'test' ? 'Test mode is on.' : 'Live mode is on.'}
+          {live ? (
+            <>
+              <strong>Live money queue.</strong> Payout requests and disputes, Stripe chargebacks, refund requests, and failed card payments land here. A human decides.
+              Mark paid does not send money: send the payout by the chosen method first, then enter the transfer reference. Approving a refund waits for Stripe
+              to confirm the card refund before the refund is marked approved. If Stripe fails, the error stays on the refund row. A failed card payment did not charge the buyer. Live mode is on.
+            </>
+          ) : (
+            <>
+              <strong>Test mode money queue.</strong> Payout requests and disputes, refund requests, and failed payments land here. A human decides. No
+              real money moves. Payouts are marked paid with a test reference. Stripe test refunds return to the test card. Failed test card payments can be
+              retried or closed. Test mode is on.
+            </>
+          )}
         </span>
       </div>
 
@@ -345,14 +402,80 @@ function MoneyQueue() {
       )}
 
       <section className="m3-list">
+        <h3 className="display m3-block-title">STRIPE CHARGEBACKS AND DISPUTES</h3>
+        <div className="notice notice-info">
+          <AlertTriangle size={15} />
+          <span>
+            Stripe chargebacks and inquiries land here from the Stripe webhook. The admin gets a notice for each one. Unpaid creator earnings tied
+            to the disputed payment are held from payout requests. If those earnings were already paid out, the row is flagged here.
+          </span>
+        </div>
+        {data?.stripeDisputes?.length ? (
+          data.stripeDisputes.map((d) => (
+            <div key={d.id} className="card admin-report">
+              <div className="admin-report-head">
+                <div className="admin-tags">
+                  <span className={`report-type ${d.closedAt ? '' : 'copyright'}`}>
+                    <AlertTriangle size={13} /> Stripe {d.isWarning ? 'inquiry' : 'dispute'}
+                  </span>
+                  {d.alreadyPaidOut && <span className="meta-chip">Already paid out</span>}
+                  <span className={`status-pill ${d.closedAt ? '' : 'open'}`}>{d.status}</span>
+                </div>
+                <span className="muted small">
+                  #{d.id} · {timeAgo(d.createdAt)}
+                </span>
+              </div>
+              <div className="admin-report-body">
+                <div className="admin-report-target">
+                  <strong>
+                    {formatCents(d.amountCents)} · Payment #{d.paymentId ?? 'unknown'} · {d.paymentPurpose || 'Payment'}
+                  </strong>
+                  <small>
+                    {d.stripeDisputeId} · {d.reason || 'No reason given.'}{d.paymentSummary ? ` · ${d.paymentSummary}` : ''}
+                    {d.userName ? ` · Earnings account: ${d.userName} (@${d.userHandle})` : ''}
+                  </small>
+                  {d.evidenceDueBy && !d.closedAt && (
+                    <p className="admin-reason">Respond in Stripe before {new Date(d.evidenceDueBy).toLocaleString()}.</p>
+                  )}
+                  {d.alreadyPaidOut ? (
+                    <p className="admin-reason">
+                      FLAG: {formatCents(d.shortfallCents)} of earnings tied to this payment was already paid out or is no longer in the wallet.
+                      {d.heldCents > 0 ? ` Held ${formatCents(d.heldCents)} from unpaid earnings.` : ' Nothing was left in the wallet to hold.'}
+                    </p>
+                  ) : d.tiedEarningsCents > 0 ? (
+                    <p className="admin-details">
+                      {d.closedAt
+                        ? `Tied earnings: ${formatCents(d.tiedEarningsCents)} · Held: ${formatCents(d.heldCents)}`
+                        : `Held ${formatCents(d.heldCents)} from unpaid earnings tied to this payment.`}
+                    </p>
+                  ) : (
+                    <p className="admin-details">No unpaid creator earnings are tied to this payment.</p>
+                  )}
+                  {d.closedAt && <p className="admin-details">Closed: {d.outcome || d.status} · {timeAgo(d.closedAt)}</p>}
+                </div>
+              </div>
+            </div>
+          ))
+        ) : (
+          <div className="empty-state card">
+            <Check size={26} />
+            <h3>No Stripe chargebacks or disputes</h3>
+            <p>New chargebacks and inquiries appear here and send the admin a notice.</p>
+          </div>
+        )}
+      </section>
+
+      <section className="m3-list">
         <h3 className="display m3-block-title">PAYOUTS AND DISPUTES</h3>
         {data?.payouts.length ? (
-          data.payouts.map((p) => (
+          data.payouts.map((p) => {
+            const canPay = !live || p.method === 'paypal_live' || p.method === 'cashapp_live';
+            return (
             <div key={p.id} className="card admin-report">
               <div className="admin-report-head">
                 <div className="admin-tags">
                   <span className={`report-type ${p.status === 'disputed' ? 'copyright' : ''}`}>
-                    <HandCoins size={13} /> {PAYOUT_LABEL[p.status] || p.status}
+                    <HandCoins size={13} /> {payoutStatusLabel(p.status, live)}
                   </span>
                   <span className={`status-pill ${p.status === 'disputed' ? 'open' : 'pending'}`}>{p.status}</span>
                 </div>
@@ -371,12 +494,35 @@ function MoneyQueue() {
                   </small>
                   {p.disputeReason && <p className="admin-reason">Dispute: {p.disputeReason}</p>}
                   {p.adminNote && <p className="admin-details">Note: {p.adminNote}</p>}
+                  {live && p.status === 'requested' && (
+                    canPay ? (
+                      <p className="muted small">
+                        Send {formatCents(p.amountCents)} through {p.methodLabel} to {p.destination} first. Then enter the transfer reference here.
+                      </p>
+                    ) : (
+                      <p className="admin-reason">
+                        This request uses a test payout method. Live payouts use PayPal or Cash App. Cancel it to return the money to the wallet. The creator can then request a payout with PayPal or Cash App.
+                      </p>
+                    )
+                  )}
                 </div>
                 <div className="admin-actions">
+                  {live && p.status === 'requested' && canPay && (
+                    <div className="admin-note-row">
+                      <input
+                        type="text"
+                        value={references[p.id] || ''}
+                        onChange={(e) => setReferences((prev) => ({ ...prev, [p.id]: e.target.value }))}
+                        placeholder="Transfer reference from PayPal or Cash App (required)"
+                        maxLength={80}
+                        aria-label={`Transfer reference for payout ${p.id}`}
+                      />
+                    </div>
+                  )}
                   <div className="admin-action-row">
-                    {p.status === 'requested' && (
+                    {p.status === 'requested' && (!live || canPay) && (
                       <button type="button" className="btn btn-gold btn-sm" disabled={!!busy} onClick={() => resolvePayout(p, 'paid')}>
-                        <Check size={15} /> {busy === `p${p.id}:paid` ? 'Saving…' : 'Mark paid (test)'}
+                        <Check size={15} /> {busy === `p${p.id}:paid` ? 'Saving…' : live ? 'Mark paid' : 'Mark paid (test)'}
                       </button>
                     )}
                     {p.status === 'disputed' && (
@@ -391,7 +537,8 @@ function MoneyQueue() {
                 </div>
               </div>
             </div>
-          ))
+            );
+          })
         ) : (
           <div className="empty-state card">
             <Check size={26} />
@@ -403,15 +550,23 @@ function MoneyQueue() {
 
       <section className="m3-list">
         <h3 className="display m3-block-title">REFUND REQUESTS</h3>
+        <div className="notice notice-info">
+          <Undo2 size={15} />
+          <span>
+            {live
+              ? 'Approving a refund sends the full refund back to the buyer card through Stripe and waits for Stripe to confirm it. Only then is the refund marked approved and the related earnings and access reversed. If Stripe fails, the error shows on the row and you can retry safely. If Stripe does not return its card fee, the platform absorbs it.'
+              : 'Approving a test refund marks the payment refunded and reverses related test earnings and access. Stripe test payments get a Stripe test refund to the test card and wait for Stripe to confirm. Other test refunds are recorded only and no real money moves.'}
+          </span>
+        </div>
         {data?.refunds.length ? (
           data.refunds.map((r) => (
             <div key={r.id} className="card admin-report">
               <div className="admin-report-head">
                 <div className="admin-tags">
                   <span className="report-type">
-                    <Undo2 size={13} /> Refund request
+                    <Undo2 size={13} /> {r.status === 'requested' ? 'Refund request' : 'Automatic Stripe refund'}
                   </span>
-                  <span className="status-pill open">requested</span>
+                  <span className={`status-pill ${r.status === 'requested' || r.status === 'failed' ? 'open' : ''}`}>{r.status}</span>
                 </div>
                 <span className="muted small">
                   #{r.id} · {timeAgo(r.createdAt)}
@@ -427,15 +582,25 @@ function MoneyQueue() {
                     {r.payment?.receiptCode ? ` · Receipt ${r.payment.receiptCode}` : ''}
                   </small>
                   <p className="admin-reason">Reason: {r.reason || 'No reason given.'}</p>
+                  {r.lastError && <p className="admin-reason">Stripe refund error: {r.lastError}</p>}
+                  {r.stripeRefundId && <p className="admin-details">Stripe refund: {r.stripeRefundId}</p>}
                 </div>
                 <div className="admin-actions">
                   <div className="admin-action-row">
-                    <button type="button" className="btn btn-gold btn-sm" disabled={!!busy} onClick={() => resolveRefund(r, 'approve')}>
-                      <Check size={15} /> {busy === `r${r.id}:approve` ? 'Approving…' : 'Approve refund'}
-                    </button>
-                    <button type="button" className="btn btn-ghost btn-sm" disabled={!!busy} onClick={() => resolveRefund(r, 'deny')}>
-                      <X size={15} /> {busy === `r${r.id}:deny` ? 'Saving…' : 'Deny'}
-                    </button>
+                    {r.status === 'requested' ? (
+                      <>
+                        <button type="button" className="btn btn-gold btn-sm" disabled={!!busy} onClick={() => resolveRefund(r, 'approve')}>
+                          <Check size={15} /> {busy === `r${r.id}:approve` ? 'Approving…' : 'Approve refund'}
+                        </button>
+                        <button type="button" className="btn btn-ghost btn-sm" disabled={!!busy} onClick={() => resolveRefund(r, 'deny')}>
+                          <X size={15} /> {busy === `r${r.id}:deny` ? 'Saving…' : 'Deny'}
+                        </button>
+                      </>
+                    ) : (
+                      <button type="button" className="btn btn-gold btn-sm" disabled={!!busy} onClick={() => resolveRefund(r, 'retry')}>
+                        <RefreshCw size={15} /> {busy === `r${r.id}:retry` ? 'Checking Stripe…' : r.status === 'failed' ? 'Retry Stripe refund' : 'Check Stripe refund'}
+                      </button>
+                    )}
                   </div>
                 </div>
               </div>
@@ -452,6 +617,14 @@ function MoneyQueue() {
 
       <section className="m3-list">
         <h3 className="display m3-block-title">FAILED PAYMENTS</h3>
+        <div className="notice notice-info">
+          <AlertTriangle size={15} />
+          <span>
+            {live
+              ? 'A failed card payment did not charge the buyer. Retry is off in live mode so a failed payment is never marked paid without a real charge. Check the payment in Stripe, then close the row.'
+              : 'A declined test card creates a failed test payment and no money moves. Retry test payment gives the item and marks it paid without a charge. Close removes the row. Stripe test failures cannot be retried from here.'}
+          </span>
+        </div>
         {data?.failedPayments.length ? (
           data.failedPayments.map((p) => (
             <div key={p.id} className="card admin-report">
@@ -472,14 +645,16 @@ function MoneyQueue() {
                     {p.purposeLabel} · {formatCents(p.amountCents)}
                   </strong>
                   <small>
-                    {p.summary} · {p.failureReason || 'Test card declined.'}
+                    {p.summary} · {p.failureReason || (p.provider === 'test' ? 'Test card declined.' : 'Payment did not complete.')}
                   </small>
                 </div>
                 <div className="admin-actions">
                   <div className="admin-action-row">
-                    <button type="button" className="btn btn-gold btn-sm" disabled={!!busy} onClick={() => resolveFailed(p, 'retry')}>
-                      <RefreshCw size={15} /> {busy === `f${p.id}:retry` ? 'Retrying…' : 'Retry test payment'}
-                    </button>
+                    {!live && p.provider === 'test' && (
+                      <button type="button" className="btn btn-gold btn-sm" disabled={!!busy} onClick={() => resolveFailed(p, 'retry')}>
+                        <RefreshCw size={15} /> {busy === `f${p.id}:retry` ? 'Retrying…' : 'Retry test payment'}
+                      </button>
+                    )}
                     <button type="button" className="btn btn-ghost btn-sm" disabled={!!busy} onClick={() => resolveFailed(p, 'close')}>
                       <X size={15} /> {busy === `f${p.id}:close` ? 'Saving…' : 'Close'}
                     </button>
@@ -492,7 +667,7 @@ function MoneyQueue() {
           <div className="empty-state card">
             <Check size={26} />
             <h3>No failed payments</h3>
-            <p>Declined test payments appear here so you can retry or close them.</p>
+            <p>{live ? 'Failed card payments appear here so you can review and close them.' : 'Declined test payments appear here so you can retry or close them.'}</p>
           </div>
         )}
       </section>
@@ -508,7 +683,7 @@ function MoneyQueue() {
                     Payout #{p.id} · {p.userName}
                   </strong>
                   <small>
-                    {PAYOUT_LABEL[p.status] || p.status}
+                    {payoutStatusLabel(p.status, !!live)}
                     {p.adminNote ? ` · ${p.adminNote}` : ''}
                   </small>
                 </div>
@@ -602,6 +777,7 @@ interface Stage4Data {
     reviewOpen: number;
     total: number;
   };
+  paymentMode?: string;
 }
 
 // Stage 4 admin queue: sponsor approvals, room approvals, and the payout dispute,
@@ -681,7 +857,7 @@ function Stage4Queue({ onOpenMoney, onOpenReview }: { onOpenMoney: () => void; o
         <ShieldAlert size={15} />
         <span>
           <strong>Stage 4 approvals.</strong> Sponsor slots and white-label rooms wait here until a human approves them. After approval they go live on the
-          stage. Payments are test mode only.
+          stage. {data?.paymentMode === 'live' ? 'Live payments are on. Card payments run through Stripe.' : 'Payments are in test mode only. No real money moves.'}
         </span>
       </div>
       {error && (
@@ -759,7 +935,7 @@ function Stage4Queue({ onOpenMoney, onOpenReview }: { onOpenMoney: () => void; o
                       <span className="meta-chip gold-chip">
                         {q.slotLabel}
                         {q.priceCents != null ? ` · ${formatCents(q.priceCents)}` : ''}
-                        {q.days ? ` · ${q.days} days` : ''}
+                        {q.days ? ` · ${daysText(q.days)}` : ''}
                       </span>
                     </div>
                     <p className="muted small">
@@ -814,7 +990,7 @@ function Stage4Queue({ onOpenMoney, onOpenReview }: { onOpenMoney: () => void; o
                   <p className="muted small">
                     {s.slotLabel}
                     {s.genre ? ` · ${s.genre}` : ''}
-                    {s.battleId ? ` · Battle #${s.battleId}` : ''} · {s.days} days · booked by {s.bookerName || 'user'} · {timeAgo(s.createdAt)}
+                    {s.battleId ? ` · Battle #${s.battleId}` : ''} · {daysText(s.days)} · booked by {s.bookerName || 'user'} · {timeAgo(s.createdAt)}
                   </p>
                   {s.tagline && <p className="small">{s.tagline}</p>}
                   {s.linkUrl && <p className="small muted">Link: {s.linkUrl}</p>}
@@ -1099,9 +1275,150 @@ function BackupCard() {
   );
 }
 
+interface CopyrightAgentData {
+  name: string;
+  address: string;
+  phone: string;
+  email: string;
+  configured?: boolean;
+}
+
+// Owner settings for the DMCA designated agent shown on /copyright.
+// The owner fills these in later. Nothing is prefilled or invented.
+function CopyrightAgentSettings() {
+  const [form, setForm] = useState<CopyrightAgentData>({ name: '', address: '', phone: '', email: '' });
+  const [configured, setConfigured] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+
+  useEffect(() => {
+    api<{ agent: CopyrightAgentData }>('/api/admin/site-settings/copyright')
+      .then((res) => {
+        const a = res.agent;
+        setForm({ name: a.name || '', address: a.address || '', phone: a.phone || '', email: a.email || '' });
+        setConfigured(!!a.configured);
+        setError('');
+      })
+      .catch((err) => setError(errorMessage(err)))
+      .finally(() => setLoading(false));
+  }, []);
+
+  const save = async (e: FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setError('');
+    setNotice('');
+    try {
+      const res = await api<{ agent: CopyrightAgentData; message: string }>('/api/admin/site-settings/copyright', { body: form });
+      setConfigured(!!res.agent.configured);
+      setNotice(res.message);
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="card skeleton-card">
+        <div className="skeleton skeleton-line wide" />
+        <div className="skeleton skeleton-line" />
+      </div>
+    );
+  }
+
+  return (
+    <div className="admin-report-list">
+      <div className="notice notice-info">
+        <FileText size={15} />
+        <span>
+          <strong>DMCA designated agent.</strong> These details show on the public{' '}
+          <Link to="/copyright" className="text-link">
+            Copyright page
+          </Link>{' '}
+          when all four fields are filled in. Until then, copyright contact goes to support@songfaceoff.com. You must also register the same
+          details with the U.S. Copyright Office DMCA Designated Agent Directory. Do not use invented details.
+        </span>
+      </div>
+      {error && (
+        <div className="form-error" role="alert">
+          {error}
+        </div>
+      )}
+      {notice && (
+        <div className="notice notice-good" role="status">
+          <Check size={16} /> {notice}
+        </div>
+      )}
+      <form className="card m3-block" onSubmit={save} noValidate>
+        <div className="section-kicker">
+          <FileText size={14} /> Copyright agent
+        </div>
+        <h2 className="display section-title">DMCA AGENT DETAILS</h2>
+        <p className="muted small">
+          Public status: {configured ? 'All four details are filled in and show on /copyright.' : 'Not complete yet. The Copyright page shows the support e-mail as the contact.'}
+        </p>
+        <label className="field">
+          <span>Agent name</span>
+          <input
+            type="text"
+            value={form.name}
+            onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
+            maxLength={120}
+            placeholder="Full legal name of the agent or department"
+            autoComplete="off"
+          />
+        </label>
+        <label className="field">
+          <span>Mailing address</span>
+          <textarea
+            value={form.address}
+            onChange={(e) => setForm((f) => ({ ...f, address: e.target.value }))}
+            maxLength={300}
+            rows={3}
+            placeholder="Street address or P.O. Box for copyright notices"
+            autoComplete="off"
+          />
+        </label>
+        <label className="field">
+          <span>Phone</span>
+          <input
+            type="tel"
+            value={form.phone}
+            onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))}
+            maxLength={40}
+            placeholder="Phone number for copyright notices"
+            autoComplete="off"
+          />
+        </label>
+        <label className="field">
+          <span>E-mail</span>
+          <input
+            type="email"
+            value={form.email}
+            onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))}
+            maxLength={120}
+            placeholder="Copyright notices e-mail"
+            autoComplete="off"
+          />
+        </label>
+        <div className="m3-plan-actions">
+          <button type="submit" className="btn btn-gold" disabled={busy}>
+            <Check size={16} /> {busy ? 'Saving…' : 'Save copyright agent details'}
+          </button>
+        </div>
+        <p className="field-hint">Leave fields blank until you have the real details. Partial details are saved but do not show as a full agent listing until all four are filled in.</p>
+      </form>
+    </div>
+  );
+}
+
 export default function Admin() {
   const { user, loading: authLoading } = useAuth();
-  const [view, setView] = useState<'review' | 'money' | 'stage4' | 'email' | 'poster' | 'backup'>('review');
+  const [view, setView] = useState<'review' | 'money' | 'stage4' | 'email' | 'copyright' | 'poster' | 'backup'>('review');
   const [status, setStatus] = useState('open');
   const [data, setData] = useState<{ reports: Report[]; counts: { open: number; resolved: number; dismissed: number; total: number } } | null>(null);
   const [loading, setLoading] = useState(true);
@@ -1191,6 +1508,9 @@ export default function Admin() {
         <button type="button" className={`filter-chip ${view === 'email' ? 'active' : ''}`} onClick={() => setView('email')}>
           E-mail outbox
         </button>
+        <button type="button" className={`filter-chip ${view === 'copyright' ? 'active' : ''}`} onClick={() => setView('copyright')}>
+          Copyright agent
+        </button>
         <button type="button" className={`filter-chip ${view === 'poster' ? 'active' : ''}`} onClick={() => setView('poster')}>
           Intro poster
         </button>
@@ -1207,6 +1527,8 @@ export default function Admin() {
         <MoneyQueue />
       ) : view === 'email' ? (
         <EmailOutbox />
+      ) : view === 'copyright' ? (
+        <CopyrightAgentSettings />
       ) : view === 'stage4' ? (
         <Stage4Queue
           onOpenMoney={() => setView('money')}

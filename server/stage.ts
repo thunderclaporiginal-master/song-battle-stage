@@ -72,7 +72,8 @@ export function stageBattleView(b: any): any {
     totalVotes: aVotes + bVotes,
     winnerSongId: b.winner_song_id || null,
     winner: b.winner_song_id ? stageSong(b.winner_song_id) : null,
-    tieBreak: b.tie_break || null,
+    isDraw: b.status === 'finished' && !b.winner_song_id && aVotes + bVotes > 0,
+    tieBreak: null,
     requiresFanPass: b.mode === 'finals',
     tournament: b.tournament_id
       ? ((db.prepare('SELECT id, name FROM tournaments WHERE id = ?').get(b.tournament_id) as any) || null)

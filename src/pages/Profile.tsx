@@ -70,6 +70,7 @@ export default function ProfilePage() {
   const [storeData, setStoreData] = useState<any>(null);
   const paymentMode = usePaymentMode();
   const localTest = isLocalTestMode(paymentMode);
+  const livePayments = paymentMode === 'live';
   const [storeCard, setStoreCard] = useState(TEST_CARD);
   const [storeBusy, setStoreBusy] = useState('');
   const [storeError, setStoreError] = useState('');
@@ -812,7 +813,10 @@ export default function ProfilePage() {
                 </span>
                 <h2 className="display">YOUR ARTIST STORE</h2>
                 <p className="muted small">
-                  Sell your own songs on your profile for {formatCents(storeData?.priceCents ?? 499)} a month. You keep the sale money minus payment processor fees. No platform cut. You own your songs. Payouts and receipts are automatic. No bank details are stored in this app.{localTest ? ' Test mode only: no real money moves.' : ''}
+                  Sell your own songs on your profile for {formatCents(storeData?.priceCents ?? 499)} a month. You keep the sale money minus payment processor fees. No platform cut. You own your songs.
+                  {livePayments
+                    ? ' Song sales go to your wallet and follow the wallet payout process.'
+                    : ' Payouts and receipts are simulated in test mode only. No real money moves. No bank details are stored in this app.'}
                 </p>
                 {storeNotice && (
                   <div className="notice notice-good" role="status">
@@ -852,20 +856,29 @@ export default function ProfilePage() {
                     </div>
                     <div className="m3-payout-box">
                       <strong>Payouts</strong>
-                      {storeData.processor?.connected && storeData.processor?.payoutsEnabled ? (
+                      {livePayments ? (
                         <>
                           <p className="field-hint">
-                            Connected to {storeData.processor.name} · account {storeData.processor.accountId} · automatic payouts are on. Payment processor fee: {storeData.processor.feePct}% + {formatCents(storeData.processor.feeFixedCents)} per sale. No bank details are stored here.
+                            Artist Store sales go to your wallet. Request a payout from the Payouts tab on your wallet. The stage team sends payouts by PayPal or Cash App and records the transfer reference.
+                          </p>
+                          <Link to="/wallet" className="btn btn-gold btn-sm">
+                            Open wallet payouts
+                          </Link>
+                        </>
+                      ) : storeData.processor?.connected && storeData.processor?.payoutsEnabled ? (
+                        <>
+                          <p className="field-hint">
+                            Test mode only. Connected on the test processor page · account {storeData.processor.accountId} · simulated automatic payouts are on. Payment processor fee: {storeData.processor.feePct}% + {formatCents(storeData.processor.feeFixedCents)} per sale. No bank details are stored here. No real money moves.
                           </p>
                           <button type="button" className="btn btn-outline btn-sm" onClick={startPayoutSetup} disabled={!!storeBusy}>
-                            <ExternalLink size={14} /> Open secure payout page again
+                            <ExternalLink size={14} /> Open test payout page again
                           </button>
                         </>
                       ) : (
                         <>
-                          <p className="field-hint">Payout setup opens a secure payment processor page. The app stores only the processor account id, never bank details.</p>
+                          <p className="field-hint">Test mode only. Payout setup opens a simulated processor page. No real money moves. The app stores only the test processor account id, never bank details.</p>
                           <button type="button" className="btn btn-gold btn-sm" onClick={startPayoutSetup} disabled={!!storeBusy}>
-                            <ExternalLink size={15} /> {storeBusy === 'payout' ? 'Opening…' : 'Set up payouts on secure processor page'}
+                            <ExternalLink size={15} /> {storeBusy === 'payout' ? 'Opening…' : 'Set up test payouts'}
                           </button>
                         </>
                       )}
@@ -915,7 +928,7 @@ export default function ProfilePage() {
                     )}
                     {(storeData.sales || []).length > 0 && (
                       <>
-                        <h3 className="m3-store-subhead">Recent sales and automatic payouts</h3>
+                        <h3 className="m3-store-subhead">{livePayments ? 'Recent sales and wallet payouts' : 'Recent sales and test payouts'}</h3>
                         <div className="m3-sales-list">
                           {storeData.sales.slice(0, 5).map((sale: any) => (
                             <div key={sale.id} className="m3-sale-row">
@@ -965,7 +978,7 @@ export default function ProfilePage() {
                           {s.explicit && <span className="explicit-tag">E</span>}
                         </div>
                         <small>
-                          {s.wins || 0}W–{s.losses || 0}L{total ? ` · ${Math.round(((s.wins || 0) / total) * 100)}% wins` : ' · new'} · {s.plays || 0} plays
+                          {s.wins || 0}W–{s.losses || 0}L{total ? ` · ${Math.round(((s.wins || 0) / total) * 100)}% wins` : ' · new'} · {s.plays || 0} play{s.plays === 1 ? '' : 's'}
                         </small>
                       </div>
                       <ArrowRight size={18} />

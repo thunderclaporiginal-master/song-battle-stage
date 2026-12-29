@@ -391,6 +391,58 @@ CREATE TABLE IF NOT EXISTS login_codes (
 CREATE INDEX IF NOT EXISTS idx_login_codes_user ON login_codes(user_id, id);
 `);
 
+// Email verification links for new accounts. Existing accounts are marked verified by the migration above.
+db.exec(`
+CREATE TABLE IF NOT EXISTS email_verification_tokens (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL,
+  token_hash TEXT NOT NULL UNIQUE,
+  expires_at TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_email_verification_user ON email_verification_tokens(user_id, id);
+`);
+
+// Stripe chargebacks and disputes, plus holds on unpaid creator earnings tied to a disputed payment.
+db.exec(`
+CREATE TABLE IF NOT EXISTS stripe_disputes (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  stripe_dispute_id TEXT NOT NULL UNIQUE,
+  payment_id INTEGER,
+  charge_id TEXT,
+  payment_intent_id TEXT,
+  amount_cents INTEGER NOT NULL DEFAULT 0,
+  currency TEXT NOT NULL DEFAULT 'usd',
+  reason TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'needs_response',
+  evidence_due_by TEXT,
+  is_warning INTEGER NOT NULL DEFAULT 0,
+  tied_earnings_cents INTEGER NOT NULL DEFAULT 0,
+  held_cents INTEGER NOT NULL DEFAULT 0,
+  shortfall_cents INTEGER NOT NULL DEFAULT 0,
+  already_paid_out INTEGER NOT NULL DEFAULT 0,
+  earnings_user_id INTEGER,
+  outcome TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  closed_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_stripe_disputes_payment ON stripe_disputes(payment_id);
+CREATE TABLE IF NOT EXISTS dispute_holds (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  dispute_id INTEGER NOT NULL,
+  payment_id INTEGER,
+  user_id INTEGER,
+  amount_cents INTEGER NOT NULL DEFAULT 0,
+  status TEXT NOT NULL DEFAULT 'held',
+  shortfall_cents INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_dispute_holds_user ON dispute_holds(user_id, status);
+CREATE INDEX IF NOT EXISTS idx_dispute_holds_dispute ON dispute_holds(dispute_id, status);
+`);
+
 // Schema upgrades for databases created by earlier stages.
 function ensureColumn(table: string, column: string, definition: string): void {
   const columns = db.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>;
@@ -415,6 +467,16 @@ ensureColumn('sponsors', 'battle_id', 'INTEGER');
 ensureColumn('sponsors', 'hours', 'INTEGER NOT NULL DEFAULT 0');
 ensureColumn('sponsors', 'prime_time', 'INTEGER NOT NULL DEFAULT 0');
 ensureColumn('payouts', 'dispute_reason', 'TEXT');
+// Email verification: grandparent accounts that existed before this column was added.
+const hadEmailVerifiedColumn = (db.prepare('PRAGMA table_info(users)').all() as Array<{ name: string }>).some((c) => c.name === 'email_verified_at');
+ensureColumn('users', 'email_verified_at', 'TEXT');
+if (!hadEmailVerifiedColumn) {
+  db.prepare('UPDATE users SET email_verified_at = created_at WHERE email_verified_at IS NULL').run();
+}
+// Refund confirmation details from Stripe.
+ensureColumn('refunds', 'stripe_refund_id', 'TEXT');
+ensureColumn('refunds', 'last_error', 'TEXT');
+ensureColumn('refunds', 'stripe_attempt', 'INTEGER NOT NULL DEFAULT 0');
 // Stage 3 fixes: pay-to-battle, Artist Store, promotion, and processor payouts.
 ensureColumn('users', 'birthdate', 'TEXT');
 ensureColumn('users', 'store_until', 'TEXT');
@@ -430,6 +492,11 @@ ensureColumn('songs', 'prime_time', 'INTEGER NOT NULL DEFAULT 0');
 ensureColumn('sponsors', 'song_id', 'INTEGER');
 ensureColumn('queue', 'payment_id', 'INTEGER');
 ensureColumn('queue', 'paid_cents', 'INTEGER NOT NULL DEFAULT 0');
+// Fairness fixes: one voting extension and a cancellation note for paid tournament battles.
+ensureColumn('battles', 'extension_used', 'INTEGER NOT NULL DEFAULT 0');
+ensureColumn('battles', 'cancel_reason', 'TEXT');
+// Tournament tie replay: links a free replay battle to the battle it replays.
+ensureColumn('battles', 'replay_of', 'INTEGER');
 // Stripe Checkout, subscriptions, and the Stripe Customer Portal.
 ensureColumn('users', 'stripe_customer_id', 'TEXT');
 ensureColumn('users', 'stripe_sub_pro', 'TEXT');
@@ -629,6 +696,9 @@ for (const table of ['songs', 'battles', 'champions', 'tournaments', 'sponsors',
     db.prepare(`UPDATE ${table} SET ${col.name} = ? WHERE ${col.name} = ?`).run("Valentine's Day", 'Christmas');
   }
 }
+
+// Display name spelling: keep Thunderclap as one word on the owner profile.
+db.prepare("UPDATE users SET name = 'Thunderclap Original' WHERE id = 1 AND name = 'ThunderClap Original'").run();
 
 // Genre spelling fix: replace the old genre spelling with What-cha-Wanna-call-it everywhere.
 // The old spelling is built from parts so it does not appear in the source at all.

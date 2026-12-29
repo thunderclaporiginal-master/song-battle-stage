@@ -314,7 +314,7 @@ export function resolveReport(reportId: number, adminId: number, input: any): an
       `Creator suspended: ${report.reason}`,
       reportedUser.id,
     );
-    resolution = `User suspended for ${days} days.${note ? ' ' + note : ''}`;
+    resolution = `User suspended for ${days} ${days === 1 ? 'day' : 'days'}.${note ? ' ' + note : ''}`;
   } else if (action === 'reclassify') {
     if (!SONG_TARGETS.includes(report.target_type)) throw new HttpError(400, 'Reclassify works on a reported song.');
     const song = db.prepare('SELECT * FROM songs WHERE id = ?').get(report.target_id) as any;

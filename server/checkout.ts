@@ -4,6 +4,7 @@ import Stripe from 'stripe';
 import { db, nowIso, parseJson } from './db.ts';
 import { APP_URL, STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET } from './config.ts';
 import { HttpError } from './errors.ts';
+import { handleStripeDisputeEvent } from './disputes.ts';
 
 // ---------------------------------------------------------------------------
 // Real Stripe Checkout wiring.
@@ -366,6 +367,11 @@ async function handleStripeEvent(event: Stripe.Event): Promise<void> {
     if (!user) return;
     const cancel = cancelHandlers.get(user.purpose);
     if (cancel) cancel(user.userId);
+    return;
+  }
+  if (event.type.startsWith('charge.dispute.')) {
+    const stripe = stripeClient();
+    await handleStripeDisputeEvent(event, stripe);
   }
 }
 
@@ -449,26 +455,50 @@ export async function createPortalSession(userId: number, returnTo?: string): Pr
   return { url: session.url };
 }
 
-// Real Stripe refund for a paid Checkout payment. Callers do not wait on it.
-export function refundStripePayment(payment: any, amountCents: number): void {
+async function stripePaymentIntentFor(payment: any): Promise<string> {
   const stripe = stripeClient();
-  if (!stripe || !payment || payment.provider !== 'stripe') return;
-  const ref = payment.provider_ref;
-  if (!ref || !String(ref).startsWith('pi_')) {
-    if (payment.provider_ref && String(payment.provider_ref).startsWith('cs_')) {
-      // Resolve the PaymentIntent from the Checkout Session first.
-      void stripe.checkout.sessions
-        .retrieve(payment.provider_ref)
-        .then((session) => {
-          const pi = typeof session.payment_intent === 'string' ? session.payment_intent : session.payment_intent?.id;
-          if (!pi) throw new Error('No PaymentIntent on Checkout Session.');
-          return stripe.refunds.create({ payment_intent: pi, amount: amountCents, metadata: { paymentId: String(payment.id) } });
-        })
-        .catch((err) => console.error(`Stripe refund failed for payment #${payment.id}:`, err?.message || err));
-    }
-    return;
+  if (!stripe) throw new Error('Stripe is not connected.');
+  const ref = String(payment?.provider_ref || '');
+  if (ref.startsWith('pi_')) return ref;
+  if (ref.startsWith('cs_')) {
+    const session = await stripe.checkout.sessions.retrieve(ref);
+    const pi = typeof session.payment_intent === 'string' ? session.payment_intent : session.payment_intent?.id;
+    if (!pi) throw new Error('This Checkout Session has no card charge to refund.');
+    return pi;
   }
-  void stripe.refunds
-    .create({ payment_intent: String(ref), amount: amountCents, metadata: { paymentId: String(payment.id) } })
-    .catch((err) => console.error(`Stripe refund failed for payment #${payment.id}:`, err?.message || err));
+  throw new Error('This payment has no Stripe card charge reference.');
+}
+
+// Sends (or finds) the one Stripe refund for an internal refund row, then waits for Stripe
+// to confirm it. A stable metadata tag and idempotency key stop a retry from refunding twice.
+export async function confirmStripeRefund(
+  payment: any,
+  amountCents: number,
+  refundId: number | null,
+  attempt = 0,
+): Promise<{ id: string; status: string }> {
+  const stripe = stripeClient();
+  if (!stripe) throw new Error('Stripe is not connected.');
+  const pi = await stripePaymentIntentFor(payment);
+  const tag = refundId ? String(refundId) : `auto-${payment.id}`;
+  const existing = await stripe.refunds.list({ payment_intent: pi, limit: 100 });
+  const found = existing.data.find((r) => String(r.metadata?.refundId || '') === tag && !['failed', 'canceled'].includes(String(r.status)));
+  if (found) return { id: found.id, status: String(found.status) };
+  const created = await stripe.refunds.create(
+    {
+      payment_intent: pi,
+      amount: amountCents,
+      metadata: { paymentId: String(payment.id), refundId: tag },
+    },
+    { idempotencyKey: refundId ? `sfo-refund-${payment.id}-${refundId}-${attempt}` : `sfo-refund-auto-${payment.id}-${attempt}` },
+  );
+  return { id: created.id, status: String(created.status) };
+}
+
+// Real Stripe refund for automatic refunds. Callers do not wait on it.
+export function refundStripePayment(payment: any, amountCents: number): void {
+  if (!payment || payment.provider !== 'stripe' || !stripeClient()) return;
+  void confirmStripeRefund(payment, amountCents, null).catch((err) =>
+    console.error(`Stripe refund failed for payment #${payment.id}:`, err?.message || err),
+  );
 }

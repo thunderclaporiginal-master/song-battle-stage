@@ -33,7 +33,7 @@ import { useAuth } from '../auth';
 import { goToCheckout, isLocalTestMode, PayLegalLinks, usePaymentMode } from '../payments';
 import { socket } from '../socket';
 import SongCover from '../components/SongCover';
-import { PLACEMENT_RULE, VOTE_RULE } from '../ruleCopy';
+import { PLACEMENT_RULE, TIP_FEE_RULE, VOTE_RULE } from '../ruleCopy';
 import AudioPlayer from '../components/AudioPlayer';
 import ShareMenu from '../components/ShareMenu';
 import ResultCard, { type CardData } from '../components/ResultCard';
@@ -879,6 +879,7 @@ export default function BattleRoom() {
 
   const isLive = battle.status === 'live';
   const isFinished = battle.status === 'finished';
+  const isCancelled = battle.status === 'cancelled';
   const showModeBadge = !battle.title.toLowerCase().startsWith(battle.modeLabel.toLowerCase());
   const reasonLabel =
     battle.mode === 'daily'
@@ -978,119 +979,61 @@ export default function BattleRoom() {
 
       <div className="container battle-layout">
         <div className="battle-main">
-          {battle.rematchOf && (
-            <div className="notice notice-info">
-              <RefreshCw size={15} /> This is a rematch. <Link to={`/battle/${battle.rematchOf}`} className="text-link">See the first battle</Link>
+          <div className="song-panels">
+            <SideCard
+              side="A"
+              song={battle.songA}
+              battle={battle}
+              revealed={revealed}
+              isWinner={isFinished && battle.winnerSongId === battle.songA.id}
+              isFinished={isFinished}
+              selected={battle.viewerVote?.songId === battle.songA.id}
+              remaining={remaining}
+              remainingSide={remainingA}
+              needSide={needA}
+              voteLabel={voteA.label}
+              voteDisabled={voteA.disabled}
+              voteBusy={voting === battle.songA.id}
+              needsLogin={voteA.needsLogin}
+              locked={voteA.locked}
+              onVote={() => vote('A')}
+              onLockedVote={showVoteLock}
+              onTick={(s) => tick('a', s)}
+              onPlay={() => playBattleSong(battle.songA.id)}
+              canPredict={canPredictBase}
+              predictionBusy={predicting === battle.songA.id}
+              onPredict={() => predict('A')}
+            />
+            <div className={`vs-orb ${isLive ? 'is-live' : ''} ${isFinished && winner ? 'is-done' : ''}`} aria-hidden="true">
+              <span>VS</span>
             </div>
-          )}
+            <SideCard
+              side="B"
+              song={battle.songB}
+              battle={battle}
+              revealed={revealed}
+              isWinner={isFinished && battle.winnerSongId === battle.songB.id}
+              isFinished={isFinished}
+              selected={battle.viewerVote?.songId === battle.songB.id}
+              remaining={remaining}
+              remainingSide={remainingB}
+              needSide={needB}
+              voteLabel={voteB.label}
+              voteDisabled={voteB.disabled}
+              voteBusy={voting === battle.songB.id}
+              needsLogin={voteB.needsLogin}
+              locked={voteB.locked}
+              onVote={() => vote('B')}
+              onLockedVote={showVoteLock}
+              onTick={(s) => tick('b', s)}
+              onPlay={() => playBattleSong(battle.songB.id)}
+              canPredict={canPredictBase}
+              predictionBusy={predicting === battle.songB.id}
+              onPredict={() => predict('B')}
+            />
+          </div>
 
-          {(battle.matchReason || battle.openGenreUsed || battle.mode === 'daily') && (
-            <details className="match-reason-compact">
-              <summary>
-                <Globe2 size={14} />
-                <span className="match-reason-sum">{reasonLabel}</span>
-                {battle.matchReason && (
-                  <span className="match-reason-more">
-                    Match details <ChevronDown size={13} />
-                  </span>
-                )}
-              </summary>
-              {battle.matchReason && <p className="match-reason-body">{battle.matchReason}</p>}
-            </details>
-          )}
-
-          {battle.room && (
-            <div className="notice notice-info">
-              <Globe2 size={15} />
-              <span>
-                White-label room night:{' '}
-                <Link to={`/rooms/${battle.room.slug}`} className="text-link">
-                  {battle.room.name}
-                </Link>
-              </span>
-            </div>
-          )}
-
-          <SponsorSlot placement="battle" battleId={battle.id} />
-
-          {passBlocked && (
-            <div className="notice notice-gold">
-              <Sparkles size={15} />
-              {user
-                ? 'Finals Night voting is free for every verified account. Fan Pass adds predictions only. You can vote now.'
-                : 'Finals Night voting is free for every verified account. Log in to vote. Fan Pass adds predictions only.'}
-            </div>
-          )}
-
-          {isLive && user && battle.viewerIsArtist && (
-            <div className="card m3-feature-card">
-              <div className="m3-feature-head">
-                <span className="section-kicker">
-                  <Sparkles size={14} /> Paid spotlight · your battle
-                </span>
-                {battle.isFeatured ? (
-                  <span className="meta-chip gold-chip">
-                    {battle.primeTime ? 'PAID SPOTLIGHT · PRIME TIME' : 'PAID SPOTLIGHT'}
-                    {battle.featuredUntil ? ` until ${new Date(battle.featuredUntil).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}` : ''}
-                  </span>
-                ) : (
-                  <span className="muted small">Book a paid spotlight for this battle. It never enters your song in the battle. It is always labeled and buys stage and reach only. It cannot pick an opponent, change preview order, give an advantage, or affect matching. It never buys votes or wins.{localTest ? ' Test mode only.' : ''}</span>
-                )}
-              </div>
-              <div className="m3-feature-pkgs">
-                {FEATURE_PACKAGES.map((p) => (
-                  <button
-                    key={p.key}
-                    type="button"
-                    className={`m3-pkg ${featurePkg === p.key ? 'active' : ''}`}
-                    onClick={() => setFeaturePkg(p.key)}
-                  >
-                    <strong>{p.label}</strong>
-                    <small>
-                      {p.blurb} · {formatCents(p.cents)}
-                    </small>
-                  </button>
-                ))}
-              </div>
-              <div className="m3-pay-row">
-                {localTest && (
-                  <label className="field m3-card-field">
-                    <span>
-                      <CreditCard size={14} /> Test card number
-                    </span>
-                    <input
-                      type="text"
-                      inputMode="numeric"
-                      value={featureCard}
-                      onChange={(e) => setFeatureCard(e.target.value)}
-                      autoComplete="off"
-                      aria-label="Paid spotlight test card number"
-                    />
-                  </label>
-                )}
-                <button type="button" className="btn btn-gold" onClick={bookFeature} disabled={featureBusy}>
-                  <Sparkles size={16} /> {featureBusy ? 'Booking…' : `Book for ${formatCents(featurePrice)}${localTest ? ' (test mode)' : ''}`}
-                </button>
-              </div>
-              <PayLegalLinks />
-              <p className="field-hint">
-                {localTest ? 'Test card 4242 4242 4242 4242 pays. 4000 0000 0000 0002 tests a failed payment. No real money moves. ' : ''}
-                {localTest ? 'Promotion' : 'Secure checkout by Stripe. Cards are never stored on Song Face-Off. Promotion'} buys stage and reach, never votes or wins.
-              </p>
-              {featureError && (
-                <div className="form-error" role="alert">
-                  {featureError}
-                </div>
-              )}
-              {featureNotice && (
-                <div className="notice notice-good" role="status">
-                  <Check size={16} /> {featureNotice} <Link to="/" className="text-link">See it on the homepage</Link>
-                </div>
-              )}
-            </div>
-          )}
-
-          {isLive && user && (
+          {isLive && user && (battle.viewerVote || battle.viewerIsArtist) && (
             <div className={`card m3-tip-card ${tipOpen ? 'is-open' : 'is-collapsed'}`} aria-label="Optional tip for the artist">
               <div className="m3-tip-head">
                 <span className="section-kicker">
@@ -1173,7 +1116,7 @@ export default function BattleRoom() {
               <PayLegalLinks />
               <p className="field-hint">
                 {localTest ? 'Test mode only: no real money moves. ' : 'Secure checkout by Stripe. Cards are never stored on Song Face-Off. '}
-                The card fee (2.9% + 30¢) comes off first. Then the artist receives 90% and the platform 10% of the rest. Tips never buy votes or wins. You cannot tip your own song.
+                {TIP_FEE_RULE} Tips never buy votes or wins. You cannot tip your own song.
               </p>
                 </div>
               )}
@@ -1187,6 +1130,126 @@ export default function BattleRoom() {
                   <Check size={16} /> {tipNotice} <Link to="/wallet" className="text-link">Open wallet</Link>
                 </div>
               )}
+            </div>
+          )}
+
+          {isLive && user && battle.viewerIsArtist && (
+            <div className="card m3-feature-card">
+              <div className="m3-feature-head">
+                <span className="section-kicker">
+                  <Sparkles size={14} /> Paid spotlight · your battle
+                </span>
+                {battle.isFeatured ? (
+                  <span className="meta-chip gold-chip">
+                    {battle.primeTime ? 'PAID SPOTLIGHT · PRIME TIME' : 'PAID SPOTLIGHT'}
+                    {battle.featuredUntil ? ` until ${new Date(battle.featuredUntil).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}` : ''}
+                  </span>
+                ) : (
+                  <span className="muted small">
+                    {battle.totalVotes > 0
+                      ? 'Paid spotlights cannot be booked after voting starts.'
+                      : `Book a paid spotlight for this battle. One paid spotlight per song or battle. It never enters your song in the battle. It is always labeled and buys stage and reach only. It cannot pick an opponent, change preview order, give an advantage, or affect matching. It never buys votes, a win, or a better bracket position.${localTest ? ' Test mode only.' : ''}`}
+                  </span>
+                )}
+              </div>
+              {!battle.isFeatured && battle.totalVotes === 0 && (
+              <>
+              <div className="m3-feature-pkgs">
+                {FEATURE_PACKAGES.map((p) => (
+                  <button
+                    key={p.key}
+                    type="button"
+                    className={`m3-pkg ${featurePkg === p.key ? 'active' : ''}`}
+                    onClick={() => setFeaturePkg(p.key)}
+                  >
+                    <strong>{p.label}</strong>
+                    <small>
+                      {p.blurb} · {formatCents(p.cents)}
+                    </small>
+                  </button>
+                ))}
+              </div>
+              <div className="m3-pay-row">
+                {localTest && (
+                  <label className="field m3-card-field">
+                    <span>
+                      <CreditCard size={14} /> Test card number
+                    </span>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      value={featureCard}
+                      onChange={(e) => setFeatureCard(e.target.value)}
+                      autoComplete="off"
+                      aria-label="Paid spotlight test card number"
+                    />
+                  </label>
+                )}
+                <button type="button" className="btn btn-gold" onClick={bookFeature} disabled={featureBusy}>
+                  <Sparkles size={16} /> {featureBusy ? 'Booking…' : `Book for ${formatCents(featurePrice)}${localTest ? ' (test mode)' : ''}`}
+                </button>
+              </div>
+              <PayLegalLinks />
+              <p className="field-hint">
+                {localTest ? 'Test card 4242 4242 4242 4242 pays. 4000 0000 0000 0002 tests a failed payment. No real money moves. ' : ''}
+                {localTest ? 'Promotion' : 'Secure checkout by Stripe. Cards are never stored on Song Face-Off. Promotion'} buys stage and reach, never votes, a win, or a better bracket position.
+              </p>
+              </>
+              )}
+              {featureError && (
+                <div className="form-error" role="alert">
+                  {featureError}
+                </div>
+              )}
+              {featureNotice && (
+                <div className="notice notice-good" role="status">
+                  <Check size={16} /> {featureNotice} <Link to="/" className="text-link">See it on the homepage</Link>
+                </div>
+              )}
+            </div>
+          )}
+
+          <SponsorSlot placement="battle" battleId={battle.id} />
+
+          {battle.rematchOf && (
+            <div className="notice notice-info">
+              <RefreshCw size={15} /> This is a rematch. <Link to={`/battle/${battle.rematchOf}`} className="text-link">See the first battle</Link>
+            </div>
+          )}
+
+          {(battle.matchReason || battle.openGenreUsed || battle.mode === 'daily') && (
+            <details className="match-reason-compact">
+              <summary>
+                <Globe2 size={14} />
+                <span className="match-reason-sum">{reasonLabel}</span>
+                {battle.matchReason && (
+                  <span className="match-reason-more">
+                    Match details <ChevronDown size={13} />
+                  </span>
+                )}
+              </summary>
+              {battle.matchReason && <p className="match-reason-body">{battle.matchReason}</p>}
+            </details>
+          )}
+
+          {battle.room && (
+            <div className="notice notice-info">
+              <Globe2 size={15} />
+              <span>
+                White-label room night:{' '}
+                <Link to={`/rooms/${battle.room.slug}`} className="text-link">
+                  {battle.room.name}
+                </Link>
+              </span>
+            </div>
+          )}
+
+          {passBlocked && (
+            <div className="notice notice-gold">
+              <Sparkles size={15} />
+              {user
+                ? 'Finals Night voting is free for every verified account. Fan Pass adds predictions only. You can vote now.'
+                : 'Finals Night voting is free for every verified account. Log in to vote. Fan Pass adds predictions only.'}
             </div>
           )}
 
@@ -1252,59 +1315,17 @@ export default function BattleRoom() {
               </div>
             )}
 
-            <div className="song-panels">
-              <SideCard
-                side="A"
-                song={battle.songA}
-                battle={battle}
-                revealed={revealed}
-                isWinner={isFinished && battle.winnerSongId === battle.songA.id}
-                isFinished={isFinished}
-                selected={battle.viewerVote?.songId === battle.songA.id}
-                remaining={remaining}
-                remainingSide={remainingA}
-                needSide={needA}
-                voteLabel={voteA.label}
-                voteDisabled={voteA.disabled}
-                voteBusy={voting === battle.songA.id}
-                needsLogin={voteA.needsLogin}
-                locked={voteA.locked}
-                onVote={() => vote('A')}
-                onLockedVote={showVoteLock}
-                onTick={(s) => tick('a', s)}
-                onPlay={() => playBattleSong(battle.songA.id)}
-                canPredict={canPredictBase}
-                predictionBusy={predicting === battle.songA.id}
-                onPredict={() => predict('A')}
-              />
-              <div className={`vs-orb ${isLive ? 'is-live' : ''} ${isFinished && winner ? 'is-done' : ''}`} aria-hidden="true">
-                <span>VS</span>
+            {isCancelled && (
+              <div className="notice notice-info" role="status">
+                {battle.cancelReason || 'This tournament matchup was cancelled. Every paid entry for this matchup is refunded in full. It reruns only when both creators enter again.'}
               </div>
-              <SideCard
-                side="B"
-                song={battle.songB}
-                battle={battle}
-                revealed={revealed}
-                isWinner={isFinished && battle.winnerSongId === battle.songB.id}
-                isFinished={isFinished}
-                selected={battle.viewerVote?.songId === battle.songB.id}
-                remaining={remaining}
-                remainingSide={remainingB}
-                needSide={needB}
-                voteLabel={voteB.label}
-                voteDisabled={voteB.disabled}
-                voteBusy={voting === battle.songB.id}
-                needsLogin={voteB.needsLogin}
-                locked={voteB.locked}
-                onVote={() => vote('B')}
-                onLockedVote={showVoteLock}
-                onTick={(s) => tick('b', s)}
-                onPlay={() => playBattleSong(battle.songB.id)}
-                canPredict={canPredictBase}
-                predictionBusy={predicting === battle.songB.id}
-                onPredict={() => predict('B')}
-              />
-            </div>
+            )}
+
+            {battle.isReplay && (
+              <div className="notice notice-info" role="status">
+                Tournament replay. If this replay ties or gets no votes, the song entered into the tournament first advances.
+              </div>
+            )}
 
             {(voteError || predictionNote) && (
               <div className={`notice ${voteError ? 'notice-error' : 'notice-good'}`} role={voteError ? 'alert' : 'status'}>
@@ -1330,7 +1351,18 @@ export default function BattleRoom() {
 
             {(isLive || isFinished) && revealed && (
               <section className={`reveal-card card ${isFinished ? 'finished' : 'voted'}`}>
-                {isFinished && !winner && (
+                {isFinished && battle.isDraw && (
+                  <div className="winner-banner no-winner-banner">
+                    <div className="winner-copy">
+                      <span className="section-kicker">Draw</span>
+                      <h3 className="display winner-title">DRAW</h3>
+                      <p className="winner-line">This battle is a draw. There is no winner. Neither song gets a win or loss.</p>
+                      {battle.isReplay && <p className="winner-line">The song entered into the tournament first advances.</p>}
+                    </div>
+                  </div>
+                )}
+
+                {isFinished && !winner && !battle.isDraw && (
                   <div className="winner-banner no-winner-banner">
                     <div className="winner-copy">
                       <span className="section-kicker">Quorum not met</span>
@@ -1346,9 +1378,7 @@ export default function BattleRoom() {
                       <Crown size={30} />
                     </div>
                     <div className="winner-copy">
-                      <span className="section-kicker">
-                        {battle.tieBreak ? `Winner declared on tie-break (${battle.tieBreak})` : 'Winner declared'}
-                      </span>
+                      <span className="section-kicker">Winner declared</span>
                       {battle.mode === 'daily' && (
                         <div className="daily-crown-ribbon">
                           <Crown size={15} /> DAILY CHAMPION · {battle.battleGenre || winner.genre}
@@ -1744,7 +1774,7 @@ export default function BattleRoom() {
             <div className="moment-crown gold">
               <Crown size={34} />
             </div>
-            <span className="section-kicker">{battle.tieBreak ? `Winner declared on tie-break (${battle.tieBreak})` : 'The crowd has spoken'}</span>
+            <span className="section-kicker">The crowd has spoken</span>
             <h2 className="display moment-title gold">WINNER!</h2>
             <p className="moment-song">“{winner.title}”</p>
             <p className="moment-by">

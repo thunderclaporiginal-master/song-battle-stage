@@ -717,6 +717,28 @@ select option {
   flex-direction: column;
 }
 
+.verify-banner {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 16px;
+  background: rgba(245, 185, 66, 0.14);
+  border-bottom: 1px solid rgba(245, 185, 66, 0.35);
+  color: #f8e7c0;
+  font-size: 0.88rem;
+  text-align: center;
+}
+.verify-banner a {
+  color: #f5b942;
+  font-weight: 700;
+  text-decoration: underline;
+}
+.verify-card {
+  max-width: 560px;
+  margin: 0 auto;
+}
+
 .site-header {
   position: sticky;
   top: 0;

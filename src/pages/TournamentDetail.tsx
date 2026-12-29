@@ -17,7 +17,7 @@ import { api, cleanErrorMessage, errorMessage, formatCents } from '../api';
 import { useAuth } from '../auth';
 import { goToCheckout, isLocalTestMode, PayLegalLinks, usePaymentMode } from '../payments';
 import SongCover from '../components/SongCover';
-import { BRACKET_RULE, FEE_RULE, PRIZE_EXAMPLE, PRIZE_FORMULA } from '../ruleCopy';
+import { BATTLE_WINDOW_RULE, BRACKET_RULE, PRIZE_EXAMPLE, PRIZE_FORMULA, TIE_RULE, TOURNAMENT_VOTE_RULE } from '../ruleCopy';
 import type { Song, Tournament, TournamentMatch, TournamentSong } from '../types';
 
 const TEST_CARD = '4242 4242 4242 4242';
@@ -49,13 +49,22 @@ function BracketSong({ song, winnerId, decided }: { song: TournamentSong | null;
 function MatchCard({ match, roundLabel }: { match: TournamentMatch; roundLabel: string }) {
   const decided = ['done', 'bye'].includes(match.status) && !!match.winnerSongId;
   const bye = match.status === 'bye';
+  const cancelled = match.status === 'cancelled';
   return (
     <div className={`card m3-match ${decided ? 'decided' : ''}`}>
       <div className="m3-match-head">
         <span className="m3-match-label">
           {roundLabel} {match.position + 1}
         </span>
-        {match.status === 'live' && match.battleId ? (
+        {cancelled ? (
+          match.battleId ? (
+            <Link to={`/battle/${match.battleId}`} className="text-link">
+              Cancelled · open battle
+            </Link>
+          ) : (
+            <span className="meta-chip">Cancelled</span>
+          )
+        ) : match.status === 'live' && match.battleId ? (
           <Link to={`/battle/${match.battleId}`} className="btn btn-gold btn-sm">
             {match.battleStatus === 'live' ? 'Watch live' : 'Open battle'} <ArrowRight size={14} />
           </Link>
@@ -73,6 +82,12 @@ function MatchCard({ match, roundLabel }: { match: TournamentMatch; roundLabel: 
       </div>
       <BracketSong song={match.songA} winnerId={match.winnerSongId} decided={decided} />
       <BracketSong song={match.songB} winnerId={match.winnerSongId} decided={decided} />
+      {cancelled && (
+        <p className="muted small">
+          Matchup cancelled. Every paid entry for this matchup is refunded in full. It reruns only when both creators enter again with the same song.
+          {match.battleCancelReason ? ` ${match.battleCancelReason}` : ''}
+        </p>
+      )}
     </div>
   );
 }
@@ -145,14 +160,18 @@ export default function TournamentDetail() {
     setEntryError('');
     setEntryNotice('');
     setReceiptCode('');
-    if (!songId) {
+    // A live tournament re-entry uses only the song from the cancelled matchup.
+    const reentryIds = tournament?.status === 'live' ? tournament.reentrySongIds || [] : null;
+    const allowedSongs = reentryIds ? mySongs.filter((s) => reentryIds.includes(s.id)) : mySongs;
+    const pickedSongId = allowedSongs.some((s) => String(s.id) === songId) ? songId : allowedSongs[0] ? String(allowedSongs[0].id) : '';
+    if (!pickedSongId) {
       setEntryError('Pick one of your songs to enter.');
       return;
     }
     setBusy(true);
     try {
       const res = await api<{ message: string; receiptCode?: string; tournament?: Tournament; checkoutUrl?: string }>(`/api/tournaments/${id}/enter`, {
-        body: { songId: Number(songId), openGenre: isOpenGenreWeekend ? openGenreChoice : false, ...(isLocalTestMode(paymentMode) ? { cardNumber } : {}) },
+        body: { songId: Number(pickedSongId), openGenre: isOpenGenreWeekend ? openGenreChoice : false, ...(isLocalTestMode(paymentMode) ? { cardNumber } : {}) },
       });
       if (goToCheckout(res)) return;
       setEntryNotice(res.message);
@@ -199,7 +218,9 @@ export default function TournamentDetail() {
 
   const t = tournament;
   const isOpenGenreWeekend = !t.genre;
-  const pickedSong = mySongs.find((s) => String(s.id) === songId) || null;
+  const entrySongs = t.status === 'live' ? mySongs.filter((s) => (t.reentrySongIds || []).includes(s.id)) : mySongs;
+  const entrySongValue = entrySongs.some((s) => String(s.id) === songId) ? songId : entrySongs[0] ? String(entrySongs[0].id) : '';
+  const pickedSong = entrySongs.find((s) => String(s.id) === entrySongValue) || null;
   const canShowBracket = t.rounds.length > 0;
 
   return (
@@ -219,7 +240,7 @@ export default function TournamentDetail() {
             </span>
           )}
           <span className="meta-chip">
-            <Users size={13} /> {t.entriesCount}/{t.maxEntries} songs
+            <Users size={13} /> {t.entriesCount}/{t.maxEntries} song{t.maxEntries === 1 ? '' : 's'}
           </span>
         </div>
         <h1 className="display m3-hero-title">{t.name}</h1>
@@ -262,6 +283,14 @@ export default function TournamentDetail() {
         <p className="muted small">{PRIZE_FORMULA}</p>
         <p className="muted small">{PRIZE_EXAMPLE}</p>
         <p className="muted small">{BRACKET_RULE}</p>
+        <p className="muted small">{BATTLE_WINDOW_RULE}</p>
+        <p className="muted small">{TIE_RULE}</p>
+        <p className="muted small">{TOURNAMENT_VOTE_RULE}</p>
+        <p className="muted small">
+          <Link to="/pricing" className="text-link">
+            See all pricing
+          </Link>
+        </p>
         {t.status === 'upcoming' && t.earlyAccessActive && t.earlyAccessUntil && (
           <div className="notice notice-gold">
             <CalendarClock size={15} />
@@ -322,13 +351,18 @@ export default function TournamentDetail() {
         </div>
       )}
 
-      {t.status === 'upcoming' && (
+      {(t.status === 'upcoming' || (t.status === 'live' && t.canEnter)) && (
         <div className="card m3-entry-card">
           <span className="section-kicker">
-            <Ticket size={14} /> Enter this tournament
+            <Ticket size={14} /> {t.status === 'live' ? 'Enter again' : 'Enter this tournament'}
           </span>
-          <h3 className="display m3-entry-title">PUT ONE SONG IN THE BRACKET</h3>
-          <p className="muted small">{FEE_RULE}</p>
+          <h3 className="display m3-entry-title">{t.status === 'live' ? 'ENTER AGAIN TO RERUN THE MATCHUP' : 'PUT ONE SONG IN THE BRACKET'}</h3>
+          {t.status === 'live' && (
+            <p className="muted small">
+              Your matchup was cancelled and your entry was refunded in full. Enter again with the same song to rerun the matchup. The matchup
+              reruns only when both creators enter again.
+            </p>
+          )}
 
           {!user ? (
             <>
@@ -345,9 +379,9 @@ export default function TournamentDetail() {
             <form className="m3-entry-form" onSubmit={submitEntry} noValidate>
               <label className="field">
                 <span>Your song</span>
-                <select value={songId} onChange={(e) => setSongId(e.target.value)} aria-label="Your song">
-                  {mySongs.length === 0 && <option value="">No active songs yet. Upload one first.</option>}
-                  {mySongs.map((s) => (
+                <select value={entrySongValue} onChange={(e) => setSongId(e.target.value)} aria-label="Your song">
+                  {entrySongs.length === 0 && <option value="">No active songs yet. Upload one first.</option>}
+                  {entrySongs.map((s) => (
                     <option key={s.id} value={s.id}>
                       {s.title} · {s.genre}
                     </option>
@@ -389,7 +423,7 @@ export default function TournamentDetail() {
                 t.entryFeeCents > 0 && <p className="field-hint">Secure checkout by Stripe. Cards are never stored on Song Face-Off.</p>
               )}
               <div className="m3-entry-actions">
-                <button type="submit" className="btn btn-gold btn-lg" disabled={busy || !songId}>
+                <button type="submit" className="btn btn-gold btn-lg" disabled={busy || !entrySongValue}>
                   <Ticket size={18} />{' '}
                   {busy
                     ? localTest

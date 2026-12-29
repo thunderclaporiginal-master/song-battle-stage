@@ -11,7 +11,20 @@ import PageArt from '../components/PageArt';
 import ArtGallery from '../components/ArtGallery';
 import type { Battle, Champion, GenreOverview, LeaderRow, Song } from '../types';
 import { CATEGORY_META } from '../types';
-import { PLACEMENT_RULE } from '../ruleCopy';
+import { PLACEMENT_RULE, TIP_FEE_RULE, VOTE_RULE } from '../ruleCopy';
+
+function genreIsActive(g: GenreOverview): boolean {
+  return (g.stats?.creators || 0) + (g.stats?.songs || 0) + (g.stats?.liveBattles || 0) > 0;
+}
+
+function sortActiveGenres(list: GenreOverview[]): GenreOverview[] {
+  return [...list].sort(
+    (a, b) =>
+      b.stats.liveBattles - a.stats.liveBattles ||
+      b.stats.songs - a.stats.songs ||
+      b.stats.creators - a.stats.creators,
+  );
+}
 
 function useNow() {
   const [now, setNow] = useState(Date.now());
@@ -88,7 +101,7 @@ function FinishedCard({ battle }: { battle: Battle }) {
           )}
         </p>
         <p className="result-score">
-          {battle.score?.a ?? 0} – {battle.score?.b ?? 0} votes · {battle.totalVotes} total
+          {battle.score?.a ?? 0} – {battle.score?.b ?? 0} vote{battle.totalVotes === 1 ? '' : 's'} · {battle.totalVotes} total
         </p>
       </div>
       <ArrowRight size={18} className="result-arrow" />
@@ -162,6 +175,10 @@ export default function Home() {
 
   const featured = live.find((b) => b.isFeatured) || live[0] || null;
   const others = live.filter((b) => b.id !== featured?.id);
+  const activeGenres = genres.filter(genreIsActive);
+  const hasActiveGenres = activeGenres.length > 0;
+  const mainGenres = hasActiveGenres ? sortActiveGenres(activeGenres) : genres;
+  const emptyGenres = hasActiveGenres ? genres.filter((g) => !genreIsActive(g)) : [];
 
   return (
     <div className="home-page">
@@ -198,10 +215,7 @@ export default function Home() {
             </div>
             <p className="hero-free-hook">
               <Ticket size={16} />
-              <span>
-                <strong>Creators:</strong> Your first regular battle is free. Then $5.00 per battle. Tournament entry is $5.00. Creator Pro
-                includes 4 battles monthly. <strong>Fans:</strong> Join free to listen, chat, and vote.
-              </span>
+              <span>Fans join, chat, and vote free.</span>
             </p>
             <div className="hero-proof">
               <span>
@@ -248,7 +262,7 @@ export default function Home() {
                 <div className="spotlight-meta">
                   <span>{featured.title}</span>
                   <span className="dot-sep">•</span>
-                  <span>{featured.totalVotes} votes cast</span>
+                  <span>{featured.totalVotes} vote{featured.totalVotes === 1 ? '' : 's'} cast</span>
                   <span className="dot-sep">•</span>
                   <span>{featured.endsAt > new Date(now).toISOString() ? countdown(new Date(featured.endsAt).getTime() - now) + ' left' : 'Finalizing…'}</span>
                 </div>
@@ -282,7 +296,7 @@ export default function Home() {
         <div className="section-head">
           <div>
             <span className="section-kicker">
-              <Radio size={14} /> Live battles · {liveCount} live
+              <Radio size={14} /> Live battles · {liveCount} live battle{liveCount === 1 ? '' : 's'}
             </span>
             <h2 className="display section-title">ON STAGE RIGHT NOW</h2>
           </div>
@@ -352,12 +366,17 @@ export default function Home() {
             <small>50 active songs, analytics, custom profile color and tagline, verified badge, early tournament access, and 4 battle entries each month.</small>
             <span className="card-go">See Creator Pro <ArrowRight size={15} /></span>
           </Link>
-          <Link to="/wallet" className="card card-hover m3-home-card">
+          <div className="card card-hover m3-home-card">
             <Sparkles size={22} />
-            <strong>Tips, paid spotlight, wallet</strong>
-            <small>Send an optional tip to an artist during a live battle. A tip never counts as a vote. Book a paid spotlight ($4.99 / 24 hours, $9.99 / 72 hours) or Prime Time spotlight ($14.99 / 72 hours). A paid spotlight never enters a song in a battle, and never changes matching, preview order, votes, or wins. Wallet balance, payouts, and receipts.</small>
-            <span className="card-go">Open wallet <ArrowRight size={15} /></span>
-          </Link>
+            <Link to="/wallet">
+              <strong>Tips, paid spotlight, wallet</strong>
+            </Link>
+            <small>Send an optional tip to an artist during a live battle. A tip never counts as a vote. {TIP_FEE_RULE} A paid spotlight never enters a song in a battle, and never changes matching, preview order, votes, wins, or bracket position. One paid spotlight per song or battle. Paid spotlights cannot be booked after voting starts. Wallet balance, payouts, and receipts.</small>
+            <span className="card-go">
+              <Link to="/wallet">Open wallet <ArrowRight size={15} /></Link>{' '}
+              <Link to="/pricing">See all pricing <ArrowRight size={15} /></Link>
+            </span>
+          </div>
           <Link to="/sponsors" className="card card-hover m3-home-card">
             <Megaphone size={22} />
             <strong>Sponsor slots</strong>
@@ -366,8 +385,8 @@ export default function Home() {
           </Link>
           <Link to="/fan-pass" className="card card-hover m3-home-card">
             <Sparkles size={22} />
-            <strong>Fan Pass · $4.99/month</strong>
-            <small>PASS badge, private Fan Lounge chat, Finals Night predictions, and battle replay only. Finals Night is free for every verified account: watch, chat, and vote. Regular battle predictions stay free.</small>
+            <strong>Fan Pass</strong>
+            <small>PASS badge, private Fan Lounge chat, and Finals Night predictions. Finals Night is free for every verified account: watch, chat, and vote. Regular battle predictions stay free.</small>
             <span className="card-go">See Fan Pass <ArrowRight size={15} /></span>
           </Link>
           <Link to="/rooms" className="card card-hover m3-home-card">
@@ -395,7 +414,7 @@ export default function Home() {
           Every song battles its own genre by default. Open Genre is a choice, never a force. What-cha-Wanna-call-it battles What-cha-Wanna-call-it by default.
         </p>
         <div className="genre-rail">
-          {genres.map((g) => (
+          {mainGenres.map((g) => (
             <Link key={g.genre} to={`/genres/${g.slug}`} className="genre-rail-card card card-hover">
               <div className="genre-rail-top">
                 <strong>{g.genre}</strong>
@@ -403,12 +422,28 @@ export default function Home() {
               </div>
               <small>{g.blurb}</small>
               <div className="genre-rail-foot">
-                <span>{g.stats.liveBattles} live</span>
+                {g.stats.liveBattles > 0 && (
+                  <span>
+                    {g.stats.liveBattles} live battle{g.stats.liveBattles === 1 ? '' : 's'}
+                  </span>
+                )}
                 <span>{g.champion ? `Champion: ${g.champion.userName}` : 'No champion yet'}</span>
               </div>
             </Link>
           ))}
         </div>
+        {emptyGenres.length > 0 && (
+          <details className="more-genres" style={{ marginTop: 12 }}>
+            <summary style={{ cursor: 'pointer', fontWeight: 600 }}>More genres</summary>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px 14px', marginTop: 10 }}>
+              {emptyGenres.map((g) => (
+                <Link key={g.genre} to={`/genres/${g.slug}`} className="text-link">
+                  {g.genre} <ArrowRight size={13} />
+                </Link>
+              ))}
+            </div>
+          </details>
+        )}
         <div className="home-stage2-grid">
           <div className="card daily-strip-card">
             <span className="section-kicker">
@@ -512,10 +547,7 @@ export default function Home() {
                 <Headphones size={24} />
               </div>
               <h3>Hear both songs, then vote.</h3>
-              <p>
-                Both songs play in full. You do not know who made either one, or how. Your vote unlocks after 20 seconds on Artist A and 20 seconds on
-                Artist B. One vote per account per battle.
-              </p>
+              <p>{VOTE_RULE}</p>
             </div>
             <div className="how-card">
               <span className="how-num">02</span>
@@ -531,12 +563,12 @@ export default function Home() {
                 <Upload size={24} />
               </div>
               <h3>Upload your song</h3>
-              <p>
-                Create a free account, upload an MP3, WAV, or M4A, and pick your genre. First regular battle free, then $5.00 per battle. Tournament
-                entry is $5.00. Creator Pro includes 4 battles monthly.
-              </p>
+              <p>Create a free account, upload an MP3, WAV, or M4A, and pick your genre.</p>
               <Link to="/upload" className="text-link how-card-link">
                 Upload a song <ArrowRight size={14} />
+              </Link>
+              <Link to="/pricing" className="text-link how-card-link">
+                See all pricing <ArrowRight size={14} />
               </Link>
             </div>
             <div className="how-card">

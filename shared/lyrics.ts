@@ -14,8 +14,12 @@ function sectionName(inner: string): string | null {
 
 export function publicLyrics(raw: string): string {
   if (!raw) return '';
+  const lines = String(raw).replace(/\r\n?/g, '\n').split('\n');
+  // Drop a leading "Suno Custom Lyrics" header line. The rest of the lyrics stay unchanged.
+  const firstText = lines.findIndex((line) => line.trim() !== '');
+  if (firstText >= 0 && /^suno custom lyrics[:\s-]*$/i.test(lines[firstText].trim())) lines.splice(firstText, 1);
   const out: string[] = [];
-  for (const sourceLine of String(raw).replace(/\r\n?/g, '\n').split('\n')) {
+  for (const sourceLine of lines) {
     const line = sourceLine
       .replace(/\[([^\[\]\n]+)\]/g, (_tag, inner: string) => {
         const name = sectionName(inner);

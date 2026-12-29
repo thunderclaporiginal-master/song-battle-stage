@@ -29,6 +29,7 @@ export interface Creator {
 
 export interface User extends Creator {
   email?: string;
+  emailVerified?: boolean;
   walletCents?: number;
   planRenewsAt?: string | null;
   storeUntil?: string | null;
@@ -158,6 +159,11 @@ export interface Battle {
   viewerRewards?: VoteRewards;
   winnerSongId: number | null;
   tieBreak: string | null;
+  isDraw?: boolean;
+  isReplay?: boolean;
+  replayOf?: number | null;
+  extensionUsed?: boolean;
+  cancelReason?: string | null;
   canRematch: boolean;
   rematchOf: number | null;
   existingRematchId: number | null;
@@ -387,6 +393,10 @@ export interface TournamentMatch {
   songB: TournamentSong | null;
   battleId: number | null;
   battleStatus: string | null;
+  battleCancelReason?: string | null;
+  battleIsDraw?: boolean;
+  battleIsReplay?: boolean;
+  battleWinnerSongId?: number | null;
   winnerSongId: number | null;
   status: string;
 }
@@ -431,6 +441,7 @@ export interface Tournament {
   viewerIsPro: boolean;
   canEnter: boolean;
   blockReason: string | null;
+  reentrySongIds?: number[];
   myEntry: TournamentEntry | null;
   entries: TournamentEntry[];
   rounds: TournamentRound[];
@@ -451,7 +462,7 @@ export interface WalletPayment {
   amountCents: number;
   platformFeeCents: number;
   processorFeeCents?: number;
-  status: 'paid' | 'failed' | 'refunded' | 'closed';
+  status: 'paid' | 'failed' | 'refunded' | 'closed' | 'disputed' | 'chargeback';
   provider: string;
   receiptCode: string | null;
   failureReason: string | null;
@@ -492,12 +503,15 @@ export interface WalletData {
     minPayoutCents: number;
     platformFeePct: number;
     pendingHoldCents?: number;
+    disputeHoldCents?: number;
     payoutHoldDays?: number;
   };
   payments: WalletPayment[];
   receipts: WalletPayment[];
   ledger: Array<{ id: number; kind: string; amountCents: number; description: string; refType: string | null; refId: number | null; createdAt: string }>;
   payouts: WalletPayout[];
+  payoutMethods?: Array<{ value: string; label: string }>;
+  paymentMode?: 'test' | 'stripe-test' | 'live';
   prizes: Array<{ id: number; tournamentId: number; tournamentName: string; place: number; label: string; amountCents: number; songId: number | null; createdAt: string }>;
 }
 

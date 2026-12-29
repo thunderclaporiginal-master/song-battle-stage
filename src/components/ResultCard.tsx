@@ -217,11 +217,7 @@ function drawCard(canvas: HTMLCanvasElement, data: CardData): void {
     ctx.fillRect(panelX + 34, panelY + 244, panelW - 68, 2);
 
     // Vote gap.
-    const gapLine = gap > 0
-      ? `WON BY ${gap} VOTE${gap === 1 ? '' : 'S'}`
-      : data.tieBreak
-        ? `TIED VOTE · WON ON ${String(data.tieBreak).toUpperCase()}`
-        : 'TIED VOTE';
+    const gapLine = gap > 0 ? `WON BY ${gap} VOTE${gap === 1 ? '' : 'S'}` : 'DRAW';
     ctx.fillStyle = '#ffffff';
     ctx.font = '900 40px Arial, Helvetica, sans-serif';
     ctx.fillText(clipText(ctx, gapLine, panelW - 68), W / 2, panelY + 296);
@@ -338,11 +334,7 @@ function cardCaption(data: CardData): string {
     const scoreA = data.scoreA ?? 0;
     const scoreB = data.scoreB ?? 0;
     const gap = Math.abs(scoreA - scoreB);
-    const margin = gap > 0
-      ? `won by ${gap} vote${gap === 1 ? '' : 's'}`
-      : data.tieBreak
-        ? `tied vote, won on ${data.tieBreak}`
-        : 'tied vote';
+    const margin = gap > 0 ? `won by ${gap} vote${gap === 1 ? '' : 's'}` : 'ended in a draw';
     return `🏆 “${side.title}” by ${side.artist} wins ${data.battleTitle} on Song Face-Off! ${scoreA}–${scoreB}, ${margin}. A: ${labelA} · B: ${labelB}. Listen and vote free:`;
   }
   const side = data.mySide === 'B' ? data.songB : data.songA;
@@ -407,7 +399,7 @@ export default function ResultCard({ data, onClose }: Props) {
     };
   }, [data.kind, data.battleId]);
 
-  const fileName = `song-battle-stage-${data.kind}-${data.battleId}.png`;
+  const fileName = `song-face-off-${data.kind}-${data.battleId}.png`;
   const caption = cardCaption(data);
   const fallbackUrl = `${window.location.origin}/battle/${data.battleId}`;
   const displayCaption = captionTemplate ? captionWithLink(captionTemplate, fallbackUrl) : `${caption} ${fallbackUrl}`;
