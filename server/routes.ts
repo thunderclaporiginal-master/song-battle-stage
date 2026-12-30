@@ -1038,7 +1038,7 @@ api.post(
 api.get(
   '/users/:id',
   ah((req, res) => {
-    res.json({ profile: getCreatorProfile(Number(req.params.id), req.user?.id || null) });
+    res.json({ profile: getCreatorProfile(Number(req.params.id), req.user?.id || null, req.user?.role === 'admin') });
   }),
 );
 

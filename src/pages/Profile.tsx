@@ -431,12 +431,12 @@ export default function ProfilePage() {
           <div className="profile-head-info">
             <div className="tag-row">
               <span className="genre-tag">{roleLabel}</span>
-              {p.isPro && (
+              {(p.isPro ?? p.publicBadges?.pro) && (
                 <span className="mini-badge gold">
                   <BadgeCheck size={12} /> CREATOR PRO
                 </span>
               )}
-              {p.hasFanPass && (
+              {(p.hasFanPass ?? p.publicBadges?.pass) && (
                 <span className="mini-badge cyan">
                   <Star size={12} /> FAN PASS
                 </span>
@@ -746,7 +746,7 @@ export default function ProfilePage() {
             <strong>{p.points}</strong>
             <small>Battle points</small>
           </div>
-          {p.role !== 'fan' && (
+          {p.role !== 'fan' && typeof p.stats.earningsCents === 'number' && (
             <div className="stat-card card">
               <span className="stat-icon">
                 <Crown size={18} />
@@ -836,7 +836,7 @@ export default function ProfilePage() {
 
         <div className="profile-body">
           <section className="profile-main">
-            {p.store?.active && p.store.items.length > 0 && (
+            {p.store && p.store.active !== false && p.store.items.length > 0 && (
               <div className="card m3-store-public">
                 <span className="section-kicker">
                   <ShoppingBag size={14} /> Artist Store

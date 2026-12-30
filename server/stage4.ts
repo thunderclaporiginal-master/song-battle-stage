@@ -664,18 +664,23 @@ function serializeRoom(r: any): any {
   };
 }
 
-function miniRoomSong(songId: number | null | undefined): any {
+function miniRoomSong(songId: number | null | undefined, reveal = false): any {
   if (!songId) return null;
   const song = db.prepare('SELECT * FROM songs WHERE id = ?').get(songId) as any;
   if (!song) return null;
   const creator = getUserById(song.creator_id);
+  const blind =
+    !reveal &&
+    !!db
+      .prepare("SELECT 1 FROM battles WHERE status = 'live' AND (song_a_id = ? OR song_b_id = ?) LIMIT 1")
+      .get(song.id, song.id);
   return {
     id: song.id,
     title: song.title,
     genre: song.genre,
     coverUrl: song.cover_url || null,
-    creatorId: song.creator_id,
-    creatorName: creator?.name || 'Creator',
+    creatorId: blind ? null : song.creator_id,
+    creatorName: blind ? 'Artist hidden until reveal' : creator?.name || 'Creator',
   };
 }
 
@@ -1145,8 +1150,8 @@ export function getRoomDetail(slug: string, viewerId: number | null): any {
       id: m.id,
       round: m.round,
       position: m.position,
-      songA: miniRoomSong(m.song_a_id),
-      songB: miniRoomSong(m.song_b_id),
+      songA: miniRoomSong(m.song_a_id, isAdmin),
+      songB: miniRoomSong(m.song_b_id, isAdmin),
       battleId: m.battle_id || null,
       battleStatus: battle?.status || null,
       winnerSongId: m.winner_song_id || null,
@@ -1159,7 +1164,7 @@ export function getRoomDetail(slug: string, viewerId: number | null): any {
     status: n.status,
     entriesCount: n.entries_count,
     grossCents: n.gross_cents,
-    champion: miniRoomSong(n.champion_song_id),
+    champion: miniRoomSong(n.champion_song_id, isAdmin),
     startedAt: n.started_at,
     finishedAt: n.finished_at || null,
     matches: (db.prepare('SELECT * FROM room_matches WHERE night_id = ? ORDER BY round ASC, position ASC').all(n.id) as any[]).map(serializeMatch),

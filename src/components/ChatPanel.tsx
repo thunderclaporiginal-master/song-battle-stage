@@ -170,8 +170,8 @@ export default function ChatPanel({ roomType, roomId, title, subtitle, locked = 
               <div className="chat-bubble">
                 <div className="chat-meta">
                   <span className="chat-name">{m.user?.name || 'Guest'}</span>
-                  {m.user?.isPro && <span className="mini-badge gold">PRO</span>}
-                  {m.user?.hasFanPass && <span className="mini-badge cyan">PASS</span>}
+                  {(m.user?.publicBadges?.pro ?? m.user?.isPro) && <span className="mini-badge gold">PRO</span>}
+                  {(m.user?.publicBadges?.pass ?? m.user?.hasFanPass) && <span className="mini-badge cyan">PASS</span>}
                   <span className="chat-time">{clockTime(m.createdAt)}</span>
                 </div>
                 <p className="chat-body">{m.body}</p>

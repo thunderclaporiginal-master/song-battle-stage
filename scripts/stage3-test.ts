@@ -789,7 +789,7 @@ async function main(): Promise<void> {
     const listRes = await call('POST', `/api/store/songs/${echoSong.id}/listing`, echo.token, { listed: true, priceCents: 300 });
     ok(listRes.status === 200 && listRes.body.song.storeActive === true && listRes.body.song.storePriceCents === 300, 'creator lists own song in Artist Store for $3.00');
     const publicProfile = await call('GET', `/api/users/${echo.user.id}`, fan.token);
-    ok(publicProfile.body.profile.store?.active === true && publicProfile.body.profile.store.items.some((i: any) => i.songId === echoSong.id && i.priceCents === 300 && i.owned === false), 'song appears on the creator profile Artist Store with its price');
+    ok(publicProfile.body.profile.store?.active === undefined && publicProfile.body.profile.store?.until === undefined && publicProfile.body.profile.store.items.some((i: any) => i.songId === echoSong.id && i.priceCents === 300 && i.owned === false), 'song appears on the creator profile Artist Store with its price, and store plan details stay private');
     const songForSale = await call('GET', `/api/songs/${echoSong.id}`, fan.token);
     ok(songForSale.body.store?.forSale === true && songForSale.body.store.priceCents === 300 && songForSale.body.owned === false, 'song page shows the song for sale');
 

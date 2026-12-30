@@ -7,12 +7,13 @@ export interface Creator {
   tagline?: string;
   accentColor: string;
   avatarUrl?: string;
-  plan: 'free' | 'pro';
-  isPro: boolean;
+  plan?: 'free' | 'pro';
+  isPro?: boolean;
   storeActive?: boolean;
   verified: boolean;
-  hasFanPass: boolean;
-  fanPassUntil: string | null;
+  publicBadges?: { pro: boolean; pass: boolean };
+  hasFanPass?: boolean;
+  fanPassUntil?: string | null;
   points: number;
   voterPoints: number;
   bestEarPoints: number;
@@ -26,7 +27,7 @@ export interface Creator {
   beltUntil: string | null;
   followers: number;
   songsCount: number;
-  totalEarningsCents: number;
+  totalEarningsCents?: number;
   createdAt: string;
 }
 
@@ -50,7 +51,7 @@ export interface CreatorStats {
   streakType: 'win' | 'loss' | null;
   followers: number;
   songs: number;
-  earningsCents: number;
+  earningsCents?: number;
   championTitles: number;
 }
 
@@ -197,8 +198,9 @@ export interface ChatMessage {
     handle: string;
     accentColor: string;
     avatarUrl?: string;
-    isPro: boolean;
-    hasFanPass: boolean;
+    publicBadges?: { pro: boolean; pass: boolean };
+    isPro?: boolean;
+    hasFanPass?: boolean;
     role: string;
   } | null;
 }
@@ -218,7 +220,7 @@ export interface Profile extends User {
   isFollowing: boolean;
   rewards?: RewardsSummary;
   songs: Song[];
-  store?: { active: boolean; until: string | null; items: StoreItem[] };
+  store?: { active?: boolean; until?: string | null; items: StoreItem[] };
 }
 
 export interface SongHistoryItem {
@@ -377,7 +379,7 @@ export interface TournamentSong {
   coverUrl: string | null;
   openGenre: boolean;
   creatorId: number;
-  creator: { id: number; name: string; handle: string; accentColor: string; isPro: boolean } | null;
+  creator: { id: number; name: string; handle: string; accentColor: string; publicBadges?: { pro: boolean; pass: boolean }; isPro?: boolean } | null;
 }
 
 export interface TournamentEntry {

@@ -212,7 +212,7 @@ function SideCard({
           {revealed && song.creator ? (
             <Link to={`/u/${song.creator.id}`} className="panel-creator">
               by <strong>{song.creator.name}</strong>
-              {song.creator.isPro && <BadgeCheck size={14} className="verified-icon" aria-label="Verified Creator Pro" />}
+              {(song.creator.publicBadges?.pro ?? song.creator.isPro) && <BadgeCheck size={14} className="verified-icon" aria-label="Verified Creator Pro" />}
             </Link>
           ) : (
             <p className="panel-blind-note">Artist and category reveal after you vote.</p>
@@ -1416,7 +1416,7 @@ export default function BattleRoom() {
                       <p className="winner-by">
                         by <Link to={`/u/${winner.creator?.id}`}>{winner.creator?.name}</Link>
                         {winner.category && <CategoryPill category={winner.category} />}
-                        {winner.creator?.isPro && <BadgeCheck size={15} className="verified-icon" />}
+                        {(winner.creator?.publicBadges?.pro ?? winner.creator?.isPro) && <BadgeCheck size={15} className="verified-icon" />}
                       </p>
                       <p className="winner-line">
                         “{winner.title}” takes the {battle.modeLabel.toLowerCase()} with {total} vote{total === 1 ? '' : 's'} cast.
@@ -1465,7 +1465,7 @@ export default function BattleRoom() {
                         {s.creator && (
                           <Link to={`/u/${s.creator.id}`} className="panel-creator">
                             by <strong>{s.creator.name}</strong>
-                            {s.creator.isPro && <BadgeCheck size={14} className="verified-icon" />}
+                            {(s.creator.publicBadges?.pro ?? s.creator.isPro) && <BadgeCheck size={14} className="verified-icon" />}
                           </Link>
                         )}
                         {catMeta && <p className="reveal-blurb">{catMeta.blurb}</p>}
@@ -1643,8 +1643,8 @@ export default function BattleRoom() {
                       ) : (
                         <span className="chat-name">Guest</span>
                       )}
-                      {m.user?.isPro && <span className="mini-badge gold">PRO</span>}
-                      {m.user?.hasFanPass && <span className="mini-badge cyan">PASS</span>}
+                      {(m.user?.publicBadges?.pro ?? m.user?.isPro) && <span className="mini-badge gold">PRO</span>}
+                      {(m.user?.publicBadges?.pass ?? m.user?.hasFanPass) && <span className="mini-badge cyan">PASS</span>}
                       <span className="chat-time">{clockTime(m.createdAt)}</span>
                     </div>
                     <p className="chat-body">{m.body}</p>

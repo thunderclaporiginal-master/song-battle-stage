@@ -91,12 +91,9 @@ export function safeUser(user: any, self = false): any {
     tagline: user.tagline || '',
     accentColor: user.accent_color || '#f5b942',
     avatarUrl: user.avatar_url || '',
-    plan: pro ? 'pro' : 'free',
-    isPro: pro,
-    storeActive: isStoreActive(user),
     verified: pro,
-    hasFanPass: pass,
-    fanPassUntil: pass ? user.fan_pass_until : null,
+    // Public PRO and PASS badges only. Plan details stay private.
+    publicBadges: { pro, pass },
     points: user.points || 0,
     voterPoints: user.voter_points || 0,
     bestEarPoints: user.best_ear_points || 0,
@@ -105,15 +102,21 @@ export function safeUser(user: any, self = false): any {
     voteStreak: effectiveVoteStreak(user),
     voteStreakBest: user.vote_streak_best || 0,
     votedToday: votedToday(user),
-    canSaveStreak: canSaveStreak(user),
-    savableStreak: savableStreak(user),
     beltUntil: user.belt_until && user.belt_until > nowIso() ? user.belt_until : null,
     followers,
     songsCount,
-    totalEarningsCents: user.total_earnings_cents || 0,
     createdAt: user.created_at,
   };
   if (self) {
+    base.plan = pro ? 'pro' : 'free';
+    base.isPro = pro;
+    base.storeActive = isStoreActive(user);
+    base.hasFanPass = pass;
+    base.fanPassUntil = pass ? user.fan_pass_until : null;
+    base.canSaveStreak = canSaveStreak(user);
+    base.savableStreak = savableStreak(user);
+    base.streakSavedFor = user.streak_saved_for || null;
+    base.totalEarningsCents = user.total_earnings_cents || 0;
     base.email = user.email;
     base.emailVerified = !!user.email_verified_at;
     base.walletCents = user.wallet_cents || 0;
@@ -1098,10 +1101,20 @@ export function requestRematch(battleId: number, userId: number): any {
   return getBattleDetail(battleId, userId);
 }
 
-export function getCreatorProfile(userId: number, viewerId: number | null): any {
+function liveBattleSongIds(): Set<number> {
+  const rows = db.prepare("SELECT song_a_id AS id FROM battles WHERE status = 'live' UNION SELECT song_b_id AS id FROM battles WHERE status = 'live'").all() as any[];
+  return new Set(rows.map((r) => Number(r.id)));
+}
+
+export function getCreatorProfile(userId: number, viewerId: number | null, viewerIsAdmin = false): any {
   const user = getUserById(userId);
   if (!user) throw new HttpError(404, 'Creator not found.');
-  const songs = db.prepare("SELECT * FROM songs WHERE creator_id = ? AND status = 'active' ORDER BY created_at DESC").all(userId) as any[];
+  // Only the account owner and the admin see plan, wallet, earnings and streak-save details.
+  const privileged = viewerId === userId || viewerIsAdmin;
+  const allSongs = db.prepare("SELECT * FROM songs WHERE creator_id = ? AND status = 'active' ORDER BY created_at DESC").all(userId) as any[];
+  const blindIds = privileged ? new Set<number>() : liveBattleSongIds();
+  // Hide songs in a live battle from public profiles so the page cannot link them to the artist.
+  const songs = allSongs.filter((s) => !blindIds.has(s.id));
   const wins = songs.reduce((sum, s) => sum + (s.wins || 0), 0);
   const losses = songs.reduce((sum, s) => sum + (s.losses || 0), 0);
   const results = db
@@ -1139,26 +1152,31 @@ export function getCreatorProfile(userId: number, viewerId: number | null): any 
           owned: viewerId ? !!db.prepare('SELECT 1 FROM store_purchases WHERE song_id = ? AND buyer_id = ?').get(s.id, viewerId) : false,
         }))
     : [];
+  const rewards = getRewards(userId);
+  if (rewards && !privileged) {
+    delete rewards.canSaveStreak;
+    delete rewards.savableStreak;
+    delete rewards.streakSavedFor;
+  }
+  const stats: any = {
+    wins,
+    losses,
+    streak,
+    streakType,
+    followers: (db.prepare('SELECT COUNT(*) AS c FROM follows WHERE creator_id = ?').get(userId) as any).c,
+    songs: songs.length,
+    championTitles: titles.c,
+  };
+  if (privileged) stats.earningsCents = user.total_earnings_cents || 0;
   return {
-    ...safeUser(user, viewerId === userId),
-    stats: {
-      wins,
-      losses,
-      streak,
-      streakType,
-      followers: (db.prepare('SELECT COUNT(*) AS c FROM follows WHERE creator_id = ?').get(userId) as any).c,
-      songs: songs.length,
-      earningsCents: user.total_earnings_cents || 0,
-      championTitles: titles.c,
-    },
+    ...safeUser(user, privileged),
+    stats,
     isFollowing,
-    rewards: getRewards(userId),
+    rewards,
     songs: songs.map((s) => serializeSong(s, user)),
-    store: {
-      active: storeActive,
-      until: storeActive ? user.store_until || null : null,
-      items: storeItems,
-    },
+    store: privileged
+      ? { active: storeActive, until: storeActive ? user.store_until || null : null, items: storeItems }
+      : { items: storeItems },
   };
 }
 

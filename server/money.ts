@@ -1068,7 +1068,13 @@ export function getPromotedSongs(): any[] {
        ORDER BY prime_time DESC, promoted_until ASC, id DESC LIMIT 12`,
     )
     .all(nowIso()) as any[];
-  return rows.map((s) => serializeSong(s, getUserById(s.creator_id)));
+  return rows.map((s) => {
+    const out = serializeSong(s, getUserById(s.creator_id));
+    const blind = !!db
+      .prepare("SELECT 1 FROM battles WHERE status = 'live' AND (song_a_id = ? OR song_b_id = ?) LIMIT 1")
+      .get(s.id, s.id);
+    return blind ? { ...out, category: null, creator: null, creatorId: null, storeActive: false, storePriceCents: null } : out;
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -1461,17 +1467,28 @@ function miniSong(songId: number | null | undefined): any {
   const song = db.prepare('SELECT * FROM songs WHERE id = ?').get(songId) as any;
   if (!song) return null;
   const creator = getUserById(song.creator_id);
+  // A song in a live blind battle hides its creator and category until the reveal.
+  const blind = !!db
+    .prepare("SELECT 1 FROM battles WHERE status = 'live' AND (song_a_id = ? OR song_b_id = ?) LIMIT 1")
+    .get(song.id, song.id);
   return {
     id: song.id,
     title: song.title,
     genre: song.genre,
-    category: song.category,
+    category: blind ? null : song.category,
     coverUrl: song.cover_url || null,
     openGenre: !!song.open_genre,
-    creatorId: song.creator_id,
-    creator: creator
-      ? { id: creator.id, name: creator.name, handle: creator.handle, accentColor: creator.accent_color || '#f5b942', isPro: isPro(creator) }
-      : null,
+    creatorId: blind ? null : song.creator_id,
+    creator:
+      !blind && creator
+        ? {
+            id: creator.id,
+            name: creator.name,
+            handle: creator.handle,
+            accentColor: creator.accent_color || '#f5b942',
+            publicBadges: { pro: isPro(creator), pass: isFanPass(creator) },
+          }
+        : null,
   };
 }
 

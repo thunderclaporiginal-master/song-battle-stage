@@ -389,7 +389,7 @@ export default function SongPage() {
                     <strong>{creator.name}</strong>
                     <small>@{creator.handle}</small>
                   </span>
-                  {creator.isPro && <BadgeCheck size={17} className="verified-icon" />}
+                  {(creator.publicBadges?.pro ?? creator.isPro) && <BadgeCheck size={17} className="verified-icon" />}
                 </Link>
               ) : (
                 <div className="song-creator song-creator-hidden">
@@ -727,7 +727,7 @@ export default function SongPage() {
                 </span>
                 <span>
                   <strong>
-                    {creator.name} {creator.isPro && <BadgeCheck size={15} className="verified-icon" />}
+                    {creator.name} {(creator.publicBadges?.pro ?? creator.isPro) && <BadgeCheck size={15} className="verified-icon" />}
                   </strong>
                   <small>
                     @{creator.handle} · {creator.songsCount} song{creator.songsCount === 1 ? '' : 's'}

@@ -1,6 +1,8 @@
 import { db, nowIso } from './db.ts';
 import { broadcast, chatRoom } from './bus.ts';
 import { getUserById, isFanPass, isPro } from './engine.ts';
+
+// Public chat author: name, handle, avatar, role and public PRO/PASS badges only.
 import { HttpError } from './errors.ts';
 
 const LINK_RE = /\b(?:https?:\/\/|www\.)\S+|\b[a-z0-9-]+\.(?:com|net|org|io|xyz|ru|info|biz|me|app|gg|tv|co|link|site|shop)\b|t\.me\/\S*|discord\.gg\/\S*/i;
@@ -31,8 +33,7 @@ export function serializeMessage(row: any): any {
           handle: user.handle,
           accentColor: user.accent_color || '#f5b942',
           avatarUrl: user.avatar_url || '',
-          isPro: isPro(user),
-          hasFanPass: isFanPass(user),
+          publicBadges: { pro: isPro(user), pass: isFanPass(user) },
           role: user.role,
         }
       : null,
