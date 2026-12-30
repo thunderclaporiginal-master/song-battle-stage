@@ -11,7 +11,6 @@
 import { spawn, execFileSync, type ChildProcess } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import zlib from 'node:zlib';
 import Database from 'better-sqlite3';
 import jwt from 'jsonwebtoken';
 import Stripe from 'stripe';
@@ -340,33 +339,84 @@ async function main(): Promise<void> {
     process.env.SBS_UPLOAD_DIR = backupUploads;
     process.env.SBS_DB_PATH = path.join(backupDir, 'stage.db');
     process.env.SBS_BACKUP_GH_TOKEN = 'test-backup-token';
-    const uploads: Array<{ url: string; method: string; body: any }> = [];
+    const uploadPuts: Array<{ url: string; method: string; body: any }> = [];
+    const store = new Map<string, { content: string; sha: string }>();
+    let shaCounter = 0;
     const realFetch = globalThis.fetch;
     globalThis.fetch = (async (input: any, init: any = {}) => {
       const url = String(input);
       const method = String(init.method || 'GET').toUpperCase();
-      if (method === 'PUT') {
-        uploads.push({ url, method, body: JSON.parse(String(init.body || '{}')) });
-        return new Response(JSON.stringify({ ok: true }), { status: 200 });
+      const pathPart = new URL(url).pathname.split('/contents/')[1] || '';
+      const repoPath = decodeURIComponent(pathPart);
+      if (method === 'GET') {
+        if (repoPath === 'backups') {
+          const rows = [...store.entries()]
+            .filter(([k]) => k.startsWith('backups/'))
+            .map(([k, v]) => ({ name: k.slice('backups/'.length), type: 'file', size: Buffer.from(v.content, 'base64').length, sha: v.sha }));
+          return new Response(JSON.stringify(rows), { status: 200 });
+        }
+        const row = store.get(repoPath);
+        if (!row) return new Response('', { status: 404 });
+        return new Response(JSON.stringify({ name: path.basename(repoPath), path: repoPath, sha: row.sha, content: row.content }), { status: 200 });
       }
-      if (url.endsWith('/contents/backups') || url.endsWith('/contents/uploads')) return new Response('[]', { status: 200 });
+      const body = JSON.parse(String(init.body || '{}'));
+      if (method === 'PUT') {
+        const existing = store.get(repoPath);
+        if (existing && !body.sha) return new Response('sha required', { status: 422 });
+        const sha = `sha-${++shaCounter}`;
+        store.set(repoPath, { content: String(body.content || ''), sha });
+        uploadPuts.push({ url, method, body });
+        return new Response(JSON.stringify({ content: { sha } }), { status: 200 });
+      }
+      if (method === 'DELETE') {
+        const existing = store.get(repoPath);
+        if (!existing) return new Response('', { status: 404 });
+        if (body.sha !== existing.sha) return new Response('sha mismatch', { status: 422 });
+        store.delete(repoPath);
+        return new Response(JSON.stringify({}), { status: 200 });
+      }
       return new Response('', { status: 404 });
     }) as typeof fetch;
     try {
       const backupMod = await import('../server/backup.ts');
       const full = await backupMod.runFullBackup('test');
       ok(full.ok, 'full backup succeeds with mocked GitHub');
-      const dbUpload = uploads.find((u) => u.url.includes('/contents/backups/song-face-off-'));
-      const upUpload = uploads.find((u) => u.url.includes('/contents/uploads/song-face-off-uploads-'));
-      ok(!!dbUpload, 'database backup is uploaded');
-      ok(!!upUpload, 'uploads backup is uploaded');
-      ok(full.uploads.files === 2, 'uploads backup includes audio and cover files');
-      const tar = zlib.gunzipSync(Buffer.from(upUpload!.body.content, 'base64'));
-      const tarText = tar.toString('latin1');
-      ok(tarText.includes('audio/song.mp3') && tarText.includes('fake-audio-bytes'), 'uploaded song is inside the backup archive');
-      ok(tarText.includes('covers/cover.png') && tarText.includes('fake-cover-bytes'), 'uploaded cover is inside the backup archive');
-      ok(!tarText.includes('share/generated.png'), 'generated share cache is left out of the uploads backup');
+      ok(uploadPuts.some((u) => u.url.includes('/contents/backups/song-face-off-')), 'database backup is uploaded');
+      const firstFilePathPuts = uploadPuts.filter((u) => u.url.includes('/contents/uploads/files/'));
+      ok(firstFilePathPuts.length === 2, 'first upload backup stores the two upload files');
+      ok(!uploadPuts.some((u) => u.url.includes('/contents/uploads/song-face-off-uploads-')), 'upload backup does not upload a full daily archive');
+      ok(full.uploads.files === 2 && full.uploads.uploaded === 2, 'uploads backup reports two stored files');
+      ok(store.get('uploads/files/audio/song.mp3')?.content === Buffer.from('fake-audio-bytes').toString('base64'), 'uploaded song is stored in the backup');
+      ok(store.get('uploads/files/covers/cover.png')?.content === Buffer.from('fake-cover-bytes').toString('base64'), 'uploaded cover is stored in the backup');
+      ok(![...store.keys()].some((k) => k.includes('share/')), 'generated share cache is left out of the uploads backup');
+      const manifestBody = uploadPuts.find((u) => u.url.includes('/contents/uploads/manifest.json'));
+      const manifest = JSON.parse(Buffer.from(manifestBody!.body.content, 'base64').toString('utf8'));
+      ok(Object.keys(manifest.files).sort().join(',') === 'audio/song.mp3,covers/cover.png', 'manifest lists the backed up upload files');
       ok(/database backup saved/i.test(full.message) && /upload backup saved/i.test(full.message), 'backup result reports both database and uploads');
+
+      // Second run with no changes: no upload file or manifest commits at all.
+      let mark = uploadPuts.length;
+      const second = await backupMod.runUploadsBackup('test');
+      const secondPuts = uploadPuts.slice(mark);
+      ok(second.ok && second.uploaded === 0 && second.deleted === 0 && second.files === 2, 'unchanged upload backup reports no new files');
+      ok(secondPuts.length === 0, 'unchanged upload backup makes no new GitHub writes');
+      ok(/up to date/i.test(second.message), 'unchanged upload backup says it is up to date');
+
+      // Change one file, add one file, remove one file: only those changes are sent.
+      fs.writeFileSync(path.join(backupUploads, 'audio', 'song.mp3'), 'fake-audio-bytes-v2');
+      fs.writeFileSync(path.join(backupUploads, 'audio', 'new.mp3'), 'new-audio-bytes');
+      fs.rmSync(path.join(backupUploads, 'covers', 'cover.png'));
+      mark = uploadPuts.length;
+      const third = await backupMod.runUploadsBackup('test');
+      const thirdPuts = uploadPuts.slice(mark);
+      const thirdPaths = thirdPuts.map((u) => decodeURIComponent(new URL(u.url).pathname.split('/contents/')[1] || '')).sort();
+      ok(third.ok && third.uploaded === 2 && third.deleted === 1 && third.files === 2, 'changed upload backup adds changed and new files and removes deleted files');
+      ok(thirdPaths.join(',') === 'uploads/files/audio/new.mp3,uploads/files/audio/song.mp3,uploads/manifest.json', 'changed upload backup only writes changed, new, and manifest files');
+      ok(store.get('uploads/files/audio/song.mp3')?.content === Buffer.from('fake-audio-bytes-v2').toString('base64'), 'changed song replaces the stored copy');
+      ok(!!store.get('uploads/files/audio/new.mp3'), 'new song is added to the backup');
+      ok(!store.has('uploads/files/covers/cover.png'), 'removed cover is removed from the backup');
+      const listed = await backupMod.listUploadBackups();
+      ok(listed.length === 1 && listed[0].files === 2 && listed[0].size > 0, 'admin upload backup list shows the stored file count and size');
     } finally {
       globalThis.fetch = realFetch;
       fs.rmSync(backupDir, { recursive: true, force: true });

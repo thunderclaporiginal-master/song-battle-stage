@@ -1019,7 +1019,7 @@ function BackupCard() {
   }
 
   const backups: Array<{ name: string; date: string; size: number }> = data?.backups || [];
-  const uploadBackups: Array<{ name: string; date: string; size: number }> = data?.uploadBackups || [];
+  const uploadBackups: Array<{ name: string; date: string; size: number; files?: number }> = data?.uploadBackups || [];
 
   return (
     <div className="card" style={{ padding: 20, maxWidth: 620 }}>
@@ -1028,7 +1028,8 @@ function BackupCard() {
       </h3>
       <p className="muted small">
         A copy of the database, plus the uploaded songs and covers, is saved once a day in a private GitHub repo, off this server.
-        The last {data?.keepDays ?? 14} days are kept. Old copies are removed by themselves.
+        Uploaded files are stored one by one. A later backup adds only new or changed files, so unchanged files are not copied again.
+        The last {data?.keepDays ?? 14} days of database copies are kept. Old copies are removed by themselves.
       </p>
       {data && !data.configured && (
         <div className="notice notice-info" style={{ margin: '12px 0' }}>
@@ -1064,7 +1065,7 @@ function BackupCard() {
             <div key={b.name} className="notice notice-info">
               <Database size={15} />
               <span>
-                <strong>Uploads {b.date}</strong> · {(b.size / 1024).toFixed(0)} KB
+                <strong>Uploads {b.date}</strong> · {b.files ?? 0} file{(b.files ?? 0) === 1 ? '' : 's'} · {(b.size / 1024).toFixed(0)} KB
               </span>
             </div>
           ))}
