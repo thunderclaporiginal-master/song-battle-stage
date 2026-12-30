@@ -90,7 +90,7 @@ const ENTRIES: Entry[] = [
   { match: exact('/payment/complete'), title: 'Payment complete · Song Face-Off', noindex: true },
   { match: starts('/fan-pass'), title: 'Fan Pass · Song Face-Off', description: 'Fan Pass is $4.99 per month. PASS badge, private Fan Lounge, and Finals Night predictions. Finals Night voting stays free for every verified account.' },
   { match: starts('/sponsors'), title: 'Sponsor slots · Song Face-Off', description: 'Sponsor a genre night, a live battle, or the homepage spotlight. Sponsors never add votes, picks, or wins.' },
-  { match: starts('/rooms'), title: 'Battle rooms · Song Face-Off', description: 'White-label battle rooms for bars, schools, churches, radio, and creators. $9.99 per 30 days buys host controls only.' },
+  { match: starts('/rooms'), title: 'Battle rooms · Song Face-Off', description: 'Battle rooms for bars, schools, churches, radio, and creators. $9.99 per 30 days buys host controls only.' },
   { match: starts('/tonight'), title: 'Tonight on stage · Song Face-Off', description: 'See what is live tonight on Song Face-Off. Battles, rooms, tournaments, and Finals Night.' },
   { match: exact('/stage'), title: 'The Stage · Song Face-Off', description: 'Live blind battles, paid spotlights, and results on Song Face-Off.' },
   { match: exact('/admin'), title: 'Song Face-Off Team · Song Face-Off', noindex: true },

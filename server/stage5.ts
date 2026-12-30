@@ -355,6 +355,33 @@ export function notifyRoomNightLive(): number {
   return sent;
 }
 
+// Streak reminder: only for fans who turned on phone or e-mail notices and have not voted today.
+export function notifyStreakReminders(): number {
+  const today = nowIso().slice(0, 10);
+  const yesterday = new Date(Date.now() - 86400_000).toISOString().slice(0, 10);
+  const rows = db
+    .prepare(
+      `SELECT u.* FROM users u WHERE u.suspended = 0 AND (u.notify_push = 1 OR u.notify_email = 1)
+       AND u.vote_streak > 0 AND u.last_vote_day = ?
+       AND NOT EXISTS (SELECT 1 FROM notifications n WHERE n.user_id = u.id AND n.kind = 'streak_reminder' AND n.created_at >= ?)
+       LIMIT 200`,
+    )
+    .all(yesterday, `${today}T00:00:00.000Z`) as any[];
+  let sent = 0;
+  for (const user of rows) {
+    const streak = user.vote_streak || 0;
+    sendLiveNotice(
+      user,
+      'streak_reminder',
+      `Keep your ${streak}-day vote streak alive`,
+      'Vote in one battle today to keep your streak. Voting is free.',
+      '/#live-battles',
+    );
+    sent += 1;
+  }
+  return sent;
+}
+
 // Short daily e-mail: "Tonight on stage". Sent once a day per fan who turned on e-mail notices.
 export function runTonightDigest(): number {
   const day = nowIso().slice(0, 10);
@@ -394,6 +421,7 @@ export function runStage5Clock(): void {
   try {
     notifyFollowerLiveBattles();
     notifyRoomNightLive();
+    notifyStreakReminders();
     const now = Date.now();
     if (now - lastDigestCheck >= DIGEST_CHECK_MS) {
       lastDigestCheck = now;

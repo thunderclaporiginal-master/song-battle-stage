@@ -63,7 +63,7 @@ const ITEMS: PriceItem[] = [
   {
     name: 'Tips',
     price: '$1.00 to $500.00',
-    note: 'A tip never counts as a vote and never changes who wins. ' + TIP_FEE_RULE,
+    note: 'A tip never counts as a vote and never changes who wins.',
     to: '/wallet',
     linkLabel: 'Open wallet',
   },
@@ -86,14 +86,7 @@ export default function Pricing() {
           </span>
           <h1 className="display section-title">EVERY PRICE. ONE PAGE.</h1>
         </div>
-        <p className="section-sub">
-          Each item shows its price once, with a link to the page where you use it. Money never buys votes or wins.
-        </p>
-      </div>
-
-      <div className="notice notice-info">
-        <Receipt size={15} />
-        <span>{HOST_PRICE_RULE}</span>
+        <p className="section-sub">Every price in one place. Money never buys votes or wins.</p>
       </div>
 
       <div style={{ display: 'grid', gap: 12, marginTop: 16 }}>
@@ -118,6 +111,16 @@ export default function Pricing() {
           </section>
         ))}
       </div>
+
+      <details className="card closed-details" style={{ marginTop: 16 }}>
+        <summary>Room entry prices</summary>
+        <p className="muted small">{HOST_PRICE_RULE}</p>
+      </details>
+
+      <details className="card closed-details" style={{ marginTop: 16 }}>
+        <summary>Tip fees</summary>
+        <p className="muted small">{TIP_FEE_RULE}</p>
+      </details>
 
       <div className="notice notice-gold" style={{ marginTop: 16 }}>
         <Receipt size={15} />

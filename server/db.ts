@@ -513,6 +513,8 @@ db.exec('CREATE INDEX IF NOT EXISTS idx_sponsors_song ON sponsors(song_id);');
 ensureColumn('users', 'vote_streak', 'INTEGER NOT NULL DEFAULT 0');
 ensureColumn('users', 'vote_streak_best', 'INTEGER NOT NULL DEFAULT 0');
 ensureColumn('users', 'last_vote_day', 'TEXT');
+ensureColumn('users', 'streak_saved_for', 'TEXT');
+ensureColumn('users', 'streak_save_week', 'TEXT');
 db.exec(`
 CREATE TABLE IF NOT EXISTS user_badges (
   user_id INTEGER NOT NULL REFERENCES users(id),

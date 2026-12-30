@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Check, Copy, Download, Image as ImageIcon, Link2, Share2, Video, X } from 'lucide-react';
+import { Check, Copy, Download, Image as ImageIcon, Link2, Share2, Swords, Video, X } from 'lucide-react';
 import { api, errorMessage } from '../api';
 import { captionWithLink, copyText, createTrackedShareUrl, directTargetUrl, shareOrDownloadClip } from '../shareClip';
 
@@ -79,6 +79,32 @@ export default function ShareMenu({ targetType, targetId, title, label = 'Share'
   }, [open, targetType, targetId, clipUrl]);
 
   const trackedUrl = (channel: string) => createTrackedShareUrl(targetType, targetId, channel, directUrl);
+
+  // Challenge a friend: a tracked link to this blind battle. No money, no extra votes.
+  const challengeFriend = async () => {
+    setBusy('challenge');
+    setError('');
+    setNotice('');
+    try {
+      const url = await trackedUrl('challenge');
+      const text = `I challenge you to a blind battle on Song Face-Off. Hear both songs, then vote who wins. No names until you vote. ${url}`;
+      if (typeof navigator !== 'undefined' && navigator.share) {
+        try {
+          await navigator.share({ title: 'Challenge a friend', text, url });
+          setNotice('Challenge link ready. Send it to your friend.');
+          return;
+        } catch (err: any) {
+          if (err?.name === 'AbortError') return;
+        }
+      }
+      const ok = await copyText(text);
+      setNotice(ok ? `Challenge link copied. Send it to your friend: ${url}` : `Copy this challenge link: ${url}`);
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setBusy('');
+    }
+  };
 
   const copyCaption = async () => {
     if (!captionTemplate) return;
@@ -299,6 +325,14 @@ export default function ShareMenu({ targetType, targetId, title, label = 'Share'
                   onFocus={(e) => e.currentTarget.select()}
                 />
                 <p className="field-hint">Both artists, final score, vote gap, link, and 3 to 5 hashtags. Copy or share uses a tracked link.</p>
+              </div>
+            )}
+            {targetType === 'battle' && (
+              <div className="challenge-friend-box">
+                <button type="button" className="btn btn-gold btn-block" onClick={challengeFriend} disabled={!!busy}>
+                  <Swords size={16} /> {busy === 'challenge' ? 'Making link…' : 'Challenge a friend'}
+                </button>
+                <p className="field-hint">Send a blind battle link. Your friend hears both songs and votes. No names until then. No money, no extra votes.</p>
               </div>
             )}
             <div className="m3-share-grid">

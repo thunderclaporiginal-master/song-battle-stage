@@ -381,17 +381,6 @@ export default function Login({ mode }: Props) {
                   <label htmlFor="agree-terms">
                     <strong>I agree to the Terms of Service and the Privacy Policy.</strong>
                   </label>
-                  <small>
-                    Read the{' '}
-                    <Link to="/terms" target="_blank" rel="noreferrer" className="text-link">
-                      Terms
-                    </Link>{' '}
-                    and the{' '}
-                    <Link to="/privacy" target="_blank" rel="noreferrer" className="text-link">
-                      Privacy Policy
-                    </Link>
-                    . I am 13 or older.
-                  </small>
                 </span>
               </div>
             )}

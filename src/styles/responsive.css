@@ -55,6 +55,24 @@
     display: none;
   }
 
+  /* Keep the header on one line on phones, even with the streak chip. */
+  .header-actions {
+    gap: 6px;
+  }
+
+  .user-chip {
+    padding-right: 4px;
+  }
+
+  .user-chip .mini-badge {
+    display: none;
+  }
+
+  .streak-chip {
+    padding: 4px 7px;
+    gap: 3px;
+  }
+
   .bottom-nav {
     display: flex;
   }

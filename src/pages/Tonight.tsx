@@ -19,7 +19,7 @@ import {
 import { api, countdown, errorMessage } from '../api';
 import SiteShareButton from '../components/SiteShareButton';
 import PageArt from '../components/PageArt';
-import { VOTE_RULE } from '../ruleCopy';
+import VoteRuleBox from '../components/VoteRuleBox';
 import { useAuth } from '../auth';
 import {
   canInstall,
@@ -257,17 +257,12 @@ export default function Tonight() {
           <h1 className="display section-title">WHAT IS ON STAGE TONIGHT</h1>
         </div>
         <p className="section-sub">
-          Live battles, room nights, and what is coming up. Times show in your local time. Join free to listen, chat, and vote.
+          Live battles, room nights and what's coming up.
         </p>
         <PageArt name="tonight" />
       </div>
 
-      <div className="notice notice-info">
-        <Sparkles size={15} />
-        <span>
-          <strong>Vote rule:</strong> {VOTE_RULE}
-        </span>
-      </div>
+      <VoteRuleBox />
 
       {error && (
         <div className="notice notice-bad" role="alert">
@@ -358,9 +353,12 @@ export default function Tonight() {
                       <Download size={16} /> Install app
                     </button>
                   ) : (
-                    <p className="field-hint">
-                      On Android Chrome: open the menu (three dots) and tap <strong>Add to Home screen</strong>. On iPhone Safari: tap <strong>Share</strong>, then <strong>Add to Home Screen</strong>.
-                    </p>
+                    <details className="closed-details">
+                      <summary>How to add it</summary>
+                      <p className="field-hint">
+                        On Android Chrome: open the menu (three dots) and tap <strong>Add to Home screen</strong>. On iPhone Safari: tap <strong>Share</strong>, then <strong>Add to Home Screen</strong>.
+                      </p>
+                    </details>
                   )}
                 </>
               )}
@@ -479,7 +477,7 @@ export default function Tonight() {
 
       <div className="notice notice-info s5-rule-note">
         <Sparkles size={15} />
-        <span>Notices and the calendar only help you find live battles. Secure checkout by Stripe. Cards are never stored on Song Face-Off.</span>
+        <span>Turn on notices so you never miss a battle.</span>
       </div>
     </div>
   );

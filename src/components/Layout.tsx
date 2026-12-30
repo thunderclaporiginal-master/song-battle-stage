@@ -6,6 +6,7 @@ import {
   CalendarDays,
   CheckCheck,
   ChevronDown,
+  Flame,
   Home,
   LogOut,
   Mail,
@@ -311,6 +312,16 @@ export default function Layout() {
           <div className="header-actions">
             {user ? (
               <>
+                {!!user.voteStreak && user.voteStreak > 0 && (
+                  <Link
+                    to="/me"
+                    className="streak-chip"
+                    aria-label={`${user.voteStreak}-day vote streak`}
+                    title={`${user.voteStreak}-day vote streak`}
+                  >
+                    <Flame size={15} /> <span>{user.voteStreak}</span>
+                  </Link>
+                )}
                 <div className="notif-wrap" ref={notifRef}>
                   <button
                     type="button"
@@ -541,7 +552,7 @@ export default function Layout() {
           <Brand />
           <p className="footer-tag">Same genre first. Open Genre by choice. Hear Artist A. Hear Artist B. Vote.</p>
           <p className="footer-rule">
-            <strong>The stage rule:</strong> money buys stage, status, and access. It never buys votes or wins.
+            Money never buys votes or wins.
           </p>
           <nav className="footer-links" aria-label="Rules and legal">
             <Link to="/how-it-works">How it works</Link>

@@ -3,7 +3,6 @@ import { Link } from 'react-router-dom';
 import { ArrowRight, BarChart3, Check, CreditCard, Headphones, Image as ImageIcon, Megaphone, ShieldCheck, Sparkles } from 'lucide-react';
 import { api, errorMessage, formatCents } from '../api';
 import PageArt from '../components/PageArt';
-import { SPONSOR_RULE } from '../ruleCopy';
 import { useAuth } from '../auth';
 import { goToCheckout, isLocalTestMode, PayLegalLinks, usePaymentMode } from '../payments';
 import { GENRES } from '../types';
@@ -278,8 +277,7 @@ export default function Sponsors() {
             <h1 className="display section-title">SPONSOR THE STAGE</h1>
           </div>
           <p className="section-sub">
-            Sponsor a genre night, a live battle, or the homepage spotlight. Your banner, logo, name, and button show clean in page flow. They never
-            cover a battle. Every sponsor is checked first.
+            Sponsor a genre night, a live battle or the homepage. Your banner never covers a battle.
           </p>
           <PageArt name="sponsors" />
         </div>
@@ -287,8 +285,7 @@ export default function Sponsors() {
         <div className="notice notice-gold">
           <ShieldCheck size={15} />
           <span>
-            {localTest && <strong>Test mode only. No real money moves. </strong>}Sponsor slots buy stage and reach only. They never buy votes or wins. Sponsor strips
-            show to every visitor, including Fan Pass holders. {SPONSOR_RULE}
+            {localTest && <strong>Test mode only. No real money moves. </strong>}Sponsors buy visibility only. They never buy votes or wins.
           </span>
         </div>
 
@@ -543,8 +540,9 @@ export default function Sponsors() {
                     <button type="submit" className="btn btn-gold btn-block" disabled={inqBusy}>
                       <Megaphone size={16} /> {inqBusy ? 'Sending request…' : 'Send sponsor request'}
                     </button>
+                    <p className="field-hint">No payment now. No account needed.</p>
                     <p className="field-hint">
-                      No payment now. No account now. Sponsor slots never buy votes or wins. Sponsors do not pick or endorse winners. Have an account already?{' '}
+                      Have an account already?{' '}
                       <Link to="/login?next=%2Fsponsors" className="text-link">
                         Log in to book now
                       </Link>

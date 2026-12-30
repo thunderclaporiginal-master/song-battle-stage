@@ -208,7 +208,7 @@ export default function Challenges() {
           <h2 className="display section-title">CALL OUT A CREATOR</h2>
         </div>
         <p className="section-sub">
-          A creator challenges a creator. They accept or decline. Same genre by default. Cross-genre needs Open Genre chosen by both songs. Rematches work the same way: loser asks, winner accepts or declines.
+          Songs battle their own genre unless both choose Open Genre.
         </p>
       </div>
 

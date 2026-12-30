@@ -322,7 +322,7 @@ const LYRIC_FLAVOR: Record<string, string> = {
   Comedy: 'Nobody asked but here is the punchline',
   Electronic: 'Circuits humming in the late-night glow',
   'Folk / Americana': 'Porchlight stories on an acoustic string',
-  'What-cha-Wanna-call-it': 'New sound born outside every box',
+  'What-cha-Wanna-call-it': 'New sounds and music that fits nowhere else.',
 };
 
 const STAGE2_SONG_DEFS: Array<[string, string, string, string, SeedCategory, boolean?]> = [

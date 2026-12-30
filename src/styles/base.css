@@ -1135,6 +1135,139 @@ select option {
   list-style: disc;
 }
 
+.legal-details {
+  margin-top: 12px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, .02);
+}
+
+.legal-details > summary {
+  cursor: pointer;
+  font-weight: 700;
+  color: var(--gold-2);
+  font-size: 14px;
+}
+
+.legal-details[open] > summary {
+  margin-bottom: 8px;
+}
+
+.legal-details p,
+.legal-details li {
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.65;
+}
+
+.legal-details ul {
+  display: grid;
+  gap: 6px;
+  padding-left: 18px;
+  list-style: disc;
+  margin-top: 6px;
+}
+
+.legal-summary {
+  margin: 0 0 18px;
+  padding: 12px 16px;
+  border-radius: 12px;
+  border: 1px solid rgba(245, 185, 66, .4);
+  background: rgba(245, 185, 66, .08);
+}
+
+.legal-summary strong {
+  display: block;
+  color: var(--gold-2);
+  font-size: 14px;
+  margin-bottom: 6px;
+}
+
+.legal-summary ul {
+  display: grid;
+  gap: 4px;
+  padding-left: 18px;
+  list-style: disc;
+}
+
+.legal-summary li {
+  color: #fff;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.streak-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 9px;
+  border-radius: 999px;
+  background: rgba(255, 120, 50, .16);
+  border: 1px solid rgba(255, 140, 70, .55);
+  color: #ffd2b0;
+  font-weight: 800;
+  font-size: 13px;
+  line-height: 1;
+  text-decoration: none;
+}
+
+.streak-chip:hover {
+  border-color: var(--gold-2);
+  color: #fff;
+}
+
+.streak-prompt {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+  padding: 10px 14px;
+  margin-bottom: 14px;
+  font-size: 14px;
+  border-color: rgba(255, 140, 70, .45);
+}
+
+.streak-prompt svg {
+  color: #ff9a5a;
+  flex-shrink: 0;
+}
+
+.challenge-friend-box {
+  display: grid;
+  gap: 6px;
+  margin: 10px 0 4px;
+}
+
+.rw-save-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.closed-details {
+  margin-top: 16px;
+  padding: 14px 16px;
+}
+
+.closed-details > summary {
+  cursor: pointer;
+  font-weight: 700;
+  color: var(--text);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.closed-details[open] > summary {
+  margin-bottom: 10px;
+}
+
+.closed-details p {
+  margin-top: 8px;
+}
+
 .legal-nav {
   display: flex;
   flex-wrap: wrap;

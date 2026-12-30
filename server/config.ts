@@ -62,7 +62,7 @@ export const GENRE_BLURBS: Record<string, string> = {
   Comedy: 'Funny songs that land the punchline.',
   Electronic: 'Synths, drops, and late-night circuits.',
   'Folk / Americana': 'Porchlight stories and acoustic roots.',
-  'What-cha-Wanna-call-it': 'New sound, an AI-born genre, or music that does not fit anywhere else. What-cha-Wanna-call-it battles What-cha-Wanna-call-it by default. Open Genre lets these creators fight anyone.',
+  'What-cha-Wanna-call-it': 'New sounds and music that fits nowhere else.',
 };
 
 export function genreSlug(genre: string): string {

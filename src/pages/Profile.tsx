@@ -64,6 +64,9 @@ export default function ProfilePage() {
   const [switchBusy, setSwitchBusy] = useState(false);
   const [followBusy, setFollowBusy] = useState(false);
   const [challengeOpen, setChallengeOpen] = useState(false);
+  const [streakSaveBusy, setStreakSaveBusy] = useState(false);
+  const [streakSaveNotice, setStreakSaveNotice] = useState('');
+  const [streakSaveError, setStreakSaveError] = useState('');
   const [mySongs, setMySongs] = useState<Song[]>([]);
   const [challengeSongId, setChallengeSongId] = useState('');
   const [challengeTargetSongId, setChallengeTargetSongId] = useState('');
@@ -282,6 +285,22 @@ export default function ProfilePage() {
     } finally {
       setPhotoBusy(false);
       e.target.value = '';
+    }
+  };
+
+  const saveStreak = async () => {
+    setStreakSaveBusy(true);
+    setStreakSaveNotice('');
+    setStreakSaveError('');
+    try {
+      const res = await api<{ message: string }>('/api/me/streak/save', { body: {} });
+      setStreakSaveNotice(res.message || 'Streak saved.');
+      await refresh();
+      await load();
+    } catch (err) {
+      setStreakSaveError(errorMessage(err));
+    } finally {
+      setStreakSaveBusy(false);
     }
   };
 
@@ -775,6 +794,24 @@ export default function ProfilePage() {
               </div>
             </div>
             <p className="rw-note">Vote each day to keep your streak. Rewards mark fan activity only. They never change votes or results.</p>
+            {isOwn && p.rewards.canSaveStreak && (
+              <div className="rw-save-row">
+                <button type="button" className="btn btn-gold btn-sm" onClick={saveStreak} disabled={streakSaveBusy}>
+                  <Flame size={15} /> {streakSaveBusy ? 'Saving…' : `Save my ${p.rewards.savableStreak || 0}-day streak free`}
+                </button>
+                <small className="muted">One free save each week after you miss a day.</small>
+              </div>
+            )}
+            {streakSaveNotice && (
+              <div className="notice notice-good" role="status">
+                {streakSaveNotice}
+              </div>
+            )}
+            {streakSaveError && (
+              <div className="form-error" role="alert">
+                {streakSaveError}
+              </div>
+            )}
             <div className="rw-badges">
               {p.rewards.badges.map((b) => (
                 <div key={b.key} className={`rw-badge ${b.earned ? 'earned' : 'locked'}`} title={b.blurb}>
@@ -1035,7 +1072,7 @@ export default function ProfilePage() {
                 <Sparkles size={14} /> Battle points
               </span>
               <h3>{p.voterPoints} voter points</h3>
-              <p>You earn 10 points for every vote, 10 more when your pick wins, and 25 for a correct winner call before the reveal. Best Ear tracks correct AI-vs-human calls.</p>
+              <p>Earn points by voting and calling winners.</p>
               <div className="mini-stat-row">
                 <span>
                   <strong>{p.bestEarCorrect}</strong>

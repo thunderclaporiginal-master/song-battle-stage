@@ -24,21 +24,26 @@ export default function ArtGallery() {
   const cards = CARDS.filter((c) => !(user?.role === 'admin' && c.to === '/upload'));
   return (
     <section className="section container art-gallery-section" aria-label="Stage graphics gallery">
-      <div className="section-head compact">
-        <div>
-          <span className="section-kicker">Stage graphics</span>
-          <h2 className="display section-title">ALL {cards.length} STAGE CARDS</h2>
+      <details className="card closed-details">
+        <summary>
+          <strong className="display">See all stage cards</strong>
+        </summary>
+        <div className="section-head compact">
+          <div>
+            <span className="section-kicker">Stage graphics</span>
+            <h2 className="display section-title">ALL {cards.length} STAGE CARDS</h2>
+          </div>
+          <p className="section-sub">Every card opens its page.</p>
         </div>
-        <p className="section-sub">Every card opens its page.</p>
-      </div>
-      <div className="art-gallery">
-        {cards.map((c) => (
-          <Link key={c.name} to={c.to} className="art-gallery-card">
-            <PageArt name={c.name} />
-            <span>{c.label}</span>
-          </Link>
-        ))}
-      </div>
+        <div className="art-gallery">
+          {cards.map((c) => (
+            <Link key={c.name} to={c.to} className="art-gallery-card">
+              <PageArt name={c.name} />
+              <span>{c.label}</span>
+            </Link>
+          ))}
+        </div>
+      </details>
     </section>
   );
 }

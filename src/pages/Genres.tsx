@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { ArrowRight, Crown, Mic2, Music2, Radio, Sparkles } from 'lucide-react';
 import { api, errorMessage } from '../api';
 import PageArt from '../components/PageArt';
-import { CATEGORIES_RULE, VOTE_RULE } from '../ruleCopy';
+import VoteRuleBox from '../components/VoteRuleBox';
 import type { GenreOverview } from '../types';
 
 function genreIsActive(g: GenreOverview): boolean {
@@ -60,20 +60,15 @@ export default function Genres() {
           <h2 className="display section-title">13 GENRES. ONE RULE.</h2>
         </div>
         <p className="section-sub">
-          Every song battles its own genre by default. Open Genre is a choice, never a force. What-cha-Wanna-call-it battles What-cha-Wanna-call-it by default.
+          Songs battle their own genre. Open Genre is always a choice.
         </p>
         <PageArt name="genres" />
       </div>
 
-      <div className="notice notice-info">
-        <Sparkles size={15} />
-        <span>
-          <strong>Vote rule:</strong> {VOTE_RULE}
-        </span>
-      </div>
+      <VoteRuleBox />
       <div className="notice notice-gold">
         <Sparkles size={15} />
-        <span>{CATEGORIES_RULE} The label stays hidden until you vote or the battle ends.</span>
+        <span>Labels stay hidden until you vote.</span>
       </div>
       {error && (
         <div className="form-error" role="alert">

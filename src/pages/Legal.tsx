@@ -10,7 +10,6 @@ import {
   CATEGORY_GUIDE,
   DISQUALIFY_RULE,
   FANPASS_RULE,
-  CREATOR_PRICING_RULE,
   FEE_RULE,
   HOST_PRICE_RULE,
   LENGTH_RULE,
@@ -35,11 +34,18 @@ import {
 
 export type LegalDoc = 'how' | 'terms' | 'privacy' | 'rules' | 'copyright' | 'refunds' | 'contest';
 
+interface SectionDetail {
+  title: string;
+  paragraphs?: string[];
+  bullets?: string[];
+}
+
 interface Section {
   title: string;
   paragraphs?: string[];
   bullets?: string[];
   link?: { text: string; to: string };
+  details?: SectionDetail[];
 }
 
 // Turns the first matching words in a paragraph into a real link.
@@ -62,6 +68,7 @@ interface Doc {
   title: string;
   updated?: string;
   intro: string;
+  summary?: string[];
   sections: Section[];
 }
 
@@ -85,58 +92,84 @@ const DOCS: Record<LegalDoc, Doc> = {
       {
         title: 'For fans',
         bullets: [
-          'Joining, chatting, and voting are free. You need one account.',
+          'Joining, chatting, and voting are free.',
           VOTE_RULE,
-          'In each battle, the songs from Artist A and Artist B play in full. The creator names, artist names, and category labels stay hidden.',
-          'After you vote, the labels drop: AI, Hybrid, AI-Assisted, or Organic. Then you see who made each song and who won.',
-          'You can also call the winner for points, send an optional tip, and use chat. A tip never counts as a vote. ' + TIP_FEE_RULE,
-          FANPASS_RULE,
-          QUORUM_RULE,
-          TIE_RULE,
-          BATTLE_WINDOW_RULE,
-          TOURNAMENT_VOTE_RULE,
-          'Paid private rooms buy host controls only: room name, logo, genre rule, entry price, and room nights. Hosts, moderators, and admins cannot vote in their own rooms and cannot remove a vote. Hosts and admins cannot enter their own rooms. Moderation never changes a vote or a result.',
+          'Money never buys votes or wins.',
+          'After you vote, the labels drop and you see who made each song.',
+          'You can also call the winner for points, send an optional tip, and use chat. A tip never counts as a vote.',
+        ],
+        details: [
+          {
+            title: 'Battle and tournament rules',
+            bullets: [
+              'In each battle, the songs from Artist A and Artist B play in full. The creator names, artist names, and category labels stay hidden.',
+              QUORUM_RULE,
+              TIE_RULE,
+              BATTLE_WINDOW_RULE,
+              TOURNAMENT_VOTE_RULE,
+              'Paid private rooms buy host controls only: room name, logo, genre rule, entry price, and room nights. Hosts, moderators, and admins cannot vote in their own rooms and cannot remove a vote. Hosts and admins cannot enter their own rooms. Moderation never changes a vote or a result.',
+            ],
+          },
+          {
+            title: 'Tip fees',
+            paragraphs: [TIP_FEE_RULE],
+          },
         ],
       },
       {
         title: 'For creators',
         bullets: [
-          'Upload your song and declare its category honestly. ' + CATEGORIES_RULE,
-          'Battles use the same genre by default. Open Genre is a choice both songs make.',
-          UPLOAD_LIMITS,
-          'You can battle in quick matches, challenges, rematches, tournaments, and weekly genre brackets.',
-          'Creator Pro adds more uploads, analytics, a custom profile, a verified badge, early tournament access, and 4 battles monthly. Artist Store is a separate add-on. You set your own prices and keep your song sales. The platform takes no cut on song sales.',
+          'Upload your song and pick its label: AI, Hybrid, AI-Assisted or Organic.',
+          'Songs battle their own genre. Open Genre is a choice.',
+          'Your first regular battle is free.',
+        ],
+        details: [
+          {
+            title: 'Upload rules and labels',
+            bullets: [
+              UPLOAD_LIMITS,
+              CATEGORIES_RULE,
+              CATEGORY_GUIDE,
+              'Battles use the same genre by default. Open Genre is a choice both songs make.',
+              'You can battle in quick matches, challenges, rematches, tournaments, and weekly genre brackets.',
+              'Creator Pro adds more uploads, analytics, a custom profile, a verified badge, early tournament access, and 4 battles monthly. Artist Store is a separate add-on. You set your own prices and keep your song sales. The platform takes no cut on song sales.',
+              'Genres include Country, Hip-Hop / Rap, Trap, Rock, Metal, Pop, R&B / Soul, Gospel / Christian, Valentine\'s Day, Comedy, Electronic, Folk / Americana, and What-cha-Wanna-call-it.',
+            ],
+          },
         ],
       },
       {
         title: 'Creator pricing',
-        paragraphs: [CREATOR_PRICING_RULE, HOST_PRICE_RULE, 'See all pricing.'],
+        paragraphs: ['See every price on the Pricing page.'],
         link: { text: 'See all pricing', to: '/pricing' },
       },
       {
-        title: 'Genres and categories',
-        bullets: [
-          'Genres include Country, Hip-Hop / Rap, Trap, Rock, Metal, Pop, R&B / Soul, Gospel / Christian, Valentine\'s Day, Comedy, Electronic, Folk / Americana, and What-cha-Wanna-call-it.',
-          'Same Genre is the default. Open Genre lets a song battle any genre when both songs choose it.',
-          CATEGORIES_RULE + ' They are the same labels on the boards, on the genre pages, and at the upload gate.',
-          CATEGORY_GUIDE,
-        ],
+        title: 'Genres',
+        paragraphs: ['13 genres, from Country to What-cha-Wanna-call-it. See all genres.'],
+        link: { text: 'See all genres', to: '/genres' },
       },
       {
         title: 'Fair play',
         bullets: [
-          'Money buys stage, status, and access. It never buys votes or wins.',
-          'One account, one vote per battle. Fake accounts and vote rings can be removed.',
-          PLACEMENT_RULE,
-          SPONSOR_RULE,
-          'The full rule list is on the Community Rules page.',
+          'Money never buys votes or wins.',
+          'One account, one vote per battle.',
+        ],
+        details: [
+          {
+            title: 'Paid features and fair play',
+            bullets: [
+              'One account, one vote per battle. Fake accounts and vote rings can be removed.',
+              'Money buys stage, status, and access. It never buys votes or wins.',
+              PLACEMENT_RULE,
+              SPONSOR_RULE,
+              'The full rule list is on the Community Rules page.',
+            ],
+          },
         ],
       },
       {
         title: 'Payments',
-        paragraphs: [
-          "Secure checkout by Stripe. Cards are never stored on Song Face-Off. Apple Pay and Google Pay show at checkout when available on your device. Monthly plans renew each month until you cancel.",
-        ],
+        paragraphs: ['Secure checkout by Stripe. Cancel monthly plans any time.'],
       },
     ],
   },
@@ -145,6 +178,13 @@ const DOCS: Record<LegalDoc, Doc> = {
     kicker: 'Legal',
     title: 'TERMS OF SERVICE',
     updated: UPDATED,
+    summary: [
+      'These Terms are an agreement between you and Thunderclap Original for using Song Face-Off.',
+      'You must be 13 or older. You must be 18 or older to use money features.',
+      'You own your content and give us a license to show it on the site.',
+      'Money never buys votes or wins.',
+      'Prices, refunds and payouts follow these Terms and the Refunds page.',
+    ],
     intro:
       'These Terms are an agreement between you and Thunderclap Original ("we", "us"), which runs Song Face-Off. By using the site, you agree to these Terms. If you do not agree, do not use the site.',
     sections: [
@@ -260,6 +300,13 @@ const DOCS: Record<LegalDoc, Doc> = {
     kicker: 'Legal',
     title: 'PRIVACY POLICY',
     updated: UPDATED,
+    summary: [
+      'We collect account data, content, use data, technical data and payment records.',
+      'We use data to run the site, stop fraud and send notices you ask for.',
+      'We share data with Render, Stripe, Resend and push services. We do not sell your data.',
+      'We use browser storage to keep you logged in. We do not use advertising cookies.',
+      'You can ask to see, correct, export or delete your data.',
+    ],
     intro:
       'This policy explains what data Thunderclap Original collects, why, and the choices you have. Thunderclap Original runs Song Face-Off. It covers the website and the services in it.',
     sections: [
@@ -330,6 +377,13 @@ const DOCS: Record<LegalDoc, Doc> = {
     kicker: 'Legal',
     title: 'COMMUNITY RULES',
     updated: UPDATED,
+    summary: [
+      'These rules are part of the Terms of Service.',
+      'Use one account. Do not buy, sell or trade votes. Do not use bots.',
+      'Post only songs and art you made or have permission to use.',
+      'Keep chat civil. No threats, hate, spam or private data.',
+      'We may remove content, remove votes or suspend accounts that break these rules.',
+    ],
     intro: 'These rules keep the stage fair and safe for fans and creators. They are part of the Terms of Service.',
     sections: [
       {
@@ -382,6 +436,13 @@ const DOCS: Record<LegalDoc, Doc> = {
     kicker: 'Legal',
     title: 'COPYRIGHT AND TAKEDOWN',
     updated: UPDATED,
+    summary: [
+      'We remove content that breaks copyright when the owner sends a valid DMCA notice.',
+      'Send copyright complaints to the designated agent listed on this page.',
+      'A takedown notice must include your signature, the work, the link and your contact details.',
+      'We close the accounts of repeat infringers. We may also close an account after one serious break.',
+      'Send a notice only if you believe it is true.',
+    ],
     intro:
       'We respect copyright. We remove content that breaks copyright when the owner sends a valid notice under the Digital Millennium Copyright Act (DMCA).',
     sections: [
@@ -432,6 +493,13 @@ const DOCS: Record<LegalDoc, Doc> = {
     kicker: 'Legal',
     title: 'REFUNDS AND BILLING',
     updated: UPDATED,
+    summary: [
+      'Monthly passes renew each month until you cancel.',
+      'Cancel before the next renewal date with the Manage / Cancel Subscription button.',
+      'You can request a refund from your wallet. Approved refunds return the full amount.',
+      'Approved refunds return to your card in 5 to 10 business days after approval.',
+      'If a payment fails, the item does not start and the card is not charged.',
+    ],
     intro: 'This page explains prices, renewals, and refunds. Secure checkout by Stripe. Cards are never stored on Song Face-Off.',
     sections: [
       {
@@ -487,6 +555,13 @@ const DOCS: Record<LegalDoc, Doc> = {
     kicker: 'Legal',
     title: 'CONTEST AND PRIZE RULES',
     updated: UPDATED,
+    summary: [
+      'These are skill contests. Winners are chosen by fan votes, not by chance.',
+      'You must be 18 or older to enter.',
+      'Tournament entry is $5.00. The entry fee, start time and prize show before you enter.',
+      'Paid tournament battles need at least 10 valid votes. Ties use one free replay.',
+      'The prize pool and split show on the tournament page before you enter.',
+    ],
     intro:
       'These rules cover paid tournaments, prizes, and featured contests on Song Face-Off. These are skill contests. Winners are chosen by fan votes, not by chance.',
     sections: [
@@ -598,6 +673,16 @@ export default function Legal({ doc }: { doc: LegalDoc }) {
           {d.updated && <p className="section-sub">Last updated: {d.updated}</p>}
         </div>
         <div className="card legal-card">
+          {d.summary && (
+            <div className="legal-summary" aria-label="Summary">
+              <strong>In short</strong>
+              <ul>
+                {d.summary.map((line) => (
+                  <li key={line}>{line}</li>
+                ))}
+              </ul>
+            </div>
+          )}
           <p className="legal-intro">Copyright questions and takedown requests go to our support team.</p>
           <p>
             Email <a href="mailto:support@songfaceoff.com">support@songfaceoff.com</a>. Include the song title or page link and a short
@@ -622,6 +707,16 @@ export default function Legal({ doc }: { doc: LegalDoc }) {
       </div>
 
       <div className="card legal-card">
+        {d.summary && (
+          <div className="legal-summary" aria-label="Summary">
+            <strong>In short</strong>
+            <ul>
+              {d.summary.map((line) => (
+                <li key={line}>{line}</li>
+              ))}
+            </ul>
+          </div>
+        )}
         <p className="legal-intro">{d.intro}</p>
         {d.sections.map((s) => (
           <section key={s.title} className="legal-section">
@@ -657,6 +752,21 @@ export default function Legal({ doc }: { doc: LegalDoc }) {
                 ))}
               </ul>
             )}
+            {s.details?.map((d) => (
+              <details key={d.title} className="legal-details">
+                <summary>{d.title}</summary>
+                {d.paragraphs?.map((p) => (
+                  <p key={p}>{p}</p>
+                ))}
+                {d.bullets && (
+                  <ul>
+                    {d.bullets.map((b) => (
+                      <li key={b}>{b}</li>
+                    ))}
+                  </ul>
+                )}
+              </details>
+            ))}
           </section>
         ))}
       </div>

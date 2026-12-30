@@ -20,6 +20,9 @@ export interface Creator {
   bestEarTotal: number;
   voteStreak?: number;
   voteStreakBest?: number;
+  votedToday?: boolean;
+  canSaveStreak?: boolean;
+  savableStreak?: number;
   beltUntil: string | null;
   followers: number;
   songsCount: number;
@@ -103,6 +106,9 @@ export interface BadgeInfo {
 export interface RewardsSummary {
   streak: number;
   streakBest: number;
+  votedToday?: boolean;
+  canSaveStreak?: boolean;
+  savableStreak?: number;
   votesCast: number;
   correctCalls: number;
   predictionsTotal: number;

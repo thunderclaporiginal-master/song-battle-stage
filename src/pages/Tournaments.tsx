@@ -64,7 +64,7 @@ export default function Tournaments() {
   const { user } = useAuth();
   const isAdmin = user?.role === 'admin';
   const paymentMode = usePaymentMode();
-  const livePayments = paymentMode === 'live';
+  const testPayments = paymentMode === 'test' || paymentMode === 'stripe-test';
   const [tournaments, setTournaments] = useState<Tournament[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -99,20 +99,20 @@ export default function Tournaments() {
           </span>
           <h2 className="display section-title">8 SONGS. ONE BRACKET.</h2>
         </div>
-        <p className="section-sub">
-          Pay the $5.00 entry fee. The bracket starts when 8 songs enter or the start time arrives. Battles end and winners advance
-          automatically. {PRIZE_FORMULA}
-        </p>
+        <p className="section-sub">8 songs. One bracket. Fans vote every round. Entry is $5.00.</p>
         <PageArt name="tournaments" />
       </div>
 
       <div className="notice notice-info">
         <Ticket size={15} />
         <span>
-          <strong>{livePayments ? 'Payments are live.' : 'Test mode.'}</strong>{' '}
-          {livePayments
-            ? 'Secure checkout by Stripe. Cards are never stored on Song Face-Off.'
-            : 'Use test card 4242 4242 4242 4242. No real money moves. Cards are never stored on Song Face-Off.'}{' '}
+          {testPayments ? (
+            <>
+              <strong>Test mode.</strong> Use test card 4242 4242 4242 4242. No real money moves. Cards are never stored on Song Face-Off.
+            </>
+          ) : (
+            'Secure checkout by Stripe. Cards are never stored on Song Face-Off.'
+          )}{' '}
           Join free to chat and vote.{' '}
           <Link to="/pricing" className="text-link">
             See all pricing
@@ -122,15 +122,23 @@ export default function Tournaments() {
 
       <div className="notice notice-gold">
         <Trophy size={15} />
-        <span>{PRIZE_EXAMPLE}</span>
-      </div>
-
-      <div className="notice notice-info">
-        <Users size={15} />
         <span>
-          {BRACKET_RULE} {QUORUM_RULE} {BATTLE_WINDOW_RULE} {TOURNAMENT_VOTE_RULE} {TIE_RULE}
+          Champion takes 70% and runner-up 30% of the prize pool after fees.{' '}
+          <Link to="/contest-rules" className="text-link">
+            Full rules
+          </Link>
         </span>
       </div>
+
+      <details className="card closed-details">
+        <summary>Prizes and tournament rules</summary>
+        <p>
+          The bracket starts when 8 songs enter or the start time arrives. Battles end and winners advance automatically.
+        </p>
+        <p>
+          {PRIZE_FORMULA} {PRIZE_EXAMPLE} {BRACKET_RULE} {QUORUM_RULE} {BATTLE_WINDOW_RULE} {TOURNAMENT_VOTE_RULE} {TIE_RULE}
+        </p>
+      </details>
 
       <div className="chip-row">
         <button type="button" className="btn btn-ghost btn-sm" onClick={() => load()}>

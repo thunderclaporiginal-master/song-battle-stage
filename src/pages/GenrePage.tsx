@@ -5,6 +5,7 @@ import { ApiError, api, countdown, errorMessage, timeAgo } from '../api';
 import { useAuth } from '../auth';
 import SongCover from '../components/SongCover';
 import SponsorSlot from '../components/SponsorSlot';
+import VoteRuleBox from '../components/VoteRuleBox';
 import { socket } from '../socket';
 import { CATEGORY_META, type Battle, type GenrePageData } from '../types';
 
@@ -145,12 +146,14 @@ export default function GenrePage() {
           </div>
           <div className="genre-rule-box">
             <strong>Genre rule</strong>
-            <p>
-              {data.genre === 'What-cha-Wanna-call-it'
-                ? 'New sound, an AI-born genre, or music that fits nowhere else. What-cha-Wanna-call-it battles What-cha-Wanna-call-it by default. Open Genre lets these creators fight anyone.'
-                : `${data.genre} songs battle ${data.genre} songs by default. A creator can choose Open Genre on purpose to fight another genre.`}
-            </p>
+            <p>{`${data.genre} songs battle ${data.genre} songs. Open Genre is a choice.`}</p>
           </div>
+        </div>
+
+        <VoteRuleBox />
+        <div className="notice notice-gold">
+          <Sparkles size={15} />
+          <span>Labels stay hidden until you vote.</span>
         </div>
 
         <SponsorSlot placement="genre" genre={data.genre} />

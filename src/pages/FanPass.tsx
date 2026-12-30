@@ -6,7 +6,7 @@ import { useAuth } from '../auth';
 import { goToCheckout, isLocalTestMode, ManageSubscriptionButton, PayLegalLinks, usePaymentMode } from '../payments';
 import ChatPanel from '../components/ChatPanel';
 import PageArt from '../components/PageArt';
-import { FANPASS_RULE, PREDICTION_POINTS_RULE, VOTE_RULE } from '../ruleCopy';
+import VoteRuleBox from '../components/VoteRuleBox';
 
 const TEST_CARD = '4242 4242 4242 4242';
 
@@ -180,13 +180,15 @@ export default function FanPass() {
             <h1 className="display section-title">FAN PASS</h1>
           </div>
           <p className="section-sub">
-            Extra perks for fans. Voting is always free.{localTest ? ' Test mode only: no real money moves.' : ''} {FANPASS_RULE}{' '}
+            Extra perks for fans. Voting is always free.{localTest ? ' Test mode only: no real money moves.' : ''}{' '}
             <Link to="/pricing" className="text-link">
               See all pricing
             </Link>
           </p>
           <PageArt name="fan-pass" />
         </div>
+
+        <VoteRuleBox />
 
         {error && (
           <div className="notice notice-bad" role="alert">
@@ -279,9 +281,7 @@ export default function FanPass() {
                 </Link>
               </div>
             )}
-            <div className="stage4-rule-line">
-              <strong>Fair play rule:</strong> {data.fairness} Voting and chat stay free for every verified account.
-            </div>
+            <div className="stage4-rule-line">Money never buys votes or wins.</div>
           </section>
 
           <div className="stage4-stack">
@@ -357,10 +357,7 @@ export default function FanPass() {
                   ))}
                 </div>
               )}
-              <p className="field-hint">
-                {PREDICTION_POINTS_RULE} Predictions are just for fun and Best Ear status. They never change votes or results. Predictions close once you
-                vote.
-              </p>
+              <p className="field-hint">Call the winner before you vote. +25 points for a correct call. Just for fun.</p>
             </section>
 
             <section className="card stage4-card">
@@ -368,10 +365,7 @@ export default function FanPass() {
                 <Trophy size={14} /> Finals access
               </div>
               <h2 className="display stage4-card-title">FINALS NIGHT</h2>
-              <p className="muted small">
-                Finals Night voting is free for every verified account, with no vote gate and no extra vote weight. Fan Pass adds Finals Night
-                predictions only. Regular battles stay free to vote and predict.
-              </p>
+              <p className="muted small">Finals Night is free for every verified account.</p>
               {data.finals.length === 0 ? (
                 <p className="muted">No Finals Night battle is open right now. Finals Night opens when the stage opens it.</p>
               ) : (
@@ -419,10 +413,6 @@ export default function FanPass() {
               <BadgeCheck size={14} /> What Fan Pass adds
             </div>
             <h2 className="display stage4-card-title">STATUS, ACCESS, AND FAIR VOTES</h2>
-            <p>
-              Fan Pass adds a badge and more ways to join the night. Sponsor strips stay visible to every visitor, including Fan Pass holders. Sponsor
-              strips sit in normal page flow and never cover a battle.
-            </p>
             <ul className="stage4-check-list">
               <li>
                 <Check size={15} /> PASS badge in chat, profile, and header
@@ -431,13 +421,12 @@ export default function FanPass() {
                 <Check size={15} /> Private Fan Lounge chat room
               </li>
               <li>
-                <Check size={15} /> Finals Night predictions (regular battle predictions and all voting stay free)
+                <Check size={15} /> Finals Night predictions
               </li>
               <li>
-                <Check size={15} /> Prediction game and Best Ear score
+                <Check size={15} /> Prediction game and Best Ear score: free for everyone.
               </li>
             </ul>
-            <p className="field-hint">{VOTE_RULE}</p>
           </section>
         </div>
       </div>

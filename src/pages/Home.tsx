@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, BellRing, Crown, Globe2, Headphones, Megaphone, Radio, Smartphone, Sparkles, Ticket, Trophy, Upload, Vote } from 'lucide-react';
+import { ArrowRight, BellRing, Crown, Flame, Globe2, Headphones, Megaphone, Radio, Smartphone, Sparkles, Ticket, Trophy, Upload, Vote } from 'lucide-react';
 import { api, countdown, errorMessage } from '../api';
 import { useAuth } from '../auth';
 import { socket } from '../socket';
@@ -12,7 +12,7 @@ import PageArt from '../components/PageArt';
 import ArtGallery from '../components/ArtGallery';
 import type { Battle, Champion, GenreOverview, LeaderRow, Song } from '../types';
 import { CATEGORY_META } from '../types';
-import { PLACEMENT_RULE, VOTE_RULE } from '../ruleCopy';
+import { PLACEMENT_RULE } from '../ruleCopy';
 
 function genreIsActive(g: GenreOverview): boolean {
   return (g.stats?.creators || 0) + (g.stats?.songs || 0) + (g.stats?.liveBattles || 0) > 0;
@@ -111,8 +111,11 @@ function FinishedCard({ battle }: { battle: Battle }) {
 }
 
 export default function Home() {
-  const { user } = useAuth();
+  const { user, refresh: refreshUser } = useAuth();
   const isAdmin = user?.role === 'admin';
+  const [saveBusy, setSaveBusy] = useState(false);
+  const [saveNotice, setSaveNotice] = useState('');
+  const [saveError, setSaveError] = useState('');
   const [live, setLive] = useState<Battle[]>([]);
   const [liveCount, setLiveCount] = useState(0);
   const [finished, setFinished] = useState<Battle[]>([]);
@@ -176,6 +179,21 @@ export default function Home() {
     };
   }, [load]);
 
+  const saveStreak = async () => {
+    setSaveBusy(true);
+    setSaveNotice('');
+    setSaveError('');
+    try {
+      const res = await api<{ message: string }>('/api/me/streak/save', { body: {} });
+      setSaveNotice(res.message || 'Streak saved.');
+      await refreshUser();
+    } catch (err) {
+      setSaveError(errorMessage(err));
+    } finally {
+      setSaveBusy(false);
+    }
+  };
+
   const featured = live.find((b) => b.isFeatured) || live[0] || null;
   const others = live.filter((b) => b.id !== featured?.id);
   const activeGenres = genres.filter(genreIsActive);
@@ -202,9 +220,7 @@ export default function Home() {
               <br />
               <span className="text-gold">VOTE.</span>
             </h1>
-            <p className="hero-lede">
-              No names. No category labels. Just two songs and your ears. Listen 20 seconds to each song, lock your vote, then watch the labels drop.
-            </p>
+            <p className="hero-lede">No names. No labels. Just two songs and your ears.</p>
             <div className="hero-cta">
               {featured ? (
                 <Link to={`/battle/${featured.id}`} className="btn btn-gold btn-lg">
@@ -218,7 +234,7 @@ export default function Home() {
             </div>
             <p className="hero-free-hook">
               <Ticket size={16} />
-              <span>Fans join, chat, and vote free.</span>
+              <span>Fans join, chat, and vote free. Money never buys votes or wins.</span>
             </p>
             <div className="hero-proof">
               <span>
@@ -301,6 +317,34 @@ export default function Home() {
         </div>
       </section>
 
+      {user && ((user.voteStreak && user.voteStreak > 0) || user.canSaveStreak) && (
+        <div className="container">
+          <div className="card streak-prompt" role="status">
+            <Flame size={18} />
+            {user.canSaveStreak ? (
+              <>
+                <span>
+                  <strong>Your {user.savableStreak || 0}-day streak is at risk.</strong> You missed a day. Save it free once a week.
+                </span>
+                <button type="button" className="btn btn-gold btn-sm" onClick={saveStreak} disabled={saveBusy}>
+                  {saveBusy ? 'Saving…' : 'Save my streak'}
+                </button>
+              </>
+            ) : user.votedToday ? (
+              <span>
+                <strong>{user.voteStreak}-day streak.</strong> You voted today. Come back tomorrow to keep it.
+              </span>
+            ) : (
+              <span>
+                <strong>{user.voteStreak}-day streak.</strong> Vote today to keep your streak.
+              </span>
+            )}
+          </div>
+          {saveNotice && <div className="notice notice-good">{saveNotice}</div>}
+          {saveError && <div className="form-error" role="alert">{saveError}</div>}
+        </div>
+      )}
+
       <section id="live-battles" className="section container">
         <div className="section-head">
           <div>
@@ -309,7 +353,7 @@ export default function Home() {
             </span>
             <h2 className="display section-title">ON STAGE RIGHT NOW</h2>
           </div>
-          <p className="section-sub">Jump in, listen to both sides, and vote. The score appears after your vote.</p>
+          <p className="section-sub">Listen to both songs, then vote.</p>
         </div>
 
         {error && (
@@ -344,9 +388,7 @@ export default function Home() {
             <p>
               {isAdmin
                 ? 'Admin accounts only run the site. Use a creator account to upload or enter battles.'
-                : featured
-                  ? 'The spotlight battle is the place to be. Or upload a song and start your own.'
-                  : 'The stage is open and quiet. Upload a song and be first in the next battle.'}
+                : 'Upload a song and start the next battle.'}
             </p>
             {!isAdmin && (
               <Link to="/upload" className="btn btn-gold">
@@ -357,57 +399,67 @@ export default function Home() {
         )}
       </section>
 
-      <section className="section container m3-home-section">
-        <div className="section-head compact">
-          <div>
-            <span className="section-kicker">
-              <Sparkles size={14} /> More ways on stage
-            </span>
-            <h2 className="display section-title">MORE STAGE. SAME FAIR VOTES.</h2>
+      <section className="how-section">
+        <div className="container">
+          <div className="section-head center">
+            <div>
+              <span className="section-kicker">
+                <Sparkles size={14} /> How it works
+              </span>
+              <h2 className="display section-title">HOW IT WORKS</h2>
+            </div>
           </div>
-        </div>
-        <div className="m3-home-grid">
-          <Link to="/tournaments" className="card card-hover m3-home-card">
-            <Trophy size={22} />
-            <strong>Weekend tournament</strong>
-            <small>8 songs, automatic bracket, entry fee, prize payout records. Bracket battles advance by themselves.</small>
-            <span className="card-go">See tournaments <ArrowRight size={15} /></span>
-          </Link>
-          <Link to="/pro" className="card card-hover m3-home-card">
-            <Crown size={22} />
-            <strong>Creator Pro</strong>
-            <small>50 active songs, analytics, custom profile color and tagline, verified badge, early tournament access, and 4 battle entries each month.</small>
-            <span className="card-go">See Creator Pro <ArrowRight size={15} /></span>
-          </Link>
-          <div className="card card-hover m3-home-card">
-            <Sparkles size={22} />
-            <Link to="/wallet">
-              <strong>Tips, paid spotlight, wallet</strong>
+          <div className="how-grid">
+            <div className="how-card">
+              <span className="how-num">01</span>
+              <div className="how-icon">
+                <Headphones size={24} />
+              </div>
+              <h3>Hear both songs, then vote.</h3>
+              <p>Both songs play in full. Names and labels stay hidden until you vote.</p>
+            </div>
+            <div className="how-card">
+              <span className="how-num">02</span>
+              <div className="how-icon">
+                <Sparkles size={24} />
+              </div>
+              <h3>The labels drop</h3>
+              <p>After you vote, see who made each song and how.</p>
+            </div>
+            <div className="how-card">
+              <span className="how-num">03</span>
+              <div className="how-icon">
+                <Upload size={24} />
+              </div>
+              <h3>Upload your song</h3>
+              <p>Create a free account, upload an MP3, WAV, or M4A, and pick your genre.</p>
+              {!isAdmin && (
+                <Link to="/upload" className="text-link how-card-link">
+                  Upload a song <ArrowRight size={14} />
+                </Link>
+              )}
+              <Link to="/pricing" className="text-link how-card-link">
+                See all pricing <ArrowRight size={14} />
+              </Link>
+            </div>
+          </div>
+          <details className="card closed-details">
+            <summary>
+              <Smartphone size={16} /> Install the app and get alerts
+            </summary>
+            <p>Add Song Face-Off to your home screen. Turn on phone or e-mail notices on Tonight. We tell you when a battle or a room night goes live.</p>
+            <Link to="/tonight#notices" className="text-link how-card-link">
+              <BellRing size={14} /> Install and alert steps
             </Link>
-            <small>Send an optional tip to an artist during a live battle. A tip never counts as a vote. A paid spotlight never enters a song in a battle, and never changes matching, preview order, votes, wins, or bracket position. One paid spotlight per song or battle. Paid spotlights cannot be booked after voting starts. Wallet balance, payouts, and receipts.</small>
-            <span className="card-go home-card-links">
-              <Link to="/wallet">Open wallet <ArrowRight size={15} /></Link>
-              <Link to="/pricing">See all pricing <ArrowRight size={15} /></Link>
-            </span>
+          </details>
+          <div className="how-actions">
+            <Link to="/how-it-works" className="btn btn-outline">
+              How it works
+            </Link>
+            <Link to="/tonight#notices" className="btn btn-gold">
+              <Smartphone size={16} /> Install app and turn on alerts
+            </Link>
           </div>
-          <Link to="/sponsors" className="card card-hover m3-home-card">
-            <Megaphone size={22} />
-            <strong>Sponsor slots</strong>
-            <small>Sponsor a genre night, a live battle, or the homepage spotlight. Sponsor name and logo show clean in page flow, never covering a battle. Every sponsor is checked before it goes live.</small>
-            <span className="card-go">Book a sponsor slot <ArrowRight size={15} /></span>
-          </Link>
-          <Link to="/fan-pass" className="card card-hover m3-home-card">
-            <Sparkles size={22} />
-            <strong>Fan Pass</strong>
-            <small>PASS badge, private Fan Lounge chat, and Finals Night predictions. Finals Night is free for every verified account: watch, chat, and vote. Regular battle predictions stay free.</small>
-            <span className="card-go">See Fan Pass <ArrowRight size={15} /></span>
-          </Link>
-          <Link to="/rooms" className="card card-hover m3-home-card">
-            <Radio size={22} />
-            <strong>White-label battle rooms</strong>
-            <small>Bars, schools, churches, radio, and creators rent a room with their name, logo, genre rules, and entry price. You run the night. The system automates battles, voting, reveal, chat, and payout records.</small>
-            <span className="card-go">Open battle rooms <ArrowRight size={15} /></span>
-          </Link>
         </div>
       </section>
 
@@ -423,9 +475,7 @@ export default function Home() {
             All genre pages <ArrowRight size={15} />
           </Link>
         </div>
-        <p className="section-sub home-rule-line">
-          Every song battles its own genre by default. Open Genre is a choice, never a force. What-cha-Wanna-call-it battles What-cha-Wanna-call-it by default.
-        </p>
+        <p className="section-sub home-rule-line">Songs battle their own genre. Open Genre is always a choice.</p>
         <div className="genre-rail">
           {mainGenres.map((g) => (
             <Link key={g.genre} to={`/genres/${g.slug}`} className="genre-rail-card card card-hover">
@@ -457,6 +507,9 @@ export default function Home() {
             </div>
           </details>
         )}
+      </section>
+
+      <section className="section container">
         <div className="home-stage2-grid">
           <div className="card daily-strip-card">
             <span className="section-kicker">
@@ -543,72 +596,6 @@ export default function Home() {
         </section>
       )}
 
-      <section className="how-section">
-        <div className="container">
-          <div className="section-head center">
-            <div>
-              <span className="section-kicker">
-                <Sparkles size={14} /> How it works
-              </span>
-              <h2 className="display section-title">HOW IT WORKS. NO LIES.</h2>
-            </div>
-          </div>
-          <div className="how-grid">
-            <div className="how-card">
-              <span className="how-num">01</span>
-              <div className="how-icon">
-                <Headphones size={24} />
-              </div>
-              <h3>Hear both songs, then vote.</h3>
-              <p>{VOTE_RULE}</p>
-            </div>
-            <div className="how-card">
-              <span className="how-num">02</span>
-              <div className="how-icon">
-                <Sparkles size={24} />
-              </div>
-              <h3>The labels drop</h3>
-              <p>AI, Hybrid, AI-Assisted, or Organic. Creator names appear. Then the chat gets loud.</p>
-            </div>
-            <div className="how-card">
-              <span className="how-num">03</span>
-              <div className="how-icon">
-                <Upload size={24} />
-              </div>
-              <h3>Upload your song</h3>
-              <p>Create a free account, upload an MP3, WAV, or M4A, and pick your genre.</p>
-              {!isAdmin && (
-                <Link to="/upload" className="text-link how-card-link">
-                  Upload a song <ArrowRight size={14} />
-                </Link>
-              )}
-              <Link to="/pricing" className="text-link how-card-link">
-                See all pricing <ArrowRight size={14} />
-              </Link>
-            </div>
-            <div className="how-card">
-              <span className="how-num">04</span>
-              <div className="how-icon">
-                <Smartphone size={24} />
-              </div>
-              <h3>Install and get alerts</h3>
-              <p>Add Song Face-Off to your home screen. Turn on phone or e-mail notices on Tonight. We tell you when a battle or a room night goes live.</p>
-              <Link to="/tonight#notices" className="text-link how-card-link">
-                <BellRing size={14} /> Install and alert steps
-              </Link>
-            </div>
-          </div>
-          <div className="how-actions">
-            <Link to="/how-it-works" className="btn btn-outline">
-              How it works
-            </Link>
-            <Link to="/tonight#notices" className="btn btn-gold">
-              <Smartphone size={16} /> Install app and turn on alerts
-            </Link>
-          </div>
-        </div>
-      </section>
-
       <section className="section container">
         <div className="section-head">
           <div>
@@ -637,6 +624,60 @@ export default function Home() {
             </div>
           </div>
         )}
+      </section>
+
+      <section className="section container m3-home-section">
+        <div className="section-head compact">
+          <div>
+            <span className="section-kicker">
+              <Sparkles size={14} /> More ways on stage
+            </span>
+            <h2 className="display section-title">MORE WAYS TO PLAY</h2>
+          </div>
+        </div>
+        <div className="m3-home-grid">
+          <Link to="/tournaments" className="card card-hover m3-home-card">
+            <Trophy size={22} />
+            <strong>Weekend tournament</strong>
+            <small>8 songs. One bracket. Fans vote the winner.</small>
+            <span className="card-go">See tournaments <ArrowRight size={15} /></span>
+          </Link>
+          <Link to="/pro" className="card card-hover m3-home-card">
+            <Crown size={22} />
+            <strong>Creator Pro</strong>
+            <small>More songs, analytics, a custom profile and a verified badge.</small>
+            <span className="card-go">See Creator Pro <ArrowRight size={15} /></span>
+          </Link>
+          <div className="card card-hover m3-home-card">
+            <Sparkles size={22} />
+            <Link to="/wallet">
+              <strong>Tips, paid spotlight, wallet</strong>
+            </Link>
+            <small>Tip an artist you like. Tips never count as votes.</small>
+            <span className="card-go home-card-links">
+              <Link to="/wallet">Open wallet <ArrowRight size={15} /></Link>
+              <Link to="/pricing">See all pricing <ArrowRight size={15} /></Link>
+            </span>
+          </div>
+          <Link to="/sponsors" className="card card-hover m3-home-card">
+            <Megaphone size={22} />
+            <strong>Sponsor slots</strong>
+            <small>Put your brand on the stage. Sponsors never pick winners.</small>
+            <span className="card-go">Book a sponsor slot <ArrowRight size={15} /></span>
+          </Link>
+          <Link to="/fan-pass" className="card card-hover m3-home-card">
+            <Sparkles size={22} />
+            <strong>Fan Pass</strong>
+            <small>A PASS badge, the Fan Lounge and Finals Night predictions.</small>
+            <span className="card-go">See Fan Pass <ArrowRight size={15} /></span>
+          </Link>
+          <Link to="/rooms" className="card card-hover m3-home-card">
+            <Radio size={22} />
+            <strong>Battle rooms</strong>
+            <small>Run a battle night with your own name and logo.</small>
+            <span className="card-go">Open battle rooms <ArrowRight size={15} /></span>
+          </Link>
+        </div>
       </section>
 
       <ArtGallery />

@@ -6,7 +6,7 @@ import { STORE_FEES_DETAILS } from '../ruleCopy';
 const FEATURES = [
   { icon: <ShoppingBag size={18} />, title: 'Sell your own songs', body: 'List any active song on your profile with your own price.' },
   { icon: <WalletIcon size={18} />, title: 'You keep the sale', body: 'The artist keeps the sale money minus payment processor fees. No platform cut on song sales.' },
-  { icon: <BadgeCheck size={18} />, title: 'Wallet payouts', body: 'Song sales go to your wallet. Request a payout from the wallet. The stage team sends it by PayPal or Cash App after review and records the transfer reference.' },
+  { icon: <BadgeCheck size={18} />, title: 'Wallet payouts', body: 'Sales go to your wallet. Request a payout any time after the hold.' },
   { icon: <BarChart3 size={18} />, title: 'Creator analytics', body: 'See plays, votes, win rate, followers, tips, prizes, shares, clicks, and store sales for every song.' },
 ];
 
@@ -78,8 +78,7 @@ export default function StoreLanding() {
         )}
 
         <p className="field-hint">
-          <Check size={13} /> Artist Store never buys votes or wins. Battles stay one account, one blind vote. Artist Store is separate from Creator Pro.
-          Fan accounts are free to join, chat, and vote.
+          <Check size={13} /> Artist Store never buys votes or wins.
         </p>
       </div>
 

@@ -5,7 +5,7 @@ import { HttpError } from './errors.ts';
 // Share links track shares and clicks for creator analytics.
 // Every link points to /r/:code, counts a click, then sends the visitor to the page.
 
-export const SHARE_CHANNELS = ['tiktok', 'facebook', 'instagram', 'x', 'sms', 'copy'] as const;
+export const SHARE_CHANNELS = ['tiktok', 'facebook', 'instagram', 'x', 'sms', 'copy', 'challenge'] as const;
 
 function normalizeChannel(raw: unknown): string {
   const value = String(raw || 'copy').trim().toLowerCase();
@@ -19,7 +19,7 @@ function normalizeChannel(raw: unknown): string {
   };
   const channel = map[value] || value;
   if (!(SHARE_CHANNELS as readonly string[]).includes(channel)) {
-    throw new HttpError(400, 'Share channel must be TikTok, Facebook, Instagram, X, text, or copy link.');
+    throw new HttpError(400, 'Share channel must be TikTok, Facebook, Instagram, X, text, copy link, or challenge.');
   }
   return channel;
 }

@@ -160,7 +160,7 @@ app.get('/sponsor', (_req, res) => {
 });
 
 // Old rule links from an earlier menu: send them to the rules page.
-app.get(['/community-rules', '/chat-rules'], (_req, res) => {
+app.get(['/community', '/community-rules', '/chat-rules'], (_req, res) => {
   res.redirect(301, '/rules');
 });
 

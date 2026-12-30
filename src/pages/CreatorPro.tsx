@@ -52,7 +52,7 @@ interface Analytics {
 const BENEFITS = [
   { icon: <UploadCloud size={18} />, title: 'Up to 50 active songs', body: 'Free plan holds 5 active songs. Creator Pro holds 50.' },
   { icon: <Ticket size={18} />, title: '4 battle entries each month', body: 'Creator Pro includes 4 regular battle entries every month. Tournament entry is separate.' },
-  { icon: <BarChart3 size={18} />, title: 'Creator analytics', body: 'Plays, votes, win rate, followers, tips, prizes, shares, clicks, store sales, and per-song numbers.' },
+  { icon: <BarChart3 size={18} />, title: 'Creator analytics', body: 'See plays, votes, wins and more for every song.' },
   { icon: <Palette size={18} />, title: 'Custom profile', body: 'Pick your profile color and add a tagline on your creator page.' },
   { icon: <BadgeCheck size={18} />, title: 'Verified badge', body: 'A verified badge shows next to your name on profiles, songs, and battle rooms.' },
   { icon: <Crown size={18} />, title: 'Early tournament access', body: 'Enter the weekend tournament before free creators while early access is open.' },
@@ -283,8 +283,7 @@ export default function CreatorPro() {
             <Lock size={28} />
             <h3>Analytics are a Creator Pro or Artist Store feature</h3>
             <p>
-              Subscribe to Creator Pro or add Artist Store to see plays, votes, win rate, followers, tips, prizes, shares, clicks, and store sales for
-              every song. Artist Store is a separate add-on.{' '}
+              See plays, votes, wins and more for every song.{' '}
               <Link to="/pricing" className="text-link">
                 See all pricing
               </Link>
@@ -421,15 +420,20 @@ export default function CreatorPro() {
       <div className="notice notice-info">
         <Megaphone size={15} />
         <span>
-          <strong>Paid spotlight for creators:</strong> Paid spotlight is open to every creator. It is not part of Creator Pro. {PLACEMENT_RULE} Limit: one paid
-          spotlight booking per song and one paid spotlight booking per battle. A second booking for the same song or the same battle is blocked. Paid
-          spotlights cannot be booked after voting starts for that battle. A paid spotlight booked before voting starts may run during voting, but it cannot
-          be renewed, stacked, extended, or replaced during that battle.{' '}
+          Paid spotlight is open to every creator and never buys votes or wins.{' '}
           <Link to="/pricing" className="text-link">
             See all pricing
           </Link>
         </span>
       </div>
+      <details className="card closed-details">
+        <summary>Paid spotlight rules</summary>
+        <p>
+          Paid spotlight is not part of Creator Pro. {PLACEMENT_RULE} Limit: one paid spotlight booking per song and one paid spotlight booking per battle. A
+          second booking for the same song or the same battle is blocked. Paid spotlights cannot be booked after voting starts for that battle. A paid
+          spotlight booked before voting starts may run during voting, but it cannot be renewed, stacked, extended, or replaced during that battle.
+        </p>
+      </details>
 
       <div className="notice notice-gold">
         <Sparkles size={15} />

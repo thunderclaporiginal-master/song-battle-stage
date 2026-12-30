@@ -131,6 +131,7 @@ interface SideCardProps {
   onTick: (seconds: number) => void;
   onPlay: () => void;
   canPredict: boolean;
+  predictTitle?: string;
   predictionBusy: boolean;
   onPredict: () => void;
   hideActions?: boolean;
@@ -157,6 +158,7 @@ function SideCard({
   onTick,
   onPlay,
   canPredict,
+  predictTitle,
   predictionBusy,
   onPredict,
   hideActions = false,
@@ -241,7 +243,7 @@ function SideCard({
           className={`predict-btn ${called ? 'called' : ''}`}
           onClick={onPredict}
           disabled={!canPredict || predictionBusy || called}
-          title={!canPredict ? (locked ? 'Listen to both songs first to call the winner.' : 'Log in with Fan Pass access to predict') : undefined}
+          title={!canPredict ? (locked ? 'Listen to both songs first to call the winner.' : predictTitle) : undefined}
         >
           <Target size={14} />
           {called ? `You called Artist ${side} to win` : predictionBusy ? 'Saving call…' : `Call Artist ${side} to win`}
@@ -900,6 +902,11 @@ export default function BattleRoom() {
   const passBlocked = isLive && battle.requiresFanPass && (!user || !user.hasFanPass);
   // Calls use the same 20 second listen gate as votes: no call while the vote is locked.
   const canPredictBase = !!user && isLive && !battle.viewerVote && !passBlocked && remaining === 0;
+  const predictTitle = !user
+    ? 'Log in to call the winner.'
+    : battle.requiresFanPass && !user.hasFanPass
+      ? 'Fan Pass is required for Finals Night predictions.'
+      : undefined;
   const score = battle.score;
   const total = score?.total || 0;
   const aPct = total > 0 && score ? Math.round((score.a / total) * 100) : 50;
@@ -1006,6 +1013,7 @@ export default function BattleRoom() {
               onTick={(s) => tick('a', s)}
               onPlay={() => playBattleSong(battle.songA.id)}
               canPredict={canPredictBase}
+              predictTitle={predictTitle}
               predictionBusy={predicting === battle.songA.id}
               onPredict={() => predict('A')}
               hideActions={isAdmin}
@@ -1034,6 +1042,7 @@ export default function BattleRoom() {
               onTick={(s) => tick('b', s)}
               onPlay={() => playBattleSong(battle.songB.id)}
               canPredict={canPredictBase}
+              predictTitle={predictTitle}
               predictionBusy={predicting === battle.songB.id}
               onPredict={() => predict('B')}
               hideActions={isAdmin}

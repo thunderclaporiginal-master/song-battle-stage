@@ -3,7 +3,6 @@ import { Link } from 'react-router-dom';
 import { Award, Crown, Headphones, Sparkles, Trophy, Vote } from 'lucide-react';
 import { api, errorMessage, timeAgo } from '../api';
 import PageArt from '../components/PageArt';
-import { CATEGORIES_RULE } from '../ruleCopy';
 import type { LeaderboardData, LeaderRow } from '../types';
 
 function CreatorBoard({ title, subtitle, rows, icon }: { title: string; subtitle: string; rows: LeaderRow[]; icon: ReactNode }) {
@@ -128,13 +127,13 @@ export default function Leaderboards() {
           </span>
           <h2 className="display section-title">THE BOARDS</h2>
         </div>
-        <p className="section-sub">By genre, by category, top voter, and Best Ear. Every finished battle updates the boards automatically.</p>
+        <p className="section-sub">Every finished battle updates the boards automatically.</p>
         <PageArt name="boards" />
       </div>
 
       <div className="notice notice-info">
         <Sparkles size={15} />
-        <span>{CATEGORIES_RULE} The category boards use the same four labels as the upload gate.</span>
+        <span>Boards by genre, category, top voters and Best Ear.</span>
       </div>
 
       <div className="filter-block">

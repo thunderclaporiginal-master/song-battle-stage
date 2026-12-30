@@ -41,7 +41,7 @@ import {
 } from './engine.ts';
 import { blockUser, deleteChatMessage, listChatMessages, sendChatMessage, unblockUser } from './chat.ts';
 import { getStageBattle, getStageLive } from './stage.ts';
-import { getRewards } from './rewards.ts';
+import { getRewards, saveVoteStreak } from './rewards.ts';
 import { cancelQueue, enterMatchmaking, enterQuickBattle, getQueueStatus, QUEUE_MODES } from './matchmaking.ts';
 import {
   createChallenge,
@@ -508,6 +508,15 @@ api.get(
   requireAuth,
   ah((req, res) => {
     res.json({ rewards: getRewards(req.user.id) });
+  }),
+);
+
+api.post(
+  '/me/streak/save',
+  requireAuth,
+  ah((req, res) => {
+    const rewards = saveVoteStreak(req.user.id);
+    res.json({ rewards, user: safeUser(getUserById(req.user.id), true), message: 'Streak saved. Vote today to keep it going.' });
   }),
 );
 

@@ -4,7 +4,7 @@ import { CATEGORIES, GENRES, LISTEN_SECONDS_REQUIRED } from './config.ts';
 import { HttpError } from './errors.ts';
 import { runBattleFinalizedHook } from './hooks.ts';
 import { runNoticeDeliverHook } from './noticebus.ts';
-import { awardBadges, effectiveVoteStreak, getRewards, touchVoteStreak } from './rewards.ts';
+import { awardBadges, canSaveStreak, effectiveVoteStreak, getRewards, savableStreak, touchVoteStreak, votedToday } from './rewards.ts';
 import { publicLyrics } from '../shared/lyrics.ts';
 
 // Paid tournament fairness rules. Keep these in sync with src/ruleCopy.ts.
@@ -104,6 +104,9 @@ export function safeUser(user: any, self = false): any {
     bestEarTotal: user.best_ear_total || 0,
     voteStreak: effectiveVoteStreak(user),
     voteStreakBest: user.vote_streak_best || 0,
+    votedToday: votedToday(user),
+    canSaveStreak: canSaveStreak(user),
+    savableStreak: savableStreak(user),
     beltUntil: user.belt_until && user.belt_until > nowIso() ? user.belt_until : null,
     followers,
     songsCount,
@@ -867,6 +870,13 @@ export function finalizeBattle(battleId: number): any | null {
     } catch (err) {
       console.error('Badge award failed:', err);
     }
+  }
+  // Creator badges: first win and a 5-win streak, checked when a battle ends.
+  try {
+    const winningSong = db.prepare('SELECT creator_id FROM songs WHERE id = ?').get(result.winnerId) as any;
+    if (winningSong?.creator_id) awardBadges(winningSong.creator_id);
+  } catch (err) {
+    console.error('Creator badge award failed:', err);
   }
   broadcast(
     'battle:update',

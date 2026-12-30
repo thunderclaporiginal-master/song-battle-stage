@@ -403,7 +403,7 @@ export default function RoomDetail() {
             </span>
             <div className="room-brand-text">
               <span className="section-kicker">
-                <Radio size={14} /> White-label battle room · Host: {room.hostName}
+                <Radio size={14} /> Battle room · Host: {room.hostName}
               </span>
               <h1 className="display room-brand-title">{room.name}</h1>
               {room.tagline && <p className="room-tagline">{room.tagline}</p>}

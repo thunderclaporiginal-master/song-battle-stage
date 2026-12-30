@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { ArrowRight, BarChart3, Check, CreditCard, Image as ImageIcon, Radio, ShieldCheck, Sparkles } from 'lucide-react';
 import { api, errorMessage, formatCents } from '../api';
 import PageArt from '../components/PageArt';
-import { HOST_PRICE_RULE, ROOM_ENTRY_DETAILS, ROOM_RENT_RULE } from '../ruleCopy';
+import { HOST_PRICE_RULE, ROOM_ENTRY_DETAILS } from '../ruleCopy';
 import { useAuth } from '../auth';
 import { goToCheckout, isLocalTestMode, PayLegalLinks, usePaymentMode } from '../payments';
 import { GENRES } from '../types';
@@ -187,22 +187,18 @@ export default function Rooms() {
         <div className="section-head compact">
           <div>
             <span className="section-kicker">
-              <Radio size={14} /> White-label battle rooms
+              <Radio size={14} /> Battle rooms
             </span>
             <h1 className="display section-title">RENT YOUR OWN BATTLE ROOM</h1>
           </div>
-          <p className="section-sub">
-            Bars, schools, churches, radio shows, and creators rent a room with their own name, logo, genre rules, and entry price. You run the night. The
-            system automates battles, voting, reveal, chat, and the payout record. Host earnings wait 7 days before a payout request.
-          </p>
+          <p className="section-sub">Run a battle night with your own name, logo and rules. Fans join free.</p>
           <PageArt name="rooms" />
         </div>
 
         <div className="notice notice-info">
           <ShieldCheck size={15} />
           <span>
-            <strong>Free to fans:</strong> Public chat and voting are free for every account. The paid private room buys host controls only, not votes.
-            Hosts and admins cannot enter their own rooms. Hosts, moderators, and admins cannot vote in their own rooms and cannot remove a vote.
+            <strong>Free to fans:</strong> Fans chat and vote free. Hosts can't vote in their own rooms.
           </span>
         </div>
 
@@ -211,19 +207,16 @@ export default function Rooms() {
             <ShieldCheck size={14} /> Room rent{localTest ? ' (test mode)' : ''}
           </span>
           <p>
-            {ROOM_RENT_RULE}
+            Room rent is {fee} per {data?.days ?? 30} day{(data?.days ?? 30) === 1 ? '' : 's'}, paid by the host. Entry fees minus card fees go to the host.
             {localTest ? ' No real money moves yet.' : ''}
           </p>
-        </div>
-
-        <div className="notice notice-info">
-          <ShieldCheck size={15} />
-          <span>{HOST_PRICE_RULE}</span>
         </div>
 
         <details className="card stage4-card">
           <summary>Refund and payout details</summary>
           <p className="muted small">{ROOM_ENTRY_DETAILS}</p>
+          <p className="muted small">{HOST_PRICE_RULE}</p>
+          <p className="muted small">Host earnings wait 7 days before a payout request.</p>
         </details>
 
         {error && (
@@ -409,7 +402,7 @@ export default function Rooms() {
                 <div className="empty-state card">
                   <Radio size={28} />
                   <h3>No open rooms yet</h3>
-                  <p>{isAdmin ? 'No open rooms yet.' : 'Book the first white-label battle room. It appears here after review.'}</p>
+                  <p>{isAdmin ? 'No open rooms yet.' : 'Book the first battle room. It appears here after review.'}</p>
                   <div className="empty-actions">
                     {!isAdmin && (
                       <a href="#book-room" className="btn btn-gold">

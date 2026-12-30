@@ -20,7 +20,7 @@ import {
 import { api, errorMessage } from '../api';
 import PageArt from '../components/PageArt';
 import HookPicker from '../components/HookPicker';
-import { CATEGORY_GUIDE, CATEGORIES_RULE, UPLOAD_LIMITS } from '../ruleCopy';
+import { CATEGORY_GUIDE } from '../ruleCopy';
 import { useAuth } from '../auth';
 import { GENRES, type Song } from '../types';
 import { LABEL_OPTIONS, LABEL_QUESTION, LABEL_QUESTION_HINT, suggestedLabel } from '../../shared/labelHelper';
@@ -29,27 +29,20 @@ import { LABEL_OPTIONS, LABEL_QUESTION, LABEL_QUESTION_HINT, suggestedLabel } fr
 function UploadGateChecklist() {
   return (
     <div className="gate-checklist">
-      <strong>Upload gate checklist</strong>
+      <strong>Before you upload</strong>
       <ul>
+        <li>File: MP3, WAV or M4A, 20 seconds to 8 minutes, up to 20 MB.</li>
+        <li>Cover: JPG, PNG or WebP, up to 3 MB.</li>
+        <li>Pick your genre and your label: AI, Hybrid, AI-Assisted or Organic.</li>
+        <li>Upload only music you own or have rights to.</li>
         <li>
-          <strong>File type and size:</strong> {UPLOAD_LIMITS}
-        </li>
-        <li>
-          <strong>Preview:</strong> see your cover preview and check your title, genre, and lyrics before you send.
-        </li>
-        <li>
-          <strong>Genre matching:</strong> your song battles its own genre by default. Open Genre only happens when both songs choose it.
-        </li>
-        <li>
-          <strong>AI declaration:</strong> {CATEGORIES_RULE} {CATEGORY_GUIDE}
-        </li>
-        <li>
-          <strong>Rights:</strong> upload only songs, covers, and lyrics you own or have permission to use. No covers, remixes, or samples without a license.
-        </li>
-        <li>
-          <strong>Price after the first:</strong> First regular battle free, then $5.00 per battle. <Link to="/pricing" className="text-link">See all pricing</Link>
+          First regular battle free, then $5.00 per battle. <Link to="/pricing" className="text-link">See all pricing</Link>
         </li>
       </ul>
+      <details className="closed-details">
+        <summary>Label rules</summary>
+        <p className="field-hint">{CATEGORY_GUIDE}</p>
+      </details>
     </div>
   );
 }
@@ -328,7 +321,7 @@ export default function Upload() {
           </span>
           <span className="section-kicker">Creator studio</span>
           <h1 className="display">LOG IN TO UPLOAD A SONG</h1>
-          <p>Only creators can put songs on stage. Create a free account as a creator, or log in to your studio. Here is the gate before you sign up.</p>
+          <p>Only creators can put songs on stage. Create a free account as a creator, or log in to your studio. Here's what you need before you upload.</p>
           <UploadGateChecklist />
           <div className="gate-actions">
             <Link to="/login?next=%2Fupload" className="btn btn-gold btn-lg">
@@ -595,7 +588,10 @@ export default function Upload() {
                 <p>You must declare how this song was made. The label stays hidden from voters until they vote or the battle ends.</p>
               </div>
             </div>
-            <p className="field-hint">{CATEGORY_GUIDE}</p>
+            <details className="closed-details">
+              <summary>Label rules</summary>
+              <p className="field-hint">{CATEGORY_GUIDE}</p>
+            </details>
             <div className="label-helper">
               <p className="label-helper-question" id="label-helper-question">
                 {LABEL_QUESTION}
@@ -642,10 +638,6 @@ export default function Upload() {
                 <input type="checkbox" checked={declaration} onChange={(e) => setDeclaration(e.target.checked)} required />
                 <span>
                   <strong>I declare this category is accurate.</strong>
-                  <small>
-                    I understand that a wrong label can be corrected, the song hidden, entry fees and prizes forfeited, and repeat mislabels can close my
-                    creator account. Keep prompts, project files, stems, or session notes as proof; the stage may ask for them in a review.
-                  </small>
                 </span>
               </label>
             </div>
