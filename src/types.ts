@@ -517,6 +517,7 @@ export interface WalletData {
     prizesCents: number;
     entriesCents: number;
     minPayoutCents: number;
+    maturedPrizeCents?: number;
     platformFeePct: number;
     pendingHoldCents?: number;
     disputeHoldCents?: number;

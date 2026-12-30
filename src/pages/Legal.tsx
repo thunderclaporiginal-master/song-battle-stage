@@ -535,6 +535,7 @@ const DOCS: Record<LegalDoc, Doc> = {
           'Approved refunds return the full payment amount. We absorb the card fee. No card fee is taken from your refund.',
           'Approved refunds return to your card in 5 to 10 business days after approval. Your bank may add a short extra time.',
           'If you leave a battle queue before a match, your battle entry is refunded automatically. A free first battle comes back instead.',
+          'If a paid regular battle ends with zero valid votes, no winner is declared and each paying creator gets their full $5.00 battle entry refunded automatically to their card. If a creator used a free first battle or a Creator Pro battle credit, that credit is returned instead.',
           'If a paid tournament matchup is cancelled because it misses the 10 valid vote minimum after the one extension, every paid entry for that matchup is refunded in full. The matchup reruns only when both creators enter again.',
           'Our team reviews each refund request. You get a message with the decision.',
           'We may deny a refund in a case of clear abuse or fraud.',
@@ -604,7 +605,7 @@ const DOCS: Record<LegalDoc, Doc> = {
         title: '4. Prizes and payment',
         bullets: [
           PRIZE_FORMULA + ' ' + PRIZE_EXAMPLE + ' The prize pool and split are shown on the tournament page before you enter.',
-          'Prizes go to your wallet. New prize, tip, song sale, and room host earnings wait 7 days before a payout request. The minimum payout is $10.00. The stage team sends the payout through PayPal or Cash App after a wallet request, as described in the Terms of Service and on the Refunds page.',
+          'Prizes go to your wallet. New prize, tip, song sale, and room host earnings wait 7 days before a payout request. The minimum payout is $10.00 for tips, song sales, and room host earnings. Any tournament prize can be requested after the 7-day hold, even if it is under $10.00. The stage team sends the payout through PayPal or Cash App after a wallet request, as described in the Terms of Service and on the Refunds page.',
           'We may ask for identity checks before we pay a prize.',
           'We may withhold or take back a prize if we find fraud, fake votes, or a rule break.',
           'If a contest is cancelled before the first battle, entry fees are refunded.',

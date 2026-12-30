@@ -17,6 +17,18 @@ export const PORT = Number(process.env.PORT || 3001);
 export const APP_URL = process.env.APP_URL || process.env.RENDER_EXTERNAL_URL || `http://localhost:${PORT}`;
 export const JWT_SECRET = process.env.JWT_SECRET || 'song-battle-stage-local-dev-secret';
 export const IS_PROD = process.env.NODE_ENV === 'production';
+// The public live site never falls back to local test-card payments.
+const appHostname = (() => {
+  try {
+    return new URL(APP_URL).hostname.toLowerCase();
+  } catch {
+    return '';
+  }
+})();
+export const LIVE_SITE =
+  process.env.SBS_LIVE_SITE === '1' ||
+  /(^|\.)songfaceoff\.com$/i.test(appHostname) ||
+  (IS_PROD && !!appHostname && !/^(localhost|127\.0\.0\.1|\[::1\])$/.test(appHostname));
 // Demo quick-login accounts (with passwords shown) are for local use and staging only.
 // They are off in production unless SBS_DEMO_LOGIN=1 is set on purpose.
 export const DEMO_LOGIN = process.env.SBS_DEMO_LOGIN ? process.env.SBS_DEMO_LOGIN === '1' : !IS_PROD;

@@ -239,22 +239,26 @@ export function getBestEarWeekly(weekStartIso: string, weekEndIso: string, limit
   return [...map.values()]
     .filter((m) => m.total > 0)
     .sort((a, b) => b.points - a.points || b.correct - a.correct || a.userId - b.userId)
+    .map((m) => ({
+      m,
+      user: db
+        .prepare('SELECT id, name, handle, accent_color, avatar_url, suspended, email FROM users WHERE id = ?')
+        .get(m.userId) as any,
+    }))
+    .filter(({ user }) => !!user && !user.suspended && !String(user.email || '').toLowerCase().endsWith('@deleted.invalid'))
     .slice(0, Math.min(Math.max(limit, 1), 50))
-    .map((m, i) => {
-      const user = db.prepare('SELECT id, name, handle, accent_color, avatar_url FROM users WHERE id = ?').get(m.userId) as any;
-      return {
-        rank: i + 1,
-        userId: m.userId,
-        name: user?.name || 'Fan',
-        handle: user?.handle || '',
-        accentColor: user?.accent_color || '#f5b942',
-        avatarUrl: user?.avatar_url || '',
-        bestEarPoints: m.points,
-        correct: m.correct,
-        total: m.total,
-        accuracy: m.total > 0 ? Math.round((m.correct / m.total) * 100) : 0,
-      };
-    });
+    .map(({ m, user }, i) => ({
+      rank: i + 1,
+      userId: m.userId,
+      name: user.name || 'Fan',
+      handle: user.handle || '',
+      accentColor: user.accent_color || '#f5b942',
+      avatarUrl: user.avatar_url || '',
+      bestEarPoints: m.points,
+      correct: m.correct,
+      total: m.total,
+      accuracy: m.total > 0 ? Math.round((m.correct / m.total) * 100) : 0,
+    }));
 }
 
 // At each new Central week, crown the previous week's #1 on the Best Ear board.

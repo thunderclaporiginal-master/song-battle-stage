@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import type { Request, Response } from 'express';
 import Stripe from 'stripe';
 import { db, nowIso, parseJson } from './db.ts';
-import { APP_URL, STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET } from './config.ts';
+import { APP_URL, LIVE_SITE, STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET } from './config.ts';
 import { HttpError } from './errors.ts';
 import { handleStripeDisputeEvent } from './disputes.ts';
 import { runStripeRefundHook } from './hooks.ts';
@@ -31,6 +31,9 @@ export function stripeClient(): Stripe | null {
 
 export function stripePaymentMode(): 'test' | 'stripe-test' | 'live' {
   if (/^(sk|rk)_live_/.test(STRIPE_SECRET_KEY)) return 'live';
+  // The live site stays in live mode even when the key is missing. Paid purchases are
+  // then turned off on the server instead of falling back to test cards.
+  if (LIVE_SITE) return 'live';
   if (/^(sk|rk)_test_/.test(STRIPE_SECRET_KEY)) return 'stripe-test';
   return 'test';
 }
@@ -327,7 +330,7 @@ export async function fulfillStripePayment(
 // ---------------------------------------------------------------------------
 // Stripe webhook events
 // ---------------------------------------------------------------------------
-async function handleStripeEvent(event: Stripe.Event): Promise<void> {
+async function processStripeEvent(event: Stripe.Event): Promise<void> {
   if (event.type === 'checkout.session.completed' || event.type === 'checkout.session.async_payment_succeeded') {
     const session = event.data.object as Stripe.Checkout.Session;
     const paymentId = Number(session.metadata?.paymentId || 0);
@@ -382,6 +385,28 @@ async function handleStripeEvent(event: Stripe.Event): Promise<void> {
       status: String(refundObj.status || ''),
       metadata: refundObj.metadata && typeof refundObj.metadata === 'object' ? refundObj.metadata : {},
     });
+  }
+}
+
+// Stripe can deliver the same webhook event more than once. Record the event id first so
+// every handler (renewals, checkout, refunds, disputes, cancellations) runs at most once.
+// If handling fails, release the id so Stripe can retry.
+async function handleStripeEvent(event: Stripe.Event): Promise<void> {
+  const eventId = String(event.id || '').trim();
+  if (eventId) {
+    const claimed = db
+      .prepare('INSERT OR IGNORE INTO stripe_events (event_id, type, created_at) VALUES (?, ?, ?)')
+      .run(eventId, String(event.type || ''), nowIso()).changes;
+    if (!claimed) {
+      console.log(`Stripe webhook duplicate skipped: ${event.type} ${eventId}`);
+      return;
+    }
+  }
+  try {
+    await processStripeEvent(event);
+  } catch (err) {
+    if (eventId) db.prepare('DELETE FROM stripe_events WHERE event_id = ?').run(eventId);
+    throw err;
   }
 }
 

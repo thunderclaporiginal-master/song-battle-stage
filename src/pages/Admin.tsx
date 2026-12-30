@@ -1019,15 +1019,16 @@ function BackupCard() {
   }
 
   const backups: Array<{ name: string; date: string; size: number }> = data?.backups || [];
+  const uploadBackups: Array<{ name: string; date: string; size: number }> = data?.uploadBackups || [];
 
   return (
     <div className="card" style={{ padding: 20, maxWidth: 620 }}>
       <h3 className="display" style={{ fontSize: '1.5rem', marginBottom: 8 }}>
-        DAILY DATABASE BACKUP
+        DAILY BACKUP
       </h3>
       <p className="muted small">
-        A copy of the database is saved once a day in a private GitHub repo, off this server. The last {data?.keepDays ?? 14} days
-        are kept. Old copies are removed by themselves.
+        A copy of the database, plus the uploaded songs and covers, is saved once a day in a private GitHub repo, off this server.
+        The last {data?.keepDays ?? 14} days are kept. Old copies are removed by themselves.
       </p>
       {data && !data.configured && (
         <div className="notice notice-info" style={{ margin: '12px 0' }}>
@@ -1055,7 +1056,15 @@ function BackupCard() {
             <div key={b.name} className="notice notice-info">
               <Database size={15} />
               <span>
-                <strong>{b.date}</strong> · {(b.size / 1024).toFixed(0)} KB
+                <strong>Database {b.date}</strong> · {(b.size / 1024).toFixed(0)} KB
+              </span>
+            </div>
+          ))}
+          {uploadBackups.map((b) => (
+            <div key={b.name} className="notice notice-info">
+              <Database size={15} />
+              <span>
+                <strong>Uploads {b.date}</strong> · {(b.size / 1024).toFixed(0)} KB
               </span>
             </div>
           ))}

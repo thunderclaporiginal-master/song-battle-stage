@@ -8,7 +8,7 @@ import { Resvg } from '@resvg/resvg-js';
 import { ROOT, UPLOAD_DIR } from './config.ts';
 import { db, nowIso } from './db.ts';
 import { HttpError } from './errors.ts';
-import { modeLabel } from './engine.ts';
+import { isDeletedUser, modeLabel } from './engine.ts';
 import { addBattleFinalizedHook } from './hooks.ts';
 
 // Stage 5: share cards (1200x630 PNG) and short clips (720x1280 MP4) for
@@ -186,6 +186,10 @@ function getUserRow(id: number): any {
   return db.prepare('SELECT * FROM users WHERE id = ?').get(id) as any;
 }
 
+function publicName(user: any, fallback: string): string {
+  return user && !isDeletedUser(user) && user.name ? user.name : fallback;
+}
+
 function songTitleFor(id: number | null | undefined): any {
   if (!id) return null;
   return db.prepare('SELECT * FROM songs WHERE id = ?').get(id) as any;
@@ -236,8 +240,8 @@ export function buildShareCardData(rawType: string, rawId: number, host = ''): S
     const marginText = gap > 0 ? `won by ${gap} vote${gap === 1 ? '' : 's'}` : 'tied vote, draw';
     const labelA = songA?.category || 'label hidden';
     const labelB = songB?.category || 'label hidden';
-    const artistA = creatorA?.name || 'Artist';
-    const artistB = creatorB?.name || 'Artist';
+    const artistA = publicName(creatorA, 'Artist');
+    const artistB = publicName(creatorB, 'Artist');
     const hookA = Math.max(0, Number(songA?.hook_start_sec) || 0);
     const hookB = Math.max(0, Number(songB?.hook_start_sec) || 0);
     const storySongA: BattleStorySong = {
@@ -278,12 +282,13 @@ export function buildShareCardData(rawType: string, rawId: number, host = ''): S
           tieBreak: null,
         }
       : undefined;
+    const winnerName = publicName(winnerCreator, 'Artist');
     return {
       kind: 'battle',
       title: winner ? winner.title : title,
-      subtitle: winner ? `Winner · ${winnerCreator?.name || 'Artist'}` : title,
+      subtitle: winner ? `Winner · ${winnerName}` : title,
       details: [
-        winner ? `“${winner.title}” by ${winnerCreator?.name || 'Artist'} won ${title}.` : title,
+        winner ? `“${winner.title}” by ${winnerName} won ${title}.` : title,
         `${marginText} · A: ${labelA} (${artistA}) vs B: ${labelB} (${artistB})`,
         `${genre || 'Battle'} · ${votes} vote${votes === 1 ? '' : 's'} cast`,
       ],
@@ -298,9 +303,9 @@ export function buildShareCardData(rawType: string, rawId: number, host = ''): S
       hookStarts: [hookA, hookB],
       story,
       host: hostText,
-      previewTitle: winner ? `“${winner.title}” by ${winnerCreator?.name || 'Artist'} won ${title}` : `${title} · Song Face-Off`,
+      previewTitle: winner ? `“${winner.title}” by ${winnerName} won ${title}` : `${title} · Song Face-Off`,
       previewDescription: winner
-        ? `Winner of ${title}: “${winner.title}” by ${winnerCreator?.name || 'Artist'} ${marginText}. A: ${labelA} (${artistA}) vs B: ${labelB} (${artistB}). Hear both songs and vote in the next battle.`
+        ? `Winner of ${title}: “${winner.title}” by ${winnerName} ${marginText}. A: ${labelA} (${artistA}) vs B: ${labelB} (${artistB}). Hear both songs and vote in the next battle.`
         : 'Blind song battle on Song Face-Off.',
     };
   }
@@ -309,6 +314,8 @@ export function buildShareCardData(rawType: string, rawId: number, host = ''): S
     const song = songTitleFor(id);
     if (!song || song.status !== 'active') throw new HttpError(404, 'Song not found.');
     const creator = getUserRow(song.creator_id);
+    const creatorName = publicName(creator, 'Artist');
+    const songCreatorLabel = publicName(creator, 'the artist');
     // A song card shared while its song is in a live blind battle stays blind too.
     const blindNow = !!db
       .prepare("SELECT 1 FROM battles WHERE status = 'live' AND (song_a_id = ? OR song_b_id = ?) LIMIT 1")
@@ -316,10 +323,10 @@ export function buildShareCardData(rawType: string, rawId: number, host = ''): S
     return {
       kind: 'song',
       title: song.title,
-      subtitle: blindNow ? 'Artist hidden until the reveal' : `by ${creator?.name || 'Artist'}`,
+      subtitle: blindNow ? 'Artist hidden until the reveal' : `by ${creatorName}`,
       details: blindNow
         ? [song.genre, 'In a live blind battle. Listen, vote, and watch the reveal.']
-        : [`${song.genre} · ${song.category}`, `On ${creator?.name || 'the artist'}'s profile. Listen, vote, and share.`],
+        : [`${song.genre} · ${song.category}`, `On ${songCreatorLabel}'s profile. Listen, vote, and share.`],
       statusLabel: 'SONG',
       accent: '#f5b942',
       live: false,
@@ -329,7 +336,7 @@ export function buildShareCardData(rawType: string, rawId: number, host = ''): S
       sideBLabel: '',
       audioUrls: song.audio_url ? [song.audio_url] : [],
       host: hostText,
-      previewTitle: blindNow ? `“${song.title}” on Song Face-Off` : `“${song.title}” by ${creator?.name || 'Artist'}`,
+      previewTitle: blindNow ? `“${song.title}” on Song Face-Off` : `“${song.title}” by ${creatorName}`,
       previewDescription: blindNow
         ? `${song.genre}. Listen to “${song.title}” on Song Face-Off.`
         : `${song.genre} · ${song.category}. Listen to “${song.title}” on Song Face-Off.`,
@@ -338,7 +345,7 @@ export function buildShareCardData(rawType: string, rawId: number, host = ''): S
 
   if (type === 'profile' || type === 'artist' || type === 'user') {
     const user = getUserRow(id);
-    if (!user) throw new HttpError(404, 'Artist profile not found.');
+    if (!user || isDeletedUser(user)) throw new HttpError(404, 'Artist profile not found.');
     const followers = (db.prepare('SELECT COUNT(*) AS c FROM follows WHERE creator_id = ?').get(user.id) as any).c || 0;
     const songs = db.prepare("SELECT * FROM songs WHERE creator_id = ? AND status = 'active' ORDER BY wins DESC, plays DESC, id DESC").all(user.id) as any[];
     const top = songs[0] || null;

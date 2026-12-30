@@ -9,6 +9,7 @@ import {
   finalizeExpiredBattles,
   getBattleDetail,
   getUserById,
+  isDeletedUser,
   listBattles,
   modeLabel,
   notify,
@@ -23,7 +24,7 @@ function liveBattleForSong(songId: number): any {
 }
 
 function publicUser(user: any): any {
-  if (!user) return null;
+  if (!user || isDeletedUser(user)) return null;
   return {
     id: user.id,
     name: user.name,
@@ -68,6 +69,7 @@ function serializeChampion(row: any): any {
   if (!row) return null;
   if (songInLiveBattle(row.song_id)) return null;
   const user = getUserById(row.user_id);
+  if (!user || isDeletedUser(user)) return null;
   const song = db.prepare('SELECT * FROM songs WHERE id = ?').get(row.song_id) as any;
   return {
     id: row.id,
@@ -465,7 +467,7 @@ function buildLeaders(finished: any[], opts: { genre?: string | null; category?:
     .sort((a, b) => b.score - a.score || b.wins - a.wins || a.userId - b.userId)
     .map((s) => ({ s, user: getUserById(s.userId) }))
     // Admin accounts run the site. They stay off public creator lists.
-    .filter(({ user }) => !!user && user.role !== 'admin')
+    .filter(({ user }) => !!user && user.role !== 'admin' && !isDeletedUser(user))
     .slice(0, opts.limit)
     .map(({ s, user }, index) => ({
       rank: index + 1,
@@ -506,7 +508,8 @@ export function getLeaderboards(input: { genre?: string | null; category?: strin
                 (SELECT COUNT(*) FROM votes v WHERE v.user_id = u.id) AS votes_cast,
                 (SELECT COUNT(*) FROM predictions p WHERE p.user_id = u.id AND p.correct = 1) AS correct_calls
          FROM users u
-         WHERE u.role != 'admin' AND (u.voter_points > 0 OR EXISTS (SELECT 1 FROM votes v WHERE v.user_id = u.id))
+         WHERE u.role != 'admin' AND u.suspended = 0 AND u.email NOT LIKE '%@deleted.invalid'
+           AND (u.voter_points > 0 OR EXISTS (SELECT 1 FROM votes v WHERE v.user_id = u.id))
          ORDER BY u.voter_points DESC, votes_cast DESC, u.id ASC LIMIT ?`,
       )
       .all(limit) as any[]
@@ -526,7 +529,7 @@ export function getLeaderboards(input: { genre?: string | null; category?: strin
     db
       .prepare(
         `SELECT u.id, u.name, u.handle, u.accent_color, u.avatar_url, u.best_ear_points, u.best_ear_correct, u.best_ear_total
-         FROM users u WHERE u.role != 'admin' AND u.best_ear_total > 0
+         FROM users u WHERE u.role != 'admin' AND u.suspended = 0 AND u.email NOT LIKE '%@deleted.invalid' AND u.best_ear_total > 0
          ORDER BY u.best_ear_points DESC, (CAST(u.best_ear_correct AS REAL) / u.best_ear_total) DESC, u.id ASC LIMIT ?`,
       )
       .all(limit) as any[]
@@ -549,8 +552,10 @@ export function getLeaderboards(input: { genre?: string | null; category?: strin
   const prevWeek = previousCentralWeekRange();
   const bestEarsWeekly = getBestEarWeekly(week.startIso, week.endIso, limit);
   const weeklyWinnerRow = db.prepare('SELECT * FROM weekly_best_ear WHERE week_start = ?').get(prevWeek.key) as any;
-  const weeklyWinnerUser = weeklyWinnerRow ? (db.prepare('SELECT id, name, handle FROM users WHERE id = ?').get(weeklyWinnerRow.user_id) as any) : null;
-  const weeklyWinner = weeklyWinnerRow && weeklyWinnerUser
+  const weeklyWinnerUser = weeklyWinnerRow
+    ? (db.prepare('SELECT id, name, handle, suspended, email FROM users WHERE id = ?').get(weeklyWinnerRow.user_id) as any)
+    : null;
+  const weeklyWinner = weeklyWinnerRow && weeklyWinnerUser && !weeklyWinnerUser.suspended && !isDeletedUser(weeklyWinnerUser)
     ? {
         week: weeklyWinnerRow.week_start,
         userId: weeklyWinnerRow.user_id,
@@ -620,7 +625,7 @@ export function getGenresOverview(): any {
     const creatorsCount = (
       db
         .prepare(
-          "SELECT COUNT(DISTINCT s.creator_id) AS c FROM songs s JOIN users u ON u.id = s.creator_id WHERE s.status = 'active' AND s.genre = ? AND u.role != 'admin'",
+          "SELECT COUNT(DISTINCT s.creator_id) AS c FROM songs s JOIN users u ON u.id = s.creator_id WHERE s.status = 'active' AND s.genre = ? AND u.role != 'admin' AND u.suspended = 0",
         )
         .get(genre) as any
     ).c;
@@ -682,7 +687,7 @@ export function getGenrePage(rawSlug: string): any {
   const creatorsCount = (
     db
       .prepare(
-        "SELECT COUNT(DISTINCT s.creator_id) AS c FROM songs s JOIN users u ON u.id = s.creator_id WHERE s.status = 'active' AND s.genre = ? AND u.role != 'admin'",
+        "SELECT COUNT(DISTINCT s.creator_id) AS c FROM songs s JOIN users u ON u.id = s.creator_id WHERE s.status = 'active' AND s.genre = ? AND u.role != 'admin' AND u.suspended = 0",
       )
       .get(genre) as any
   ).c;

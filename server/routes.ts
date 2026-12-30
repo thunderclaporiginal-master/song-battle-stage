@@ -7,7 +7,7 @@ import path from 'node:path';
 import { parseBuffer } from 'music-metadata';
 import { db, nowIso } from './db.ts';
 import { stageTickAgeSeconds } from './heartbeat.ts';
-import { AUDIO_MAX_BYTES, ADMIN_EMAIL, CATEGORIES, DATA_DIR, GENRES, JWT_SECRET, ROOT, UPLOAD_LIMITS, AUDIO_MIN_SECONDS, AUDIO_MAX_SECONDS } from './config.ts';
+import { AUDIO_MAX_BYTES, ADMIN_EMAIL, CATEGORIES, DATA_DIR, GENRES, JWT_SECRET, LIVE_SITE, ROOT, UPLOAD_LIMITS, AUDIO_MIN_SECONDS, AUDIO_MAX_SECONDS } from './config.ts';
 import { attachUser, requireAuth, requireRole, signToken, type AuthedRequest } from './auth.ts';
 import { HttpError } from './errors.ts';
 import { ageFromBirthdate, MIN_AGE_TO_JOIN, parseBirthdate } from './age.ts';
@@ -59,7 +59,7 @@ import {
   toggleFollow,
 } from './social.ts';
 import { createReport, getAdminQueue, resolveReport } from './moderation.ts';
-import { backupConfigured, backupRepo, listBackups, runDatabaseBackup } from './backup.ts';
+import { backupConfigured, backupRepo, listBackups, listUploadBackups, runFullBackup } from './backup.ts';
 import { getCopyrightAgent, setCopyrightAgent } from './settings.ts';
 import {
   bookFeaturedSlot,
@@ -211,6 +211,17 @@ async function payRoute(
 ): Promise<void> {
   const input = { ...(opts.input ?? (req.body || {})) };
   const statusFor = (result: any) => (typeof opts.status === 'function' ? opts.status(result) : opts.status ?? 201);
+  if (LIVE_SITE && !stripeConfigured()) {
+    // Live site with no Stripe key: free items still work, paid purchases are turned off.
+    const runInput = { ...input };
+    delete runInput.cardNumber;
+    const captured = captureCheckoutSpec(() => opts.run(runInput));
+    if (!captured.spec) {
+      res.status(statusFor(captured.result)).json({ ...((captured.result as any) || {}), paymentMode: paymentsMode() });
+      return;
+    }
+    throw new HttpError(503, 'Card payments are temporarily unavailable. Please try again later.');
+  }
   if (stripeConfigured()) {
     const runInput = { ...input };
     delete runInput.cardNumber;
@@ -2062,6 +2073,7 @@ api.get(
   requireRole('admin'),
   ah(async (_req, res) => {
     let backups: any[] = [];
+    let uploadBackups: any[] = [];
     let error = '';
     if (backupConfigured()) {
       try {
@@ -2069,8 +2081,13 @@ api.get(
       } catch (err: any) {
         error = String(err?.message || 'Could not list backups.').slice(0, 200);
       }
+      try {
+        uploadBackups = await listUploadBackups();
+      } catch (err: any) {
+        error = error || String(err?.message || 'Could not list upload backups.').slice(0, 200);
+      }
     }
-    res.json({ configured: backupConfigured(), repo: backupRepo(), keepDays: 14, backups, error });
+    res.json({ configured: backupConfigured(), repo: backupRepo(), keepDays: 14, backups, uploadBackups, error });
   }),
 );
 
@@ -2078,7 +2095,7 @@ api.post(
   '/admin/backup/run',
   requireRole('admin'),
   ah(async (_req, res) => {
-    const result = await runDatabaseBackup('manual');
+    const result = await runFullBackup('manual');
     if (!result.ok) throw new HttpError(503, result.message);
     res.json(result);
   }),
@@ -2090,7 +2107,7 @@ api.get('/health', (_req, res) => {
     time: nowIso(),
     demoLogin: DEMO_LOGIN,
     paymentMode: paymentsMode(),
-    stripeMode: stripeConfigured() ? (paymentsMode() === 'live' ? 'stripe-live' : 'stripe-test') : 'local-test',
+    stripeMode: stripeConfigured() ? (paymentsMode() === 'live' ? 'stripe-live' : 'stripe-test') : LIVE_SITE ? 'disabled' : 'local-test',
     // Age of the last stage clock run. A monitor can alert if this keeps growing.
     clockAgeSeconds: stageTickAgeSeconds(),
   });

@@ -5,7 +5,7 @@ import { api, errorMessage, formatCents } from '../api';
 import PageArt from '../components/PageArt';
 import { usePaymentMode } from '../payments';
 import { useAuth } from '../auth';
-import { BATTLE_WINDOW_RULE, BRACKET_RULE, PRIZE_EXAMPLE, PRIZE_FORMULA, QUORUM_RULE, TIE_RULE, TOURNAMENT_VOTE_RULE } from '../ruleCopy';
+import { BATTLE_WINDOW_RULE, BRACKET_RULE, PAYOUT_PROCESS_RULE, PRIZE_EXAMPLE, PRIZE_FORMULA, QUORUM_RULE, TIE_RULE, TOURNAMENT_VOTE_RULE } from '../ruleCopy';
 import type { Tournament } from '../types';
 
 function startLabel(t: Tournament): string {
@@ -123,7 +123,8 @@ export default function Tournaments() {
       <div className="notice notice-gold">
         <Trophy size={15} />
         <span>
-          Champion takes 70% and runner-up 30% of the prize pool after fees.{' '}
+          Champion takes 70% and runner-up 30% of the prize pool after fees. Any tournament prize can be requested after the 7-day
+          hold, even if it is under $10.00.{' '}
           <Link to="/contest-rules" className="text-link">
             Full rules
           </Link>
@@ -138,6 +139,7 @@ export default function Tournaments() {
         <p>
           {PRIZE_FORMULA} {PRIZE_EXAMPLE} {BRACKET_RULE} {QUORUM_RULE} {BATTLE_WINDOW_RULE} {TOURNAMENT_VOTE_RULE} {TIE_RULE}
         </p>
+        <p>{PAYOUT_PROCESS_RULE}</p>
       </details>
 
       <div className="chip-row">

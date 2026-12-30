@@ -338,6 +338,11 @@ CREATE TABLE IF NOT EXISTS refunds (
   resolved_by INTEGER
 );
 CREATE INDEX IF NOT EXISTS idx_refunds_status ON refunds(status, id);
+CREATE TABLE IF NOT EXISTS stripe_events (
+  event_id TEXT PRIMARY KEY,
+  type TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS store_purchases (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   song_id INTEGER NOT NULL,

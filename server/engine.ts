@@ -76,8 +76,14 @@ export function getUserByEmail(email: string): any {
   return db.prepare('SELECT * FROM users WHERE lower(email) = lower(?)').get(email);
 }
 
+// Deleted accounts keep only an anonymized row for records. They never appear in public data.
+export function isDeletedUser(user: any): boolean {
+  if (!user) return false;
+  return String(user.email || '').toLowerCase().endsWith('@deleted.invalid') || user.suspended_reason === 'Account deleted by admin.';
+}
+
 export function safeUser(user: any, self = false): any {
-  if (!user) return null;
+  if (!user || isDeletedUser(user)) return null;
   const followers = (db.prepare('SELECT COUNT(*) AS c FROM follows WHERE creator_id = ?').get(user.id) as any).c;
   const songsCount = (db.prepare("SELECT COUNT(*) AS c FROM songs WHERE creator_id = ? AND status = 'active'").get(user.id) as any).c;
   const pro = isPro(user);
@@ -167,7 +173,7 @@ export function serializeSong(song: any, creator?: any, includeCreator = true): 
     createdAt: song.created_at,
   };
   if (includeCreator) {
-    out.creatorId = song.creator_id;
+    out.creatorId = isDeletedUser(creator) ? null : song.creator_id;
     if (creator) out.creator = safeUser(creator);
   }
   return out;
@@ -1144,7 +1150,7 @@ function liveBattleSongIds(): Set<number> {
 
 export function getCreatorProfile(userId: number, viewerId: number | null, viewerIsAdmin = false): any {
   const user = getUserById(userId);
-  if (!user) throw new HttpError(404, 'Creator not found.');
+  if (!user || isDeletedUser(user)) throw new HttpError(404, 'Creator not found.');
   // Only the account owner and the admin see plan, wallet, earnings and streak-save details.
   const privileged = viewerId === userId || viewerIsAdmin;
   const allSongs = db.prepare("SELECT * FROM songs WHERE creator_id = ? AND status = 'active' ORDER BY created_at DESC").all(userId) as any[];

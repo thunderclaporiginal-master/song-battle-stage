@@ -474,7 +474,8 @@ export default function Wallet() {
                   <input type="text" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} aria-label="Payout amount in dollars" />
                   <small className="field-hint">
                     Available now: {formatCents(data.availableCents ?? data.balanceCents)} · On {s?.payoutHoldDays ?? 7}-day hold: {formatCents(s?.pendingHoldCents || 0)}
-                    {s?.disputeHoldCents ? ` · Card dispute hold: ${formatCents(s.disputeHoldCents)}` : ''} · Minimum {formatCents(s?.minPayoutCents || 1000)}
+                    {s?.disputeHoldCents ? ` · Card dispute hold: ${formatCents(s.disputeHoldCents)}` : ''} · Minimum {formatCents(s?.minPayoutCents || 1000)} (waived for tournament prizes after the {s?.payoutHoldDays ?? 7}-day hold)
+                    {s?.maturedPrizeCents ? ` · Tournament prizes ready to withdraw: ${formatCents(s.maturedPrizeCents)}` : ''}
                   </small>
                 </label>
                 <label className="field">

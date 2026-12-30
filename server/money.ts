@@ -11,6 +11,7 @@ import {
   TEST_CARD_OK,
   TEST_CARD_DECLINE,
   STRIPE_SECRET_KEY,
+  LIVE_SITE,
 } from './config.ts';
 import { HttpError } from './errors.ts';
 import { requireAdult } from './age.ts';
@@ -27,7 +28,7 @@ import {
 } from './checkout.ts';
 import { activeDisputeHoldCents, listStripeDisputes } from './disputes.ts';
 import { broadcast, userRoom } from './bus.ts';
-import { createBattle, finalizeExpiredBattles, getUserById, isFanPass, isPro, isStoreActive, notify, serializeSong } from './engine.ts';
+import { createBattle, finalizeExpiredBattles, getUserById, isDeletedUser, isFanPass, isPro, isStoreActive, notify, serializeSong } from './engine.ts';
 import { setBattleFinalizedHook, setStripeRefundHook } from './hooks.ts';
 
 // ---------------------------------------------------------------------------
@@ -195,6 +196,9 @@ export function paymentsMode(): 'test' | 'stripe-test' | 'live' {
 // Local test mode (no Stripe key) is the only mode that takes a test card number.
 // With a Stripe key, every charge goes through Stripe Checkout.
 function assertLocalTestMode(): void {
+  if (LIVE_SITE) {
+    throw new HttpError(503, 'Card payments are temporarily unavailable. Please try again later.');
+  }
   if (STRIPE_SECRET_KEY && !getFulfillPaymentId()) {
     throw new HttpError(409, 'Use the secure Stripe Checkout page to pay. Card numbers are never sent to this server.');
   }
@@ -721,19 +725,27 @@ export function markBattleEntryMatched(paymentId: number | null | undefined, bat
   db.prepare('UPDATE payments SET meta = ? WHERE id = ?').run(JSON.stringify(meta), payment.id);
 }
 
-// Automatic test-mode refund when a creator leaves the queue before a match starts.
-export function refundBattleEntryPayment(paymentId: number | null | undefined, reason: string): number {
+// Automatic refund when a creator leaves the queue before a match starts, or when a paid
+// regular battle ends with zero valid votes (afterBattle: true). Free battle credits come back.
+export function refundBattleEntryPayment(
+  paymentId: number | null | undefined,
+  reason: string,
+  opts: { afterBattle?: boolean } = {},
+): number {
   if (!paymentId) return 0;
   const tx = db.transaction(() => {
     const payment = getPaymentRow(Number(paymentId));
     if (!payment || payment.status !== 'paid' || payment.purpose !== 'battle_entry') return 0;
     const meta = parseJson<Record<string, any>>(payment.meta, {});
-    if (meta.battleId) return 0;
+    if (meta.battleId && !opts.afterBattle) return 0;
     const now = nowIso();
     // A free first battle or a Creator Pro monthly battle has no money to refund. Give the battle back instead.
     if ((meta.freeBattle || meta.proFree) && (payment.amount_cents || 0) === 0) {
-      if (meta.stage !== 'queued') return 0;
-      db.prepare('UPDATE payments SET meta = ? WHERE id = ?').run(JSON.stringify({ ...meta, stage: 'cancelled', cancelledAt: now }), payment.id);
+      if (meta.stage !== 'queued' && !(opts.afterBattle && meta.stage === 'matched')) return 0;
+      db.prepare('UPDATE payments SET meta = ? WHERE id = ?').run(
+        JSON.stringify({ ...meta, stage: 'cancelled', cancelledAt: now, refundReason: reason }),
+        payment.id,
+      );
       notify(
         payment.user_id,
         'refund_update',
@@ -769,6 +781,25 @@ export function refundBattleEntryPayment(paymentId: number | null | undefined, r
     return refundCents;
   });
   return tx();
+}
+
+// A paid regular battle (not a tournament or room battle) that ends with zero valid votes
+// refunds each paying creator's entry to the card, or returns the free battle credit.
+export function refundZeroVoteBattleEntries(battleId: number): number {
+  const b = db.prepare('SELECT * FROM battles WHERE id = ?').get(battleId) as any;
+  if (!b || b.tournament_id || b.room_id) return 0;
+  if (b.status !== 'finished' || b.winner_song_id) return 0;
+  const votes = (db.prepare('SELECT COUNT(*) AS c FROM votes WHERE battle_id = ?').get(b.id) as any).c || 0;
+  if (votes > 0) return 0;
+  const rows = db.prepare("SELECT id, meta FROM payments WHERE purpose = 'battle_entry' AND status = 'paid'").all() as any[];
+  let handled = 0;
+  for (const row of rows) {
+    const meta = parseJson<Record<string, any>>(row.meta, {});
+    if (Number(meta.battleId) !== Number(b.id)) continue;
+    refundBattleEntryPayment(row.id, 'no valid votes were cast in this battle.', { afterBattle: true });
+    handled += 1;
+  }
+  return handled;
 }
 
 // Refund a paid room entry before the night starts (the host removed the entry from
@@ -1473,6 +1504,7 @@ function miniSong(songId: number | null | undefined): any {
   const song = db.prepare('SELECT * FROM songs WHERE id = ?').get(songId) as any;
   if (!song) return null;
   const creator = getUserById(song.creator_id);
+  const deletedCreator = isDeletedUser(creator);
   // A song in a live blind battle hides its creator and category until the reveal.
   const blind = !!db
     .prepare("SELECT 1 FROM battles WHERE status = 'live' AND (song_a_id = ? OR song_b_id = ?) LIMIT 1")
@@ -1484,9 +1516,9 @@ function miniSong(songId: number | null | undefined): any {
     category: blind ? null : song.category,
     coverUrl: song.cover_url || null,
     openGenre: !!song.open_genre,
-    creatorId: blind ? null : song.creator_id,
+    creatorId: blind || deletedCreator ? null : song.creator_id,
     creator:
-      !blind && creator
+      !blind && creator && !deletedCreator
         ? {
             id: creator.id,
             name: creator.name,
@@ -1499,6 +1531,8 @@ function miniSong(songId: number | null | undefined): any {
 }
 
 function serializeEntry(row: any): any {
+  const entryUser = getUserById(row.user_id);
+  if (!entryUser || isDeletedUser(entryUser)) return null;
   const song = miniSong(row.song_id);
   return {
     id: row.id,
@@ -1579,7 +1613,7 @@ function prizeProjection(t: any): { poolCents: number; feeCents: number; netCent
 }
 
 export function serializeTournament(t: any, viewerId: number | null): any {
-  const entries = tournamentEntries(t.id).map(serializeEntry);
+  const entries = tournamentEntries(t.id).map(serializeEntry).filter(Boolean);
   const now = nowIso();
   const earlyAccessActive = !!t.early_access_until && t.early_access_until > now;
   const viewer = viewerId ? getUserById(viewerId) : null;
@@ -1628,7 +1662,12 @@ export function serializeTournament(t: any, viewerId: number | null): any {
     if (!roundMatches.length) continue;
     rounds.push({ round, label: roundLabel(round), matches: roundMatches });
   }
-  const awards = (db.prepare('SELECT * FROM prize_awards WHERE tournament_id = ? ORDER BY place ASC').all(t.id) as any[]).map((a) => ({
+  const awards = (db.prepare('SELECT * FROM prize_awards WHERE tournament_id = ? ORDER BY place ASC').all(t.id) as any[])
+    .filter((a) => {
+      const awardUser = getUserById(a.user_id);
+      return !!awardUser && !isDeletedUser(awardUser);
+    })
+    .map((a) => ({
     id: a.id,
     place: a.place,
     label: a.label,
@@ -2135,6 +2174,7 @@ function refundTournamentMatchup(t: any, match: any, cancelReason: string): void
 // Called by the engine after any battle finishes or is cancelled. Bracket battles advance the tournament.
 export function handleBattleFinalized(battleId: number): void {
   const b = db.prepare('SELECT * FROM battles WHERE id = ?').get(battleId) as any;
+  if (b) refundZeroVoteBattleEntries(b.id);
   if (!b || !b.tournament_id) return;
   const tx = db.transaction(() => {
     const match = db.prepare('SELECT * FROM tournament_matches WHERE battle_id = ?').get(b.id) as any;
@@ -2288,6 +2328,7 @@ export function getWallet(userId: number): any {
       battleEntriesCents,
       storeSalesCents,
       minPayoutCents: PRICING.minPayoutCents,
+      maturedPrizeCents: maturedTournamentPrizeCents(userId),
       pendingHoldCents: holdCents,
       disputeHoldCents,
       payoutHoldDays: PRICING.payoutHoldDays,
@@ -2335,6 +2376,17 @@ export function payoutHoldCents(userId: number): number {
   return row?.s || 0;
 }
 
+// Tournament prizes that finished the 7-day hold. Any prize amount can then be withdrawn,
+// even when it is below the normal $10.00 payout minimum.
+export function maturedTournamentPrizeCents(userId: number): number {
+  const days = PRICING.payoutHoldDays;
+  const since = new Date(Date.now() - Math.max(0, days) * 86400_000).toISOString();
+  const row = db
+    .prepare("SELECT COALESCE(SUM(amount_cents), 0) AS s FROM ledger WHERE user_id = ? AND amount_cents > 0 AND kind = 'prize' AND created_at < ?")
+    .get(userId, since) as any;
+  return row?.s || 0;
+}
+
 export function requestPayout(userId: number, input: any): any {
   const user = getUserById(userId);
   if (!user) throw new HttpError(401, 'Log in to request a payout.');
@@ -2343,7 +2395,7 @@ export function requestPayout(userId: number, input: any): any {
   const amountCents = Math.round(Number(input?.amountCents));
   const method = String(input?.method || '');
   const destination = String(input?.destination || '').trim();
-  if (!Number.isFinite(amountCents) || amountCents < PRICING.minPayoutCents) {
+  if (!Number.isFinite(amountCents) || amountCents <= 0) {
     throw new HttpError(400, `Minimum payout is ${formatMoney(PRICING.minPayoutCents)}.`);
   }
   const live = isLiveMoney();
@@ -2365,6 +2417,13 @@ export function requestPayout(userId: number, input: any): any {
   const disputeHoldCents = activeDisputeHoldCents(userId);
   const walletCents = user.wallet_cents || 0;
   const availableCents = Math.max(0, walletCents - holdCents - disputeHoldCents);
+  const maturedPrizeCents = maturedTournamentPrizeCents(userId);
+  if (amountCents < PRICING.minPayoutCents && maturedPrizeCents < amountCents) {
+    throw new HttpError(
+      400,
+      `Minimum payout is ${formatMoney(PRICING.minPayoutCents)}, except a tournament prize after the ${PRICING.payoutHoldDays}-day hold.`,
+    );
+  }
   if (amountCents > availableCents) {
     if (disputeHoldCents > 0) {
       throw new HttpError(
@@ -2986,6 +3045,14 @@ const SUB_SUMMARY: Record<string, string> = {
 function renewSubscriptionAccess(purpose: string, userId: number, amountCents: number, ref: string): void {
   const user = getUserById(userId);
   if (!user) return;
+  // A Stripe renewal is counted once per invoice, even if Stripe sends more than one event.
+  const prior = db
+    .prepare("SELECT meta FROM payments WHERE user_id = ? AND purpose = ? AND provider = 'stripe'")
+    .all(user.id, purpose) as Array<{ meta: string }>;
+  if (prior.some((row) => parseJson<Record<string, any>>(row.meta, {}).stripeRef === ref)) {
+    console.log(`Stripe renewal already counted: ${purpose} ${ref}`);
+    return;
+  }
   const now = nowIso();
   const procFee = processorFeeFor(amountCents);
   const platformFee = Math.max(0, amountCents - procFee);

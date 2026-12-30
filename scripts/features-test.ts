@@ -408,7 +408,7 @@ async function main(): Promise<void> {
     const action = db.prepare("SELECT * FROM admin_actions WHERE action = 'delete_account' AND target_id = ? ORDER BY id DESC LIMIT 1").get(fanDel.id) as any;
     ok(!!action && action.admin_id === admin.id, 'delete action is logged in admin_actions');
     const publicDeleted = await call('GET', `/api/users/${fanDel.id}`);
-    ok(publicDeleted.status === 200 && publicDeleted.body.profile.name === 'Deleted account' && !('email' in publicDeleted.body.profile), 'public profile no longer shows personal data');
+    ok(publicDeleted.status === 404, 'deleted account profile returns not found');
     const relogin = await call('POST', '/api/auth/login', undefined, { email: fanDel.email, password: 'Fan12345!' });
     ok(relogin.status >= 400, 'deleted account cannot log in with its old e-mail');
 
