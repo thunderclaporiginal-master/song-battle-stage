@@ -124,7 +124,20 @@ export default function Home() {
   const [genres, setGenres] = useState<GenreOverview[]>([]);
   const [topCreators, setTopCreators] = useState<LeaderRow[]>([]);
   const [promotedSongs, setPromotedSongs] = useState<Song[]>([]);
+  const [theme, setTheme] = useState<{ key: string; title: string; description: string } | null>(null);
   const now = useNow();
+
+  useEffect(() => {
+    let active = true;
+    api<{ theme: { key: string; title: string; description: string } | null }>('/api/themes/current')
+      .then((res) => {
+        if (active) setTheme(res.theme || null);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -316,6 +329,17 @@ export default function Home() {
           </div>
         </div>
       </section>
+
+      {theme && (
+        <div className="container">
+          <div className="card notice notice-gold" role="status">
+            <Sparkles size={15} />
+            <span>
+              <strong>This week's theme: {theme.title}.</strong> {theme.description} Creators can tag a song for the theme when entering a battle.
+            </span>
+          </div>
+        </div>
+      )}
 
       {user && ((user.voteStreak && user.voteStreak > 0) || user.canSaveStreak) && (
         <div className="container">

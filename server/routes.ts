@@ -42,6 +42,8 @@ import {
 import { blockUser, deleteChatMessage, listChatMessages, sendChatMessage, unblockUser } from './chat.ts';
 import { getStageBattle, getStageLive } from './stage.ts';
 import { getRewards, saveVoteStreak } from './rewards.ts';
+import { deleteAccountByAdmin, lookupAccountForDelete } from './accounts.ts';
+import { getCurrentTheme, listWeeklyThemes, setWeeklyTheme } from './themes.ts';
 import { cancelQueue, enterMatchmaking, enterQuickBattle, getQueueStatus, QUEUE_MODES } from './matchmaking.ts';
 import {
   createChallenge,
@@ -98,7 +100,7 @@ import { publicLyrics } from '../shared/lyrics.ts';
 import { broadcast } from './bus.ts';
 import { captureCheckoutSpec, confirmCheckoutSession, createPortalSession, createStripeCheckout, registerPurpose, stripeConfigured } from './checkout.ts';
 import { emailVerificationRequired, issueEmailVerification, verifyEmailToken } from './verification.ts';
-import { getNoticeStatus, getTonightCalendar, listEmailOutbox, queueAdminTestEmail, queueEmail, sendLoginCodeEmail, sendTestNotice, setNoticePrefs, subscribeThisDevice, unsubscribeThisDevice } from './stage5.ts';
+import { getNoticeStatus, getTonightCalendar, listEmailOutbox, queueAdminTestEmail, queueEmail, sendLoginCodeEmail, sendTestNotice, setBattleAlertPrefs, setNoticePrefs, subscribeThisDevice, unsubscribeThisDevice } from './stage5.ts';
 import { PRICING } from './config.ts';
 import {
   bookSponsor,
@@ -923,9 +925,9 @@ api.post(
   ah(async (req, res) => {
     finalizeExpiredBattles();
     await payRoute(req, res, {
-      input: { songId: req.body?.songId, mode: req.body?.mode || 'quick' },
+      input: { songId: req.body?.songId, mode: req.body?.mode || 'quick', themeKey: req.body?.themeKey },
       replayPurpose: 'battle_entry_quick',
-      run: (body) => enterQuickBattle(req.user.id, Number(body?.songId), String(body?.mode || 'quick'), body?.cardNumber),
+      run: (body) => enterQuickBattle(req.user.id, Number(body?.songId), String(body?.mode || 'quick'), body?.cardNumber, body?.themeKey),
     });
   }),
 );
@@ -936,10 +938,10 @@ api.post(
   ah(async (req, res) => {
     finalizeExpiredBattles();
     await payRoute(req, res, {
-      input: { songId: req.body?.songId, mode: req.body?.mode || 'quick' },
+      input: { songId: req.body?.songId, mode: req.body?.mode || 'quick', themeKey: req.body?.themeKey },
       replayPurpose: 'battle_entry_matchmaking',
       status: (result) => (result?.status === 'matched' ? 201 : 200),
-      run: (body) => enterMatchmaking(req.user.id, Number(body?.songId), String(body?.mode || 'quick'), body?.cardNumber),
+      run: (body) => enterMatchmaking(req.user.id, Number(body?.songId), String(body?.mode || 'quick'), body?.cardNumber, body?.themeKey),
     });
   }),
 );
@@ -995,6 +997,94 @@ api.post(
   ah((req, res) => {
     const battle = castPrediction(Number(req.params.id), req.user.id, Number(req.body?.songId));
     res.json({ battle, message: 'Prediction saved. +25 points if you called it.' });
+  }),
+);
+
+// Post-reveal result cards. The server refuses any battle that has not been revealed yet.
+api.get(
+  '/battles/:id/result-card',
+  requireAuth,
+  ah((req, res) => {
+    finalizeExpiredBattles();
+    const battleId = Number(req.params.id);
+    const kind = String(req.query.kind || 'fan');
+    if (kind !== 'fan' && kind !== 'creator') throw new HttpError(400, 'Card kind must be fan or creator.');
+    const b = db.prepare('SELECT * FROM battles WHERE id = ?').get(battleId) as any;
+    if (!b) throw new HttpError(404, 'Battle not found.');
+    if (b.status !== 'finished') throw new HttpError(409, 'The result card is only available after the battle is revealed.');
+    const songA = db.prepare('SELECT * FROM songs WHERE id = ?').get(b.song_a_id) as any;
+    const songB = db.prepare('SELECT * FROM songs WHERE id = ?').get(b.song_b_id) as any;
+    if (!songA || !songB) throw new HttpError(404, 'Songs not found.');
+    const aVotes = (db.prepare('SELECT COUNT(*) AS c FROM votes WHERE battle_id = ? AND song_id = ?').get(b.id, b.song_a_id) as any).c || 0;
+    const bVotes = (db.prepare('SELECT COUNT(*) AS c FROM votes WHERE battle_id = ? AND song_id = ?').get(b.id, b.song_b_id) as any).c || 0;
+    const totalVotes = aVotes + bVotes;
+    const revealed = totalVotes > 0 || b.winner_song_id || b.tie_break;
+    if (!revealed) throw new HttpError(409, 'This battle has no revealed result.');
+    const winnerSong = b.winner_song_id ? (b.winner_song_id === songA.id ? songA : songB) : null;
+    const winnerArtist = winnerSong ? getUserById(winnerSong.creator_id) : null;
+    const resultTitle = winnerSong ? winnerSong.title : 'Draw';
+    const resultArtist = winnerSong ? winnerArtist?.name || 'Artist' : 'No winner';
+    const resultLine = `${aVotes}–${bVotes}`;
+    const mode = modeLabel(b.mode);
+    const title = b.title || mode;
+
+    if (kind === 'fan') {
+      const vote = db.prepare('SELECT * FROM votes WHERE battle_id = ? AND user_id = ?').get(b.id, req.user.id) as any;
+      const pred = db.prepare('SELECT * FROM predictions WHERE battle_id = ? AND user_id = ?').get(b.id, req.user.id) as any;
+      if (!vote && !pred) throw new HttpError(409, 'Vote or call the winner to get a fan result card.');
+      const user = getUserById(req.user.id) as any;
+      const total = (db.prepare('SELECT COUNT(*) AS c FROM predictions WHERE user_id = ? AND correct IS NOT NULL').get(req.user.id) as any).c || 0;
+      const correct = (db.prepare('SELECT COUNT(*) AS c FROM predictions WHERE user_id = ? AND correct = 1').get(req.user.id) as any).c || 0;
+      const called = !!pred && pred.correct === 1;
+      const mySong = vote?.song_id || pred?.song_id || null;
+      const mySongRow = mySong === songA.id ? songA : mySong === songB.id ? songB : null;
+      res.json({
+        card: {
+          kind: 'fan',
+          battleId: b.id,
+          title,
+          modeLabel: mode,
+          resultTitle,
+          resultArtist,
+          resultLine,
+          called,
+          callStreak: user?.call_streak || 0,
+          callCorrect: correct,
+          callTotal: total,
+          callAccuracy: total > 0 ? Math.round((correct / total) * 100) : 0,
+          mySongTitle: mySongRow?.title || null,
+          theme: b.theme_title || null,
+        },
+        filename: `song-face-off-fan-result-${b.id}.png`,
+      });
+      return;
+    }
+
+    const isA = songA.creator_id === req.user.id;
+    const isB = songB.creator_id === req.user.id;
+    if (!isA && !isB) throw new HttpError(403, "Only this battle's artists can make a creator result card.");
+    const mine = isA ? songA : songB;
+    const winnerId = b.winner_song_id || null;
+    const result = !winnerId ? (totalVotes > 0 || b.tie_break ? 'draw' : 'no_winner') : winnerId === mine.id ? 'won' : 'lost';
+    const resultLabel = result === 'won' ? 'Won' : result === 'lost' ? 'Lost' : result === 'draw' ? 'Draw' : 'No winner';
+    res.json({
+      card: {
+        kind: 'creator',
+        battleId: b.id,
+        title,
+        modeLabel: mode,
+        songTitle: mine.title,
+        genre: mine.genre,
+        creatorName: req.user.name,
+        result,
+        resultLabel,
+        resultTitle,
+        resultArtist,
+        resultLine,
+        theme: b.theme_title || null,
+      },
+      filename: `song-face-off-creator-result-${b.id}.png`,
+    });
   }),
 );
 
@@ -1770,6 +1860,47 @@ api.get('/calendar/tonight', ah((_req, res) => {
   res.json(getTonightCalendar());
 }));
 
+// Weekly themes: one theme per week, set by the admin and shown on Home and Tonight.
+api.get(
+  '/themes/current',
+  ah((_req, res) => {
+    res.json({ theme: getCurrentTheme() });
+  }),
+);
+
+api.get(
+  '/admin/themes',
+  requireRole('admin'),
+  ah((_req, res) => {
+    res.json({ current: getCurrentTheme(), themes: listWeeklyThemes(12) });
+  }),
+);
+
+api.post(
+  '/admin/themes',
+  requireRole('admin'),
+  ah((req, res) => {
+    res.json(setWeeklyTheme(req.body, req.user.id));
+  }),
+);
+
+// Admin account deletion tool: look up by handle, then delete with handle confirmation.
+api.get(
+  '/admin/users/lookup',
+  requireRole('admin'),
+  ah((req, res) => {
+    res.json(lookupAccountForDelete(req.query.handle));
+  }),
+);
+
+api.delete(
+  '/admin/users/:id',
+  requireRole('admin'),
+  ah((req, res) => {
+    res.json(deleteAccountByAdmin(req.user.id, Number(req.params.id), req.body?.confirmHandle));
+  }),
+);
+
 api.get(
   '/notices/status',
   requireAuth,
@@ -1783,6 +1914,14 @@ api.post(
   requireAuth,
   ah((req, res) => {
     res.json(setNoticePrefs(req.user.id, req.body));
+  }),
+);
+
+api.post(
+  '/notices/alerts',
+  requireAuth,
+  ah((req, res) => {
+    res.json(setBattleAlertPrefs(req.user.id, req.body));
   }),
 );
 

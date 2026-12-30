@@ -4,7 +4,7 @@ import { CATEGORIES, GENRES, LISTEN_SECONDS_REQUIRED } from './config.ts';
 import { HttpError } from './errors.ts';
 import { runBattleFinalizedHook } from './hooks.ts';
 import { runNoticeDeliverHook } from './noticebus.ts';
-import { awardBadges, canSaveStreak, effectiveVoteStreak, getRewards, savableStreak, touchVoteStreak, votedToday } from './rewards.ts';
+import { awardBadges, canSaveStreak, effectiveVoteStreak, getRewards, grantThemeBadge, savableStreak, touchVoteStreak, updateCallStreak, votedToday } from './rewards.ts';
 import { publicLyrics } from '../shared/lyrics.ts';
 
 // Paid tournament fairness rules. Keep these in sync with src/ruleCopy.ts.
@@ -101,6 +101,8 @@ export function safeUser(user: any, self = false): any {
     bestEarTotal: user.best_ear_total || 0,
     voteStreak: effectiveVoteStreak(user),
     voteStreakBest: user.vote_streak_best || 0,
+    callStreak: user.call_streak || 0,
+    callStreakBest: user.call_streak_best || 0,
     votedToday: votedToday(user),
     beltUntil: user.belt_until && user.belt_until > nowIso() ? user.belt_until : null,
     followers,
@@ -231,6 +233,8 @@ export interface CreateBattleInput {
   openGenreUsed?: boolean;
   notifyKind?: string;
   replayOf?: number | null;
+  themeKey?: string | null;
+  themeTitle?: string | null;
 }
 
 // Every battle window is at least the base length for its mode, and at least the full length
@@ -270,8 +274,8 @@ export function createBattle(input: CreateBattleInput): number {
   const info = db
     .prepare(
       `INSERT INTO battles
-        (song_a_id, song_b_id, mode, room_id, tournament_id, bracket_match_id, rematch_of, replay_of, title, status, starts_at, ends_at, is_featured, featured_until, pool_cents, battle_genre, match_reason, open_genre_used, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'live', ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        (song_a_id, song_b_id, mode, room_id, tournament_id, bracket_match_id, rematch_of, replay_of, title, status, starts_at, ends_at, is_featured, featured_until, pool_cents, battle_genre, match_reason, open_genre_used, theme_key, theme_title, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'live', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
     .run(
       left.id,
@@ -291,6 +295,8 @@ export function createBattle(input: CreateBattleInput): number {
       battleGenre,
       input.matchReason ?? null,
       openGenreUsed ? 1 : 0,
+      input.themeKey ?? null,
+      input.themeTitle ?? null,
       nowIso(),
     );
   const battleId = Number(info.lastInsertRowid);
@@ -406,12 +412,34 @@ export function getBattleDetail(battleId: number, viewerId: number | null, opts:
 
   const isFeatured = !!b.is_featured && (!b.featured_until || b.featured_until > nowIso());
 
+  // Fan's "Called it" score after a battle is revealed.
+  let viewerCall: any = null;
+  if (viewer && b.status === 'finished') {
+    const total = (
+      db.prepare('SELECT COUNT(*) AS c FROM predictions WHERE user_id = ? AND correct IS NOT NULL').get(viewer.id) as any
+    ).c;
+    const correct = (
+      db.prepare('SELECT COUNT(*) AS c FROM predictions WHERE user_id = ? AND correct = 1').get(viewer.id) as any
+    ).c;
+    if (viewerPrediction || total > 0) {
+      viewerCall = {
+        called: !!viewerPrediction && viewerPrediction.correct === 1,
+        correct,
+        total,
+        accuracy: total > 0 ? Math.round((correct / total) * 100) : 0,
+        streak: viewer.call_streak || 0,
+        bestStreak: viewer.call_streak_best || 0,
+      };
+    }
+  }
+
   return {
     id: b.id,
     mode: b.mode,
     modeLabel: modeLabel(b.mode),
     title: b.title || modeLabel(b.mode),
     battleGenre,
+    theme: b.theme_key && b.theme_title ? { key: b.theme_key, title: b.theme_title } : null,
     matchReason: labelsRevealed || viewerIsArtist ? b.match_reason || null : blindMatchReason(b.match_reason || null),
     openGenreUsed: !!b.open_genre_used,
     status: b.status,
@@ -432,6 +460,7 @@ export function getBattleDetail(battleId: number, viewerId: number | null, opts:
     viewerPrediction: viewerPrediction
       ? { songId: viewerPrediction.song_id, correct: viewerPrediction.correct === null ? null : !!viewerPrediction.correct }
       : null,
+    viewerCall,
     predictionsCount,
     canVote,
     voteBlockReason,
@@ -678,6 +707,7 @@ export function finalizeBattle(battleId: number): any | null {
       for (const pred of drawPredictions) {
         votersForBadges.add(pred.user_id);
         db.prepare('UPDATE predictions SET correct = 0 WHERE id = ?').run(pred.id);
+        updateCallStreak(pred.user_id, 0);
       }
       const drawBodyA = finalSplit
         ? `"${songA.title}" and "${songB.title}" stayed undecided after the final replay. The combined champion and runner-up prizes are split equally.`
@@ -768,6 +798,7 @@ export function finalizeBattle(battleId: number): any | null {
       votersForBadges.add(pred.user_id);
       const correct = pred.song_id === winnerId ? 1 : 0;
       db.prepare('UPDATE predictions SET correct = ? WHERE id = ?').run(correct, pred.id);
+      updateCallStreak(pred.user_id, correct);
       if (crossGroup) {
         db.prepare('UPDATE users SET best_ear_total = best_ear_total + 1 WHERE id = ?').run(pred.user_id);
       }
@@ -779,6 +810,11 @@ export function finalizeBattle(battleId: number): any | null {
           ).run(pred.user_id);
         }
       }
+    }
+
+    // Winners of themed battles earn that week's theme badge.
+    if (b.theme_key && b.theme_title) {
+      grantThemeBadge(winnerSong.creator_id, b.theme_key, b.theme_title);
     }
 
     notifications.push({

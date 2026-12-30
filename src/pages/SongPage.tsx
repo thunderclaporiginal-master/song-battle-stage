@@ -89,6 +89,8 @@ export default function SongPage() {
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [deleteError, setDeleteError] = useState('');
+  const [theme, setTheme] = useState<{ key: string; title: string; description: string } | null>(null);
+  const [tagTheme, setTagTheme] = useState(true);
 
   const load = useCallback(async () => {
     try {
@@ -126,6 +128,18 @@ export default function SongPage() {
   }, [loadPricing, user?.id]);
 
   useEffect(() => {
+    let active = true;
+    api<{ theme: { key: string; title: string; description: string } | null }>('/api/themes/current')
+      .then((res) => {
+        if (active) setTheme(res.theme || null);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [songId]);
+
+  useEffect(() => {
     setLoading(true);
     setEnterError('');
     setEnterNotice('');
@@ -155,7 +169,7 @@ export default function SongPage() {
     setEnterNotice('');
     try {
       const res = await api<{ status: string; battleId?: number; battle?: Battle; message?: string; receiptCode?: string; checkoutUrl?: string }>('/api/matchmaking/enter', {
-        body: { songId, mode, ...(isLocalTestMode(paymentMode) ? { cardNumber: entryCard } : {}) },
+        body: { songId, mode, ...(theme && tagTheme ? { themeKey: theme.key } : {}), ...(isLocalTestMode(paymentMode) ? { cardNumber: entryCard } : {}) },
       });
       if (goToCheckout(res)) return;
       const battleId = res.battle?.id || res.battleId;
@@ -663,6 +677,17 @@ export default function SongPage() {
                       </>
                     )}
                   </div>
+                  {theme && (
+                    <label className="field" style={{ display: 'flex', gap: 8, alignItems: 'flex-start', marginBottom: 10 }}>
+                      <input type="checkbox" checked={tagTheme} onChange={(e) => setTagTheme(e.target.checked)} />
+                      <span>
+                        <strong>Tag for this week's theme: {theme.title}</strong>
+                        <small className="field-hint">
+                          {theme.description ? `${theme.description} ` : ''}Win a themed battle to earn this week's theme badge. The theme never changes voting rules, matching or prices.
+                        </small>
+                      </span>
+                    </label>
+                  )}
                   <div className="match-mode-grid">
                     <button type="button" className="match-mode-btn" onClick={() => enterQueue('quick')} disabled={!!modeBusy}>
                       <strong>

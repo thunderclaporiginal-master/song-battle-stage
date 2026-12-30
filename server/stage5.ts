@@ -2,6 +2,9 @@ import { APP_URL } from './config.ts';
 import { db, nowIso } from './db.ts';
 import { HttpError } from './errors.ts';
 import { notify } from './engine.ts';
+import { awardWeeklyBestEar } from './rewards.ts';
+import { getCurrentTheme } from './themes.ts';
+import { isCentralQuietHours } from './time.ts';
 import { setNoticeDeliverHook } from './noticebus.ts';
 import { countPushDevices, removePushSubscription, savePushSubscription, sendPushToUser, vapidKeys } from './push.ts';
 
@@ -27,14 +30,27 @@ function fmtTime(iso: string | null | undefined): string {
 // ---------------------------------------------------------------------------
 // Preferences and devices
 // ---------------------------------------------------------------------------
-export function getNoticePrefs(userId: number): { push: boolean; email: boolean; emailAddress: string; devices: number } {
-  const user = db.prepare('SELECT email, notify_push, notify_email FROM users WHERE id = ?').get(userId) as any;
+export interface BattleAlertPrefs {
+  creatorStarted: boolean;
+  creatorEnded: boolean;
+  followLive: boolean;
+  dailyLive: boolean;
+}
+
+export function getNoticePrefs(userId: number): { push: boolean; email: boolean; emailAddress: string; devices: number; alerts: BattleAlertPrefs } {
+  const user = db.prepare('SELECT email, notify_push, notify_email, alert_creator_start, alert_creator_end, alert_follow_live, alert_daily_live FROM users WHERE id = ?').get(userId) as any;
   if (!user) throw new HttpError(404, 'Account not found.');
   return {
     push: !!user.notify_push,
     email: !!user.notify_email,
     emailAddress: user.email,
     devices: countPushDevices(userId),
+    alerts: {
+      creatorStarted: !!user.alert_creator_start,
+      creatorEnded: !!user.alert_creator_end,
+      followLive: !!user.alert_follow_live,
+      dailyLive: !!user.alert_daily_live,
+    },
   };
 }
 
@@ -47,6 +63,26 @@ export function getNoticeStatus(userId: number): any {
     emailFrom: EMAIL_FROM,
     note: 'Phone notices work right away on this device. E-mail notices need an e-mail sender key on the server (RESEND_API_KEY).',
   };
+}
+
+export function setBattleAlertPrefs(userId: number, input: any): any {
+  const user = db.prepare('SELECT * FROM users WHERE id = ?').get(userId) as any;
+  if (!user) throw new HttpError(404, 'Account not found.');
+  const flag = (key: string, fallback: number): number => {
+    const raw = input?.[key];
+    if (raw === undefined) return fallback;
+    return raw === true || raw === 1 || raw === 'true' || raw === 'on' ? 1 : 0;
+  };
+  db.prepare(
+    'UPDATE users SET alert_creator_start = ?, alert_creator_end = ?, alert_follow_live = ?, alert_daily_live = ? WHERE id = ?',
+  ).run(
+    flag('creatorStarted', user.alert_creator_start || 0),
+    flag('creatorEnded', user.alert_creator_end || 0),
+    flag('followLive', user.alert_follow_live || 0),
+    flag('dailyLive', user.alert_daily_live || 0),
+    userId,
+  );
+  return { ...getNoticeStatus(userId), message: 'Battle alert settings saved.' };
 }
 
 export function setNoticePrefs(userId: number, input: any): any {
@@ -318,6 +354,126 @@ export function notifyFollowerLiveBattles(): number {
   return sent;
 }
 
+// Opt-in battle alerts: one of each type per battle per account, never between 10 PM and 8 AM Central.
+// Alerts use the same in-app, phone push, and e-mail notice path as other notices.
+const ALERT_COLUMNS: Record<string, string> = {
+  creator_started: 'alert_creator_start',
+  creator_ended: 'alert_creator_end',
+  follow_live: 'alert_follow_live',
+  daily_live: 'alert_daily_live',
+};
+
+function alertWanted(user: any, type: keyof typeof ALERT_COLUMNS, kind: string, link: string): boolean {
+  if (!user || user.suspended || user.role === 'admin') return false;
+  if (!user.notify_push && !user.notify_email) return false;
+  if (!user[ALERT_COLUMNS[type]]) return false;
+  const col = ALERT_COLUMNS[type];
+  const already = db.prepare('SELECT 1 FROM notifications WHERE user_id = ? AND kind = ? AND link = ? LIMIT 1').get(user.id, kind, link);
+  if (already) return false;
+  void col;
+  return true;
+}
+
+export function notifyBattleAlerts(now: Date = new Date()): number {
+  // Quiet hours: skip the whole pass without marking anything, so alerts resume after 8 AM.
+  if (isCentralQuietHours(now)) return 0;
+  let sent = 0;
+  const linkFor = (id: number) => `/battle/${id}`;
+
+  // Creators: "Your battle started" and "Your battle ended, see the result."
+  const live = db.prepare("SELECT * FROM battles WHERE status = 'live' AND starts_at <= ? ORDER BY id DESC LIMIT 60").all(nowIso()) as any[];
+  for (const b of live) {
+    const songs = db.prepare('SELECT id, creator_id FROM songs WHERE id IN (?, ?)').all(b.song_a_id, b.song_b_id) as any[];
+    for (const song of songs) {
+      const creator = db.prepare('SELECT * FROM users WHERE id = ?').get(song.creator_id) as any;
+      const link = linkFor(b.id);
+      if (!alertWanted(creator, 'creator_started', 'alert_battle_started', link)) continue;
+      sendLiveNotice(creator, 'alert_battle_started', 'Your battle started', 'Your battle is live now. Hear both songs and vote.', link);
+      sent += 1;
+    }
+  }
+  const since = new Date(now.getTime() - 24 * 3600_000).toISOString();
+  const ended = db
+    .prepare("SELECT * FROM battles WHERE status = 'finished' AND finished_at IS NOT NULL AND finished_at >= ? ORDER BY id DESC LIMIT 60")
+    .all(since) as any[];
+  for (const b of ended) {
+    const songs = db.prepare('SELECT id, creator_id FROM songs WHERE id IN (?, ?)').all(b.song_a_id, b.song_b_id) as any[];
+    for (const song of songs) {
+      const creator = db.prepare('SELECT * FROM users WHERE id = ?').get(song.creator_id) as any;
+      const link = linkFor(b.id);
+      if (!alertWanted(creator, 'creator_ended', 'alert_battle_ended', link)) continue;
+      sendLiveNotice(creator, 'alert_battle_ended', 'Your battle ended, see the result.', 'Open the battle to see the result.', link);
+      sent += 1;
+    }
+  }
+
+  // Fans: "A creator you follow is battling" (never names a song or side) and
+  // "The Daily Champion battle in your genre is live."
+  for (const b of live) {
+    const songs = db.prepare('SELECT id, creator_id FROM songs WHERE id IN (?, ?)').all(b.song_a_id, b.song_b_id) as any[];
+    const creatorIds = [...new Set(songs.map((s) => s.creator_id))];
+    const participants = new Set<number>(creatorIds);
+    const link = linkFor(b.id);
+    for (const creatorId of creatorIds) {
+      const creator = db.prepare('SELECT id, name, handle FROM users WHERE id = ?').get(creatorId) as any;
+      if (!creator) continue;
+      const followers = db
+        .prepare(
+          `SELECT u.* FROM follows f JOIN users u ON u.id = f.follower_id
+           WHERE f.creator_id = ? AND u.suspended = 0 AND u.alert_follow_live = 1 AND (u.notify_push = 1 OR u.notify_email = 1)`,
+        )
+        .all(creatorId) as any[];
+      for (const fan of followers) {
+        if (participants.has(fan.id)) continue;
+        if (!alertWanted(fan, 'follow_live', 'alert_follow_live', link)) continue;
+        sendLiveNotice(
+          fan,
+          'alert_follow_live',
+          'A creator you follow is battling',
+          `${creator.name} is in a live battle now. Hear both songs and vote. Labels drop after you vote.`,
+          link,
+        );
+        sent += 1;
+      }
+    }
+    if (b.mode === 'daily' && b.battle_genre) {
+      const genre = b.battle_genre;
+      const genreSince = new Date(now.getTime() - 14 * 86400_000).toISOString();
+      const fans = db
+        .prepare(
+          `SELECT DISTINCT u.* FROM users u WHERE u.suspended = 0 AND u.role != 'admin'
+             AND u.alert_daily_live = 1 AND (u.notify_push = 1 OR u.notify_email = 1) AND (
+             u.id IN (
+               SELECT v.user_id FROM votes v JOIN battles b2 ON b2.id = v.battle_id
+               WHERE b2.battle_genre = ? AND v.created_at >= ?
+             )
+             OR u.id IN (
+               SELECT f.follower_id FROM follows f JOIN songs s ON s.creator_id = f.creator_id
+               WHERE s.genre = ? AND s.status = 'active'
+             )
+             OR u.id IN (
+               SELECT s.creator_id FROM songs s WHERE s.genre = ? AND s.status = 'active'
+             )
+           ) LIMIT 500`,
+        )
+        .all(genre, genreSince, genre, genre) as any[];
+      for (const fan of fans) {
+        if (participants.has(fan.id)) continue;
+        if (!alertWanted(fan, 'daily_live', 'alert_daily_live', link)) continue;
+        sendLiveNotice(
+          fan,
+          'alert_daily_live',
+          'The Daily Champion battle in your genre is live.',
+          `The Daily Champion battle in ${genre} is live. Hear both songs and vote. Labels drop after you vote.`,
+          link,
+        );
+        sent += 1;
+      }
+    }
+  }
+  return sent;
+}
+
 // "Your room night starts" — sent to the host's followers and fans who joined earlier nights in that room.
 export function notifyRoomNightLive(): number {
   const nights = db.prepare("SELECT * FROM room_nights WHERE status = 'live' ORDER BY id DESC LIMIT 20").all() as any[];
@@ -419,9 +575,11 @@ let lastDigestCheck = 0;
 const DIGEST_CHECK_MS = Math.max(500, Number(process.env.SBS_DIGEST_CHECK_MS || 60_000));
 export function runStage5Clock(): void {
   try {
+    notifyBattleAlerts();
     notifyFollowerLiveBattles();
     notifyRoomNightLive();
     notifyStreakReminders();
+    awardWeeklyBestEar();
     const now = Date.now();
     if (now - lastDigestCheck >= DIGEST_CHECK_MS) {
       lastDigestCheck = now;
@@ -514,6 +672,7 @@ export function getTonightCalendar(): any {
   const dailyNightsLive = liveBattles.filter((b) => b.mode === 'daily').map((b) => ({ genre: b.genre || 'Open Genre', battleId: b.id, title: b.title, endsAt: b.endsAt, href: b.href }));
   return {
     now,
+    theme: getCurrentTheme(),
     liveBattles,
     liveNights,
     dailyNightsLive,

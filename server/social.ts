@@ -1,4 +1,6 @@
 import { db, nowIso, addDaysIso } from './db.ts';
+import { awardWeeklyBestEar, getBestEarWeekly } from './rewards.ts';
+import { centralWeekRange, previousCentralWeekRange } from './time.ts';
 import { GENRES, GENRE_BLURBS, CATEGORIES, genreSlug, genreFromSlug } from './config.ts';
 import { HttpError } from './errors.ts';
 import { broadcast, userRoom, battleRoom } from './bus.ts';
@@ -541,6 +543,26 @@ export function getLeaderboards(input: { genre?: string | null; category?: strin
     accuracy: u.best_ear_total ? Math.round((u.best_ear_correct / u.best_ear_total) * 100) : 0,
   }));
 
+  // Best Ear weekly board (Monday 00:00 Central to Monday 00:00 Central) plus the all-time board above.
+  awardWeeklyBestEar();
+  const week = centralWeekRange();
+  const prevWeek = previousCentralWeekRange();
+  const bestEarsWeekly = getBestEarWeekly(week.startIso, week.endIso, limit);
+  const weeklyWinnerRow = db.prepare('SELECT * FROM weekly_best_ear WHERE week_start = ?').get(prevWeek.key) as any;
+  const weeklyWinnerUser = weeklyWinnerRow ? (db.prepare('SELECT id, name, handle FROM users WHERE id = ?').get(weeklyWinnerRow.user_id) as any) : null;
+  const weeklyWinner = weeklyWinnerRow && weeklyWinnerUser
+    ? {
+        week: weeklyWinnerRow.week_start,
+        userId: weeklyWinnerRow.user_id,
+        name: weeklyWinnerUser.name,
+        handle: weeklyWinnerUser.handle,
+        points: weeklyWinnerRow.points,
+        correct: weeklyWinnerRow.correct,
+        total: weeklyWinnerRow.total,
+        badge: 'Best Ear of the Week',
+      }
+    : null;
+
   const genreSummaries = (GENRES as readonly string[]).map((g) => {
     const leaders = buildLeaders(finished, { genre: g, category: null, limit: 1 });
     const champ = serializeChampion(latestChampionRow(g));
@@ -557,6 +579,9 @@ export function getLeaderboards(input: { genre?: string | null; category?: strin
     genreSummaries,
     topVoters,
     bestEars,
+    bestEarsWeekly,
+    bestEarWeek: { key: week.key, start: week.startIso, end: week.endIso, resetsLabel: 'Monday 12:00 AM Central' },
+    weeklyWinner,
     updatedAt: nowIso(),
   };
 }

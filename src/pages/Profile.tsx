@@ -781,12 +781,16 @@ export default function ProfilePage() {
                 <small>Votes cast</small>
               </div>
               <div>
-                <strong>{p.rewards.correctCalls}</strong>
-                <small>Winners called</small>
+                <strong>{p.rewards.correctCalls}/{p.rewards.predictionsTotal ?? 0}</strong>
+                <small>Called it</small>
               </div>
               <div>
                 <strong>{p.rewards.accuracy}%</strong>
                 <small>Call accuracy</small>
+              </div>
+              <div>
+                <strong>{p.rewards.callStreak ?? 0}</strong>
+                <small>Call streak</small>
               </div>
               <div>
                 <strong>{p.rewards.points}</strong>

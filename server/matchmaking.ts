@@ -4,6 +4,7 @@ import { HttpError } from './errors.ts';
 import { broadcast, userRoom } from './bus.ts';
 import { createBattle, getBattleDetail, getUserById } from './engine.ts';
 import { chargeBattleEntry, isProFreeEntry, markBattleEntryMatched, refundBattleEntryPayment } from './money.ts';
+import { resolveBattleTheme } from './themes.ts';
 
 export type QueueMode = 'quick' | 'open_war' | 'open_genre';
 export const QUEUE_MODES: QueueMode[] = ['quick', 'open_war', 'open_genre'];
@@ -95,8 +96,9 @@ function queueBattleTitle(mode: QueueMode, songA: any, songB: any): string {
   return sameGenre ? `Open Genre · ${songA.genre}` : 'Open Genre Battle';
 }
 
-export function enterMatchmaking(userId: number, songId: number, rawMode: string, cardNumber?: unknown): any {
+export function enterMatchmaking(userId: number, songId: number, rawMode: string, cardNumber?: unknown, rawThemeKey?: unknown): any {
   const mode = String(rawMode || 'quick') as QueueMode;
+  const theme = resolveBattleTheme(rawThemeKey);
   if (!QUEUE_MODES.includes(mode)) throw new HttpError(400, 'Pick Same Genre, Open War, or Open Genre.');
   const user = getUserById(userId);
   if (!user) throw new HttpError(401, 'Log in first.');
@@ -130,8 +132,8 @@ export function enterMatchmaking(userId: number, songId: number, rawMode: string
   let queueId: number;
   try {
     const info = db
-      .prepare("INSERT INTO queue (user_id, song_id, mode, status, created_at, payment_id, paid_cents) VALUES (?, ?, ?, 'waiting', ?, ?, ?)")
-      .run(userId, song.id, mode, nowIso(), payment.id, payment.amount_cents);
+      .prepare("INSERT INTO queue (user_id, song_id, mode, status, created_at, payment_id, paid_cents, theme_key, theme_title) VALUES (?, ?, ?, 'waiting', ?, ?, ?, ?, ?)")
+      .run(userId, song.id, mode, nowIso(), payment.id, payment.amount_cents, theme.themeKey, theme.themeTitle);
     queueId = Number(info.lastInsertRowid);
   } catch (err) {
     refundBattleEntryPayment(payment.id, 'the queue entry could not be saved');
@@ -245,6 +247,8 @@ export function runMatchmakingQueue(): number {
         openGenreUsed: !sameGenre,
         notifyCreators: true,
         notifyKind: 'match_found',
+        themeKey: rowA.theme_key || best.row.theme_key || null,
+        themeTitle: rowA.theme_key ? rowA.theme_title : best.row.theme_title || null,
       });
       db.prepare("UPDATE queue SET status = 'matched', battle_id = ? WHERE id IN (?, ?)").run(battleId, rowA.id, best.row.id);
       markBattleEntryMatched(rowA.payment_id, battleId);
@@ -320,8 +324,9 @@ export function cancelQueue(userId: number, queueId?: number): { cancelled: numb
 }
 
 // Immediate genre-safe match used by the Stage 1 path: picks the best free compatible song.
-export function enterQuickBattle(userId: number, songId: number, rawMode: string, cardNumber?: unknown): any {
+export function enterQuickBattle(userId: number, songId: number, rawMode: string, cardNumber?: unknown, rawThemeKey?: unknown): any {
   const mode = String(rawMode || 'quick') as QueueMode;
+  const theme = resolveBattleTheme(rawThemeKey);
   if (!QUEUE_MODES.includes(mode)) throw new HttpError(400, 'Pick Same Genre, Open War, or Open Genre.');
   const user = getUserById(userId);
   if (!user) throw new HttpError(401, 'Log in first.');
@@ -375,6 +380,8 @@ export function enterQuickBattle(userId: number, songId: number, rawMode: string
       openGenreUsed: !sameGenre,
       notifyCreators: true,
       notifyKind: 'match_found',
+      themeKey: theme.themeKey,
+      themeTitle: theme.themeTitle,
     });
   } catch (err) {
     refundBattleEntryPayment(payment.id, 'the battle could not start');

@@ -515,6 +515,44 @@ ensureColumn('users', 'vote_streak_best', 'INTEGER NOT NULL DEFAULT 0');
 ensureColumn('users', 'last_vote_day', 'TEXT');
 ensureColumn('users', 'streak_saved_for', 'TEXT');
 ensureColumn('users', 'streak_save_week', 'TEXT');
+// "Called it" call streak, opt-in battle alerts, and weekly themes.
+ensureColumn('users', 'call_streak', 'INTEGER NOT NULL DEFAULT 0');
+ensureColumn('users', 'call_streak_best', 'INTEGER NOT NULL DEFAULT 0');
+ensureColumn('users', 'alert_creator_start', 'INTEGER NOT NULL DEFAULT 0');
+ensureColumn('users', 'alert_creator_end', 'INTEGER NOT NULL DEFAULT 0');
+ensureColumn('users', 'alert_follow_live', 'INTEGER NOT NULL DEFAULT 0');
+ensureColumn('users', 'alert_daily_live', 'INTEGER NOT NULL DEFAULT 0');
+ensureColumn('battles', 'theme_key', 'TEXT');
+ensureColumn('battles', 'theme_title', 'TEXT');
+ensureColumn('queue', 'theme_key', 'TEXT');
+ensureColumn('queue', 'theme_title', 'TEXT');
+db.exec(`
+CREATE TABLE IF NOT EXISTS admin_actions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  admin_id INTEGER,
+  action TEXT NOT NULL,
+  target_type TEXT NOT NULL DEFAULT '',
+  target_id INTEGER,
+  detail TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS weekly_themes (
+  week_start TEXT PRIMARY KEY,
+  title TEXT NOT NULL,
+  description TEXT NOT NULL DEFAULT '',
+  created_by INTEGER,
+  created_at TEXT NOT NULL,
+  updated_at TEXT
+);
+CREATE TABLE IF NOT EXISTS weekly_best_ear (
+  week_start TEXT PRIMARY KEY,
+  user_id INTEGER NOT NULL,
+  points INTEGER NOT NULL DEFAULT 0,
+  correct INTEGER NOT NULL DEFAULT 0,
+  total INTEGER NOT NULL DEFAULT 0,
+  awarded_at TEXT NOT NULL
+);
+`);
 db.exec(`
 CREATE TABLE IF NOT EXISTS user_badges (
   user_id INTEGER NOT NULL REFERENCES users(id),

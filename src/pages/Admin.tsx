@@ -1215,9 +1215,240 @@ function CopyrightAgentSettings() {
   );
 }
 
+interface DeleteLookup {
+  account: {
+    id: number;
+    name: string;
+    handle: string;
+    role: string;
+    email: string;
+    createdAt: string;
+    deactivated: boolean;
+    walletCents: number;
+    pendingPayouts: number;
+    subscription: boolean;
+  };
+  confirmHint: string;
+}
+
+// Admin "Delete account" tool. Refuses admin accounts, balances, open battles and more.
+function DeleteAccountCard() {
+  const [handle, setHandle] = useState('');
+  const [lookup, setLookup] = useState<DeleteLookup | null>(null);
+  const [confirm, setConfirm] = useState('');
+  const [busy, setBusy] = useState('');
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+
+  const find = async (e: FormEvent) => {
+    e.preventDefault();
+    setBusy('lookup');
+    setError('');
+    setNotice('');
+    setLookup(null);
+    setConfirm('');
+    try {
+      const res = await api<DeleteLookup>(`/api/admin/users/lookup?handle=${encodeURIComponent(handle.trim())}`);
+      setLookup(res);
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setBusy('');
+    }
+  };
+
+  const remove = async () => {
+    if (!lookup) return;
+    setBusy('delete');
+    setError('');
+    setNotice('');
+    try {
+      const res = await api<{ message: string }>(`/api/admin/users/${lookup.account.id}`, {
+        method: 'DELETE',
+        body: { confirmHandle: confirm.trim() },
+      });
+      setNotice(res.message);
+      setLookup(null);
+      setConfirm('');
+      setHandle('');
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setBusy('');
+    }
+  };
+
+  const typed = confirm.trim().replace(/^@/, '').toLowerCase();
+  const matches = !!lookup && typed.length > 0 && typed === lookup.account.handle.toLowerCase();
+
+  return (
+    <div className="card" style={{ padding: 18 }}>
+      <span className="section-kicker">
+        <UserX size={14} /> Delete account
+      </span>
+      <h3 className="display">REMOVE AN ACCOUNT</h3>
+      <p className="muted small">
+        Type the account handle, check the account, then type the handle again to confirm. Refused for admin accounts and accounts with a wallet
+        balance, pending payout, active subscription, or open battle, tournament or room entry. Refunds and payouts are not touched. The action is
+        logged.
+      </p>
+      <form onSubmit={find} className="form-row" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', margin: '12px 0' }}>
+        <input
+          type="text"
+          value={handle}
+          onChange={(e) => setHandle(e.target.value)}
+          placeholder="Account handle (with or without @)"
+          aria-label="Account handle to look up"
+          autoComplete="off"
+        />
+        <button type="submit" className="btn btn-outline" disabled={!handle.trim() || busy === 'lookup'}>
+          {busy === 'lookup' ? 'Looking up…' : 'Look up account'}
+        </button>
+      </form>
+      {error && (
+        <div className="form-error" role="alert">
+          {error}
+        </div>
+      )}
+      {notice && (
+        <div className="notice notice-good" role="status">
+          <Check size={15} /> {notice}
+        </div>
+      )}
+      {lookup && (
+        <div className="notice notice-info" style={{ display: 'block' }}>
+          <p>
+            <strong>{lookup.account.name}</strong> · @{lookup.account.handle} · id {lookup.account.id} · {lookup.account.role}
+          </p>
+          <p className="muted small">
+            {lookup.account.email} · joined {new Date(lookup.account.createdAt).toLocaleDateString()} · wallet {formatCents(lookup.account.walletCents)} · pending
+            payouts {lookup.account.pendingPayouts} · subscription {lookup.account.subscription ? 'active' : 'none'}
+          </p>
+          {lookup.account.deactivated && <p>This account was already deleted.</p>}
+          <label className="field" style={{ marginTop: 10 }}>
+            <span>{lookup.confirmHint}</span>
+            <input
+              type="text"
+              value={confirm}
+              onChange={(e) => setConfirm(e.target.value)}
+              placeholder={`@${lookup.account.handle}`}
+              aria-label="Type the account handle to confirm deletion"
+              autoComplete="off"
+            />
+          </label>
+          <button type="button" className="btn btn-red" onClick={remove} disabled={!matches || busy === 'delete'} style={{ marginTop: 10 }}>
+            <Trash2 size={15} /> {busy === 'delete' ? 'Deleting…' : 'Delete account'}
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// Admin weekly theme card: one theme per week, shown on Home and Tonight.
+function ThemeSettingsCard() {
+  const [current, setCurrent] = useState<{ key: string; title: string; description: string } | null>(null);
+  const [themes, setThemes] = useState<Array<{ key: string; title: string; description: string }>>([]);
+  const [title, setTitle] = useState('');
+  const [description, setDescription] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+
+  const load = useCallback(async () => {
+    try {
+      const res = await api<{ current: any; themes: any[] }>('/api/admin/themes');
+      setCurrent(res.current);
+      setThemes(res.themes || []);
+      setTitle(res.current?.title || '');
+      setDescription(res.current?.description || '');
+      setError('');
+    } catch (err) {
+      setError(errorMessage(err));
+    }
+  }, []);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const save = async (e: FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setError('');
+    setNotice('');
+    try {
+      const res = await api<{ message: string }>('/api/admin/themes', { body: { title, description } });
+      setNotice(res.message);
+      await load();
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="card" style={{ padding: 18 }}>
+      <span className="section-kicker">
+        <Megaphone size={14} /> Weekly theme
+      </span>
+      <h3 className="display">THEME OF THE WEEK</h3>
+      <p className="muted small">
+        One theme per week (resets Monday 12:00 AM Central). It shows on Home and Tonight. Creators can tag a song when entering a battle, and
+        winners of themed battles earn the theme badge. Themes never change voting rules, matching or prices.
+      </p>
+      <form onSubmit={save} style={{ display: 'grid', gap: 10, marginTop: 10 }}>
+        <label className="field">
+          <span>Theme title</span>
+          <input type="text" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={40} placeholder="Throwback Week" />
+        </label>
+        <label className="field">
+          <span>Short description</span>
+          <input
+            type="text"
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            maxLength={140}
+            placeholder="Songs that bring back a favorite era."
+          />
+        </label>
+        {error && (
+          <div className="form-error" role="alert">
+            {error}
+          </div>
+        )}
+        {notice && (
+          <div className="notice notice-good" role="status">
+            <Check size={15} /> {notice}
+          </div>
+        )}
+        <div>
+          <button type="submit" className="btn btn-gold" disabled={busy || title.trim().length < 2}>
+            {busy ? 'Saving…' : current ? 'Update this week\'s theme' : 'Set this week\'s theme'}
+          </button>
+        </div>
+      </form>
+      {themes.length > 0 && (
+        <div style={{ marginTop: 14 }}>
+          <strong className="small">Recent themes</strong>
+          {themes.slice(0, 6).map((t) => (
+            <p key={t.key} className="muted small" style={{ margin: '4px 0' }}>
+              {t.key}: {t.title}{t.key === current?.key ? ' (current)' : ''} — {t.description}
+            </p>
+          ))}
+        </div>
+      )}
+      <button type="button" className="btn btn-ghost btn-sm" onClick={load} style={{ marginTop: 10 }}>
+        <RefreshCw size={14} /> Refresh
+      </button>
+    </div>
+  );
+}
+
 export default function Admin({ embedded = false }: { embedded?: boolean } = {}) {
   const { user, loading: authLoading } = useAuth();
-  const [view, setView] = useState<'review' | 'money' | 'stage4' | 'email' | 'copyright' | 'poster' | 'backup'>('review');
+  const [view, setView] = useState<'review' | 'money' | 'stage4' | 'email' | 'copyright' | 'poster' | 'backup' | 'themes' | 'accounts'>('review');
 
   if (authLoading) {
     return (
@@ -1288,9 +1519,19 @@ export default function Admin({ embedded = false }: { embedded?: boolean } = {})
         <button type="button" className={`filter-chip ${view === 'backup' ? 'active' : ''}`} onClick={() => setView('backup')}>
           Backups
         </button>
+        <button type="button" className={`filter-chip ${view === 'themes' ? 'active' : ''}`} onClick={() => setView('themes')}>
+          Weekly theme
+        </button>
+        <button type="button" className={`filter-chip ${view === 'accounts' ? 'active' : ''}`} onClick={() => setView('accounts')}>
+          Delete account
+        </button>
       </div>
 
-      {view === 'poster' ? (
+      {view === 'themes' ? (
+        <ThemeSettingsCard />
+      ) : view === 'accounts' ? (
+        <DeleteAccountCard />
+      ) : view === 'poster' ? (
         <IntroPosterCard />
       ) : view === 'backup' ? (
         <BackupCard />

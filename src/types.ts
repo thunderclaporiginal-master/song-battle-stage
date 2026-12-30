@@ -114,6 +114,8 @@ export interface RewardsSummary {
   correctCalls: number;
   predictionsTotal: number;
   accuracy: number;
+  callStreak: number;
+  callStreakBest: number;
   bestEarCorrect: number;
   points: number;
   voterPoints: number;
@@ -158,6 +160,8 @@ export interface Battle {
   requiresFanPass: boolean;
   viewerVote: { songId: number; listenedA: number; listenedB: number; createdAt: string } | null;
   viewerPrediction: { songId: number; correct: boolean | null } | null;
+  viewerCall?: { called: boolean; correct: number; total: number; accuracy: number; streak: number; bestStreak: number } | null;
+  theme?: { key: string; title: string } | null;
   predictionsCount: number;
   reactions: CrowdReactions;
   canVote: boolean;
@@ -325,6 +329,9 @@ export interface LeaderboardData {
   genreSummaries: Array<{ genre: string; slug: string; topCreator: LeaderRow | null; champion: Champion | null }>;
   topVoters: LeaderRow[];
   bestEars: LeaderRow[];
+  bestEarsWeekly: LeaderRow[];
+  bestEarWeek: { key: string; start: string; end: string; resetsLabel: string };
+  weeklyWinner: { week: string; userId: number; name: string; handle: string; points: number; correct: number; total: number; badge: string } | null;
   updatedAt: string;
 }
 

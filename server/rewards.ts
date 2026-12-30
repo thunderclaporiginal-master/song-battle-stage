@@ -1,6 +1,7 @@
 import { db, nowIso } from './db.ts';
 import { HttpError } from './errors.ts';
 import { broadcast, userRoom } from './bus.ts';
+import { centralWeekRange, previousCentralWeekRange } from './time.ts';
 
 // Fan rewards: daily vote streak, points, and badges.
 // Rewards never change votes, scores, or match results. They only mark fan activity.
@@ -22,6 +23,7 @@ export const BADGES: BadgeDef[] = [
   { key: 'golden_ear', name: 'Golden Ear', blurb: 'Get 10 AI-vs-human calls right.', icon: '👂' },
   { key: 'first_win', name: 'First Win', blurb: 'Win your first battle as a creator.', icon: '🏆' },
   { key: 'win_streak_5', name: 'Five in a Row', blurb: 'Win 5 battles in a row as a creator.', icon: '💎' },
+  { key: 'best_ear_week', name: 'Best Ear of the Week', blurb: 'Finish #1 on the weekly Best Ear board.', icon: '👂' },
 ];
 
 function dayKey(date: Date = new Date()): string {
@@ -177,6 +179,108 @@ function badgeNotify(userId: number, badge: BadgeDef): void {
   broadcast('notification:new', { id: info.lastInsertRowid, kind: 'badge', title, body, link: `/u/${userId}`, createdAt: nowIso() }, userRoom(userId));
 }
 
+// Give one badge by key. Returns true only when it is new for this account.
+export function grantBadge(userId: number, key: string): boolean {
+  const badge = BADGES.find((b) => b.key === key);
+  if (!badge) return false;
+  const exists = db.prepare('SELECT 1 FROM user_badges WHERE user_id = ? AND badge_key = ?').get(userId, key);
+  if (exists) return false;
+  db.prepare('INSERT OR IGNORE INTO user_badges (user_id, badge_key, earned_at) VALUES (?, ?, ?)').run(userId, key, nowIso());
+  badgeNotify(userId, badge);
+  return true;
+}
+
+// Weekly theme badge: key theme:<week>, name comes from the theme title.
+export function grantThemeBadge(userId: number, weekKey: string, title: string): boolean {
+  const key = `theme:${weekKey}`;
+  const exists = db.prepare('SELECT 1 FROM user_badges WHERE user_id = ? AND badge_key = ?').get(userId, key);
+  if (exists) return false;
+  db.prepare('INSERT OR IGNORE INTO user_badges (user_id, badge_key, earned_at) VALUES (?, ?, ?)').run(userId, key, nowIso());
+  badgeNotify(userId, { key, name: `${title} Champion`, blurb: `Won a battle tagged for ${title}.`, icon: '🎨' });
+  return true;
+}
+
+// One "called it" result for a finished battle: right keeps the streak, wrong or draw resets it.
+export function updateCallStreak(userId: number, correct: number | null): void {
+  const user = db.prepare('SELECT call_streak, call_streak_best FROM users WHERE id = ?').get(userId) as any;
+  if (!user) return;
+  const next = correct === 1 ? (user.call_streak || 0) + 1 : 0;
+  const best = Math.max(user.call_streak_best || 0, next);
+  db.prepare('UPDATE users SET call_streak = ?, call_streak_best = ? WHERE id = ?').run(next, best, userId);
+}
+
+// Best Ear weekly board: cross-group calls decided inside the week, Monday 00:00 Central to Monday 00:00 Central.
+export function getBestEarWeekly(weekStartIso: string, weekEndIso: string, limit = 10): any[] {
+  // Join songs directly so the cross-group check matches finalizeBattle.
+  const cats = db
+    .prepare(
+      `SELECT p.user_id, p.correct, sa.category AS cat_a, sb.category AS cat_b
+       FROM predictions p JOIN battles b ON b.id = p.battle_id
+       JOIN songs sa ON sa.id = b.song_a_id JOIN songs sb ON sb.id = b.song_b_id
+       WHERE b.status = 'finished' AND b.finished_at >= ? AND b.finished_at < ? AND p.correct IS NOT NULL`,
+    )
+    .all(weekStartIso, weekEndIso) as any[];
+  const map = new Map<number, { userId: number; points: number; correct: number; total: number }>();
+  for (const c of cats) {
+    const groupA = c.cat_a === 'AI' || c.cat_a === 'Hybrid' ? 'ai' : 'human';
+    const groupB = c.cat_b === 'AI' || c.cat_b === 'Hybrid' ? 'ai' : 'human';
+    if (groupA === groupB) continue;
+    let m = map.get(c.user_id);
+    if (!m) {
+      m = { userId: c.user_id, points: 0, correct: 0, total: 0 };
+      map.set(c.user_id, m);
+    }
+    m.total += 1;
+    if (c.correct === 1) {
+      m.correct += 1;
+      m.points += 15;
+    }
+  }
+  return [...map.values()]
+    .filter((m) => m.total > 0)
+    .sort((a, b) => b.points - a.points || b.correct - a.correct || a.userId - b.userId)
+    .slice(0, Math.min(Math.max(limit, 1), 50))
+    .map((m, i) => {
+      const user = db.prepare('SELECT id, name, handle, accent_color, avatar_url FROM users WHERE id = ?').get(m.userId) as any;
+      return {
+        rank: i + 1,
+        userId: m.userId,
+        name: user?.name || 'Fan',
+        handle: user?.handle || '',
+        accentColor: user?.accent_color || '#f5b942',
+        avatarUrl: user?.avatar_url || '',
+        bestEarPoints: m.points,
+        correct: m.correct,
+        total: m.total,
+        accuracy: m.total > 0 ? Math.round((m.correct / m.total) * 100) : 0,
+      };
+    });
+}
+
+// At each new Central week, crown the previous week's #1 on the Best Ear board.
+export function awardWeeklyBestEar(now: Date = new Date()): { week: string; userId: number; name: string } | null {
+  const prev = previousCentralWeekRange(now);
+  const done = db.prepare('SELECT 1 FROM weekly_best_ear WHERE week_start = ?').get(prev.key);
+  if (done) return null;
+  const leaders = getBestEarWeekly(prev.startIso, prev.endIso, 1).filter((r) => r.correct > 0);
+  const top = leaders[0];
+  if (!top) {
+    return null;
+  }
+  const user = db.prepare('SELECT id, name, suspended FROM users WHERE id = ?').get(top.userId) as any;
+  if (!user || user.suspended) return null;
+  db.prepare('INSERT OR IGNORE INTO weekly_best_ear (week_start, user_id, points, correct, total, awarded_at) VALUES (?, ?, ?, ?, ?, ?)').run(
+    prev.key,
+    top.userId,
+    top.bestEarPoints,
+    top.correct,
+    top.total,
+    nowIso(),
+  );
+  grantBadge(top.userId, 'best_ear_week');
+  return { week: prev.key, userId: top.userId, name: user.name };
+}
+
 export function getRewards(userId: number): any {
   const user = db.prepare('SELECT * FROM users WHERE id = ?').get(userId) as any;
   if (!user) return null;
@@ -196,16 +300,35 @@ export function getRewards(userId: number): any {
     correctCalls: stats.correctCalls,
     predictionsTotal,
     accuracy: predictionsTotal > 0 ? Math.round((stats.correctCalls / predictionsTotal) * 100) : 0,
+    callStreak: user.call_streak || 0,
+    callStreakBest: user.call_streak_best || 0,
     bestEarCorrect: stats.bestEarCorrect,
     points: user.points || 0,
     voterPoints: user.voter_points || 0,
-    badges: BADGES.map((b) => ({
-      key: b.key,
-      name: b.name,
-      blurb: b.blurb,
-      icon: b.icon,
-      earned: !!earnedAt[b.key],
-      earnedAt: earnedAt[b.key] || null,
-    })),
+    badges: [
+      ...BADGES.map((b) => ({
+        key: b.key,
+        name: b.name,
+        blurb: b.blurb,
+        icon: b.icon,
+        earned: !!earnedAt[b.key],
+        earnedAt: earnedAt[b.key] || null,
+      })),
+      ...Object.keys(earnedAt)
+        .filter((key) => key.startsWith('theme:') && !BADGES.some((b) => b.key === key))
+        .map((key) => {
+          const week = key.slice('theme:'.length);
+          const theme = db.prepare('SELECT title FROM weekly_themes WHERE week_start = ?').get(week) as any;
+          const title = theme?.title || 'Weekly theme';
+          return {
+            key,
+            name: `${title} Champion`,
+            blurb: `Won a battle tagged for ${title}.`,
+            icon: '🎨',
+            earned: true,
+            earnedAt: earnedAt[key] || null,
+          };
+        }),
+    ],
   };
 }

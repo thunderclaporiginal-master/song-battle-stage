@@ -86,6 +86,7 @@ interface RecentWinner {
 
 interface CalendarData {
   now: string;
+  theme: { key: string; title: string; description: string; weekStart: string; weekEnd: string | null } | null;
   liveBattles: LiveBattle[];
   liveNights: LiveNight[];
   dailyNightsLive: Array<{ genre: string; battleId: number; title: string; endsAt: string; href: string }>;
@@ -101,6 +102,7 @@ interface NoticeStatus {
   devices: number;
   vapidPublicKey: string;
   emailConfigured: boolean;
+  alerts?: { creatorStarted: boolean; creatorEnded: boolean; followLive: boolean; dailyLive: boolean };
 }
 
 function localTime(iso: string): string {
@@ -238,6 +240,23 @@ export default function Tonight() {
     }
   };
 
+  const toggleAlert = async (key: 'creatorStarted' | 'creatorEnded' | 'followLive' | 'dailyLive') => {
+    if (!user || !notice?.alerts) return;
+    setBusy(`alert-${key}`);
+    setMsg('');
+    try {
+      const res = await api<NoticeStatus & { message: string }>('/api/notices/alerts', {
+        body: { [key]: !notice.alerts[key] },
+      });
+      setNotice(res);
+      showMsg(res.message || 'Battle alert settings saved.');
+    } catch (err) {
+      showMsg(errorMessage(err), true);
+    } finally {
+      setBusy('');
+    }
+  };
+
   const doInstall = async () => {
     const outcome = await promptInstall();
     if (outcome === 'accepted') showMsg('App added to your home screen.');
@@ -276,6 +295,15 @@ export default function Tonight() {
         </button>
         <SiteShareButton className="btn btn-outline btn-sm" label="Share tonight" />
       </div>
+
+      {cal?.theme && (
+        <div className="card notice notice-gold" role="status">
+          <Sparkles size={15} />
+          <span>
+            <strong>This week's theme: {cal.theme.title}.</strong> {cal.theme.description} Tag your song for this theme when you enter a battle.
+          </span>
+        </div>
+      )}
 
       {loading && !cal ? (
         <p className="muted">Loading tonight's stage…</p>
@@ -409,6 +437,39 @@ export default function Tonight() {
                     <button type="button" className={`btn btn-sm ${notice?.email ? 'btn-ghost' : 'btn-gold'}`} onClick={toggleEmail} disabled={!!busy}>
                       {busy === 'email' ? 'Saving…' : notice?.email ? 'Turn off' : 'Turn on'}
                     </button>
+                  </div>
+                  <div className="s5-alert-settings">
+                    <strong>
+                      <Bell size={15} /> Battle alerts
+                    </strong>
+                    <p className="field-hint">
+                      Pick each alert you want. They use your phone and e-mail notices. At most one of each per battle. No alerts between 10 PM and 8 AM Central.
+                    </p>
+                    {([
+                      ['creatorStarted', 'Your battle started', 'Creator alert'],
+                      ['creatorEnded', 'Your battle ended, see the result.', 'Creator alert'],
+                      ['followLive', 'A creator you follow is battling', 'Fan alert'],
+                      ['dailyLive', 'The Daily Champion battle in your genre is live.', 'Fan alert'],
+                    ] as const).map(([key, label, tag]) => {
+                      const on = !!notice?.alerts?.[key];
+                      return (
+                        <div key={key} className="s5-notice-row">
+                          <div>
+                            <strong>{label}</strong>
+                            <p className="field-hint">{tag}</p>
+                          </div>
+                          <button
+                            type="button"
+                            className={`btn btn-sm ${on ? 'btn-ghost' : 'btn-outline'}`}
+                            onClick={() => toggleAlert(key)}
+                            disabled={!!busy}
+                            aria-pressed={on}
+                          >
+                            {busy === `alert-${key}` ? 'Saving…' : on ? 'On · Turn off' : 'Off · Turn on'}
+                          </button>
+                        </div>
+                      );
+                    })}
                   </div>
                   <div className="s5-notice-foot">
                     <button type="button" className="btn btn-outline btn-sm" onClick={sendTest} disabled={!!busy || !pushState.subscribed}>

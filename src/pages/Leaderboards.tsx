@@ -181,6 +181,18 @@ export default function Leaderboards() {
           <p className="muted small board-updated">
             <Sparkles size={13} /> Updated {timeAgo(data.updatedAt)} · {genre || 'All genres'} · {category || 'All categories'}
           </p>
+          {data.weeklyWinner && (
+            <div className="notice notice-gold" role="status">
+              <Award size={15} />
+              <span>
+                <strong>Best Ear of the Week:</strong>{' '}
+                <Link to={`/u/${data.weeklyWinner.userId}`} className="text-link">
+                  {data.weeklyWinner.name}
+                </Link>{' '}
+                · {data.weeklyWinner.correct}/{data.weeklyWinner.total} right · week of {data.weeklyWinner.week}. Badge earned.
+              </span>
+            </div>
+          )}
           <div className="leaderboard-grid">
             <CreatorBoard
               title={genre ? `${genre.toUpperCase()} BOARD` : 'TOP CREATORS'}
@@ -195,7 +207,14 @@ export default function Leaderboards() {
               icon={<Award size={14} />}
             />
             <VoterBoard title="TOP VOTERS" subtitle="Earned by voting and calling winners" rows={data.topVoters} mode="voter" icon={<Vote size={14} />} />
-            <VoterBoard title="BEST EAR" subtitle="AI group vs Organic calls" rows={data.bestEars} mode="ear" icon={<Headphones size={14} />} />
+            <VoterBoard
+              title="BEST EAR · THIS WEEK"
+              subtitle={`Resets ${data.bestEarWeek?.resetsLabel || 'Monday 12:00 AM Central'}`}
+              rows={data.bestEarsWeekly || []}
+              mode="ear"
+              icon={<Headphones size={14} />}
+            />
+            <VoterBoard title="BEST EAR · ALL TIME" subtitle="AI group vs Organic calls" rows={data.bestEars} mode="ear" icon={<Headphones size={14} />} />
           </div>
 
           <section className="genre-summary-section">

@@ -7,7 +7,7 @@ import { captionWithLink, copyText, createTrackedShareUrl, shareOrDownloadClip }
 // It only shows public battle facts. It never changes votes or wins.
 
 export interface CardData {
-  kind: 'vote' | 'winner';
+  kind: 'vote' | 'winner' | 'fan_result' | 'creator_result';
   battleId: number;
   battleTitle: string;
   modeLabel: string;
@@ -21,6 +21,22 @@ export interface CardData {
   totalVotes?: number;
   streak?: number;
   tieBreak?: string | null;
+  // Called-it score card, after reveal only.
+  called?: boolean;
+  callStreak?: number;
+  callAccuracy?: number;
+  callCorrect?: number;
+  callTotal?: number;
+  resultTitle?: string;
+  resultArtist?: string;
+  resultLine?: string;
+  mySongTitle?: string | null;
+  // Creator result card, after reveal only.
+  songTitle?: string;
+  genre?: string;
+  creatorName?: string;
+  resultLabel?: string;
+  theme?: string | null;
 }
 
 const W = 1080;
@@ -118,6 +134,156 @@ function drawCard(canvas: HTMLCanvasElement, data: CardData): void {
     ? titleUpper
     : `${data.modeLabel.toUpperCase()}  ·  ${titleUpper}`;
   ctx.fillText(battleLine.length > 58 ? `${battleLine.slice(0, 57)}…` : battleLine, W / 2, 166);
+
+  if (data.kind === 'fan_result') {
+    const called = !!data.called;
+    const accent = called ? '#4ade80' : '#f5b942';
+    ctx.fillStyle = accent;
+    ctx.font = '900 132px Georgia, "Times New Roman", serif';
+    ctx.fillText(called ? 'I CALLED IT!' : 'I VOTED', W / 2, 330);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '800 34px Arial, Helvetica, sans-serif';
+    ctx.fillText(data.battleTitle.toUpperCase().slice(0, 52), W / 2, 398);
+
+    const px = 70;
+    const py = 470;
+    const pw = W - 140;
+    roundRect(ctx, px, py, pw, 600, 34);
+    ctx.fillStyle = 'rgba(255,255,255,0.07)';
+    ctx.fill();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = 'rgba(245, 185, 66, 0.45)';
+    ctx.stroke();
+
+    ctx.fillStyle = '#f5b942';
+    ctx.font = '800 28px Arial, Helvetica, sans-serif';
+    ctx.fillText('BATTLE RESULT', W / 2, py + 62);
+    ctx.fillStyle = '#ffffff';
+    let titleFont = 76;
+    let lines: string[] = [];
+    for (; titleFont >= 46; titleFont -= 8) {
+      ctx.font = `900 ${titleFont}px Georgia, "Times New Roman", serif`;
+      lines = wrapLines(ctx, `“${data.resultTitle || 'Draw'}”`, pw - 100);
+      if (lines.length <= 2) break;
+    }
+    let ty = py + 152;
+    for (const line of lines.slice(0, 2)) {
+      ctx.fillText(clipText(ctx, line, pw - 80), W / 2, ty);
+      ty += Math.round(titleFont * 1.06);
+    }
+    ctx.fillStyle = '#f5b942';
+    ctx.font = '700 36px Arial, Helvetica, sans-serif';
+    ctx.fillText(clipText(ctx, data.resultArtist ? `by ${data.resultArtist}` : 'No winner', pw - 80), W / 2, ty + 8);
+
+    ctx.fillStyle = 'rgba(255,255,255,0.12)';
+    ctx.fillRect(px + 40, py + 360, pw - 80, 2);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '800 34px Arial, Helvetica, sans-serif';
+    ctx.fillText(`Final vote: ${data.resultLine || '0–0'}`, W / 2, py + 414);
+    ctx.fillStyle = accent;
+    ctx.font = '800 30px Arial, Helvetica, sans-serif';
+    ctx.fillText(
+      clipText(ctx, `Called it: ${data.callCorrect ?? 0}/${data.callTotal ?? 0} (${data.callAccuracy ?? 0}%)`, pw - 70),
+      W / 2,
+      py + 468,
+    );
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '700 29px Arial, Helvetica, sans-serif';
+    ctx.fillText(
+      clipText(ctx, `Current streak: ${data.callStreak ?? 0} correct call${(data.callStreak ?? 0) === 1 ? '' : 's'}`, pw - 70),
+      W / 2,
+      py + 518,
+    );
+    if (data.mySongTitle) {
+      ctx.fillStyle = 'rgba(255,255,255,0.65)';
+      ctx.font = '600 26px Arial, Helvetica, sans-serif';
+      ctx.fillText(clipText(ctx, `My pick: ${data.mySongTitle}`, pw - 70), W / 2, py + 566);
+    }
+
+    if (data.theme) {
+      ctx.fillStyle = '#f5b942';
+      ctx.font = '700 30px Arial, Helvetica, sans-serif';
+      ctx.fillText(clipText(ctx, `Theme: ${data.theme}`, 900), W / 2, 1138);
+    }
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '800 38px Arial, Helvetica, sans-serif';
+    ctx.fillText('Who do you hear? Vote free.', W / 2, 1215);
+    const fanOrigin = typeof window !== 'undefined' ? window.location.host : 'songfaceoff.com';
+    ctx.fillStyle = '#f5b942';
+    ctx.font = '700 32px Arial, Helvetica, sans-serif';
+    ctx.fillText(fanOrigin, W / 2, 1270);
+    ctx.fillStyle = 'rgba(255,255,255,0.5)';
+    ctx.font = '500 25px Arial, Helvetica, sans-serif';
+    ctx.fillText('One account. One vote. Every battle.', W / 2, 1318);
+    return;
+  }
+
+  if (data.kind === 'creator_result') {
+    const label = (data.resultLabel || 'Result').toUpperCase();
+    ctx.fillStyle = label === 'WON' ? '#f5b942' : label === 'LOST' ? '#ff8a94' : '#ffffff';
+    ctx.font = '900 132px Georgia, "Times New Roman", serif';
+    ctx.fillText(clipText(ctx, label, 900), W / 2, 330);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '800 32px Arial, Helvetica, sans-serif';
+    ctx.fillText('CREATOR RESULT', W / 2, 398);
+
+    const px = 70;
+    const py = 470;
+    const pw = W - 140;
+    roundRect(ctx, px, py, pw, 590, 34);
+    ctx.fillStyle = 'rgba(255,255,255,0.07)';
+    ctx.fill();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = 'rgba(245, 185, 66, 0.45)';
+    ctx.stroke();
+
+    ctx.fillStyle = '#ffffff';
+    let titleFont = 82;
+    let lines: string[] = [];
+    for (; titleFont >= 48; titleFont -= 8) {
+      ctx.font = `900 ${titleFont}px Georgia, "Times New Roman", serif`;
+      lines = wrapLines(ctx, `“${data.songTitle || 'My song'}”`, pw - 100);
+      if (lines.length <= 2) break;
+    }
+    let ty = py + 150;
+    for (const line of lines.slice(0, 2)) {
+      ctx.fillText(clipText(ctx, line, pw - 80), W / 2, ty);
+      ty += Math.round(titleFont * 1.06);
+    }
+    ctx.fillStyle = '#f5b942';
+    ctx.font = '700 40px Arial, Helvetica, sans-serif';
+    ctx.fillText(clipText(ctx, `by ${data.creatorName || 'Artist'}`, pw - 80), W / 2, ty + 8);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '800 34px Arial, Helvetica, sans-serif';
+    ctx.fillText(clipText(ctx, `Genre: ${data.genre || 'Open'}`, pw - 80), W / 2, ty + 82);
+
+    ctx.fillStyle = 'rgba(255,255,255,0.12)';
+    ctx.fillRect(px + 40, py + 400, pw - 80, 2);
+    ctx.fillStyle = '#f5b942';
+    ctx.font = '800 36px Arial, Helvetica, sans-serif';
+    ctx.fillText(clipText(ctx, `${label} · ${data.battleTitle}`, pw - 70), W / 2, py + 462);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '700 32px Arial, Helvetica, sans-serif';
+    const resultText = data.resultTitle ? `${data.resultTitle}${data.resultArtist ? ` by ${data.resultArtist}` : ''} · ${data.resultLine || ''}` : '';
+    ctx.fillText(clipText(ctx, resultText, pw - 70), W / 2, py + 516);
+    if (data.theme) {
+      ctx.fillStyle = '#f5b942';
+      ctx.font = '700 28px Arial, Helvetica, sans-serif';
+      ctx.fillText(clipText(ctx, `Theme: ${data.theme}`, pw - 70), W / 2, py + 560);
+    }
+
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '800 38px Arial, Helvetica, sans-serif';
+    ctx.fillText('Hear both songs. Vote free.', W / 2, 1215);
+    const crOrigin = typeof window !== 'undefined' ? window.location.host : 'songfaceoff.com';
+    ctx.fillStyle = '#f5b942';
+    ctx.font = '700 32px Arial, Helvetica, sans-serif';
+    ctx.fillText(crOrigin, W / 2, 1270);
+    ctx.fillStyle = 'rgba(255,255,255,0.5)';
+    ctx.font = '500 25px Arial, Helvetica, sans-serif';
+    ctx.fillText('One account. One vote. Every battle.', W / 2, 1318);
+    return;
+  }
 
   const isWinner = data.kind === 'winner';
 
@@ -327,6 +493,12 @@ function drawCard(canvas: HTMLCanvasElement, data: CardData): void {
 }
 
 function cardCaption(data: CardData): string {
+  if (data.kind === 'fan_result') {
+    return `${data.called ? '✅ I called it!' : '🗳️ I voted'} ${data.resultTitle || 'Draw'} won ${data.battleTitle} on Song Face-Off (${data.resultLine || '0–0'}). My call score: ${data.callCorrect ?? 0}/${data.callTotal ?? 0} (${data.callAccuracy ?? 0}%), ${data.callStreak ?? 0} in a row. Listen and vote free:`;
+  }
+  if (data.kind === 'creator_result') {
+    return `🎵 “${data.songTitle || 'My song'}” (${data.genre || 'Open'}) ${data.resultLabel || 'finished'} in ${data.battleTitle} on Song Face-Off. Listen and vote free:`;
+  }
   const labelA = data.songA.label || 'Label hidden';
   const labelB = data.songB.label || 'Label hidden';
   if (data.kind === 'winner') {
@@ -399,7 +571,12 @@ export default function ResultCard({ data, onClose }: Props) {
     };
   }, [data.kind, data.battleId]);
 
-  const fileName = `song-face-off-${data.kind}-${data.battleId}.png`;
+  const fileName =
+    data.kind === 'fan_result'
+      ? `song-face-off-fan-result-${data.battleId}.png`
+      : data.kind === 'creator_result'
+        ? `song-face-off-creator-result-${data.battleId}.png`
+        : `song-face-off-${data.kind}-${data.battleId}.png`;
   const caption = cardCaption(data);
   const fallbackUrl = `${window.location.origin}/battle/${data.battleId}`;
   const displayCaption = captionTemplate ? captionWithLink(captionTemplate, fallbackUrl) : `${caption} ${fallbackUrl}`;
@@ -488,11 +665,25 @@ export default function ResultCard({ data, onClose }: Props) {
             <span className="section-kicker">
               <Share2 size={14} /> Share card
             </span>
-            <h3 className="display">{data.kind === 'winner' ? 'SHARE THE RESULT' : 'SHARE YOUR VOTE'}</h3>
+            <h3 className="display">
+              {data.kind === 'winner'
+                ? 'SHARE THE RESULT'
+                : data.kind === 'fan_result'
+                  ? data.called
+                    ? 'SHARE YOUR CALL'
+                    : 'SHARE YOUR VOTE'
+                  : data.kind === 'creator_result'
+                    ? 'SHARE YOUR RESULT'
+                    : 'SHARE YOUR VOTE'}
+            </h3>
             <p className="muted small">
               {data.kind === 'winner'
                 ? 'A clip with the matchup, vote split, winner reveal, and vote gap. Or save the picture.'
-                : 'A picture for your story, feed, or group chat.'}
+                : data.kind === 'fan_result'
+                  ? 'Your call and streak after the reveal. A picture for your story, feed, or group chat.'
+                  : data.kind === 'creator_result'
+                    ? 'Your song, genre and result after the reveal. A picture for your story, feed, or group chat.'
+                    : 'A picture for your story, feed, or group chat.'}
             </p>
           </div>
           <button type="button" className="icon-btn" onClick={onClose} aria-label="Close share card">

@@ -341,6 +341,14 @@ export default function BattleRoom() {
   const [voteMoment, setVoteMoment] = useState<{ side: 'A' | 'B'; songTitle: string; artistName: string; rewards: Battle['viewerRewards'] | null } | null>(null);
   const [winnerReveal, setWinnerReveal] = useState(false);
   const [cardKind, setCardKind] = useState<'vote' | 'winner' | null>(null);
+  const [extraCard, setExtraCard] = useState<CardData | null>(null);
+  const [resultCardBusy, setResultCardBusy] = useState(false);
+  const [resultCardError, setResultCardError] = useState('');
+  const [postTipCents, setPostTipCents] = useState(300);
+  const [postTipBusy, setPostTipBusy] = useState(false);
+  const [postTipError, setPostTipError] = useState('');
+  const [postTipNotice, setPostTipNotice] = useState('');
+  const [tipPromptClosed, setTipPromptClosed] = useState(false);
 
   const loadBattle = useCallback(
     async (quiet = false) => {
@@ -382,6 +390,11 @@ export default function BattleRoom() {
     setVoteMoment(null);
     setWinnerReveal(false);
     setCardKind(null);
+    setExtraCard(null);
+    setResultCardError('');
+    setPostTipError('');
+    setPostTipNotice('');
+    setPostTipBusy(false);
     setChatError('');
     setPredictionNote('');
     setRematchError('');
@@ -400,6 +413,15 @@ export default function BattleRoom() {
     loadChat();
   }, [battleId, loadBattle, loadChat]);
 
+  useEffect(() => {
+    setTipPromptClosed(false);
+    try {
+      if (localStorage.getItem(`sbs_tip_prompt_${battleId}`)) setTipPromptClosed(true);
+    } catch {
+      // Private mode: the close still works for this page view.
+    }
+  }, [battleId]);
+
   // Clock.
   useEffect(() => {
     const t = window.setInterval(() => setNow(Date.now()), 1000);
@@ -415,16 +437,17 @@ export default function BattleRoom() {
 
   // Close the moment overlays with Escape.
   useEffect(() => {
-    if (!voteMoment && !winnerReveal && !cardKind) return;
+    if (!voteMoment && !winnerReveal && !cardKind && !extraCard) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
       setCardKind(null);
+      setExtraCard(null);
       setVoteMoment(null);
       setWinnerReveal(false);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [voteMoment, winnerReveal, cardKind]);
+  }, [voteMoment, winnerReveal, cardKind, extraCard]);
 
   // Big winner reveal: show it once per battle in this browser session.
   const battleStatus = battle?.status;
@@ -821,6 +844,67 @@ export default function BattleRoom() {
     };
   }, [battle, user, remaining]);
 
+  const openResultCard = async (kind: 'fan' | 'creator') => {
+    if (!battle) return;
+    setResultCardError('');
+    setResultCardBusy(true);
+    try {
+      const res = await api<{ card: any; filename?: string }>(`/api/battles/${battle.id}/result-card?kind=${kind}`);
+      const c = res.card;
+      const sA = battle.songA;
+      const sB = battle.songB;
+      const base = {
+        battleId: c.battleId,
+        battleTitle: c.title || battle.title,
+        modeLabel: c.modeLabel || battle.modeLabel,
+        songA: { title: sA.title, artist: sA.creator?.name || 'Mystery artist', label: sA.category ?? null },
+        songB: { title: sB.title, artist: sB.creator?.name || 'Mystery artist', label: sB.category ?? null },
+      };
+      if (kind === 'fan') {
+        setExtraCard({
+          ...base,
+          kind: 'fan_result',
+          called: !!c.called,
+          callStreak: c.callStreak ?? 0,
+          callAccuracy: c.callAccuracy ?? 0,
+          callCorrect: c.callCorrect ?? 0,
+          callTotal: c.callTotal ?? 0,
+          resultTitle: c.resultTitle,
+          resultArtist: c.resultArtist,
+          resultLine: c.resultLine,
+          mySongTitle: c.mySongTitle || null,
+          theme: c.theme || null,
+        });
+      } else {
+        setExtraCard({
+          ...base,
+          kind: 'creator_result',
+          songTitle: c.songTitle,
+          genre: c.genre,
+          creatorName: c.creatorName,
+          resultLabel: c.resultLabel,
+          resultTitle: c.resultTitle,
+          resultArtist: c.resultArtist,
+          resultLine: c.resultLine,
+          theme: c.theme || null,
+        });
+      }
+    } catch (err) {
+      setResultCardError(errorMessage(err));
+    } finally {
+      setResultCardBusy(false);
+    }
+  };
+
+  const dismissTipPrompt = () => {
+    try {
+      localStorage.setItem(`sbs_tip_prompt_${battleId}`, '1');
+    } catch {
+      // Private mode: hide for this view only.
+    }
+    setTipPromptClosed(true);
+  };
+
   const cardData = useMemo<CardData | null>(() => {
     if (!cardKind || !battle) return null;
     const sA = battle.songA;
@@ -923,6 +1007,34 @@ export default function BattleRoom() {
         : null
     : null;
   const votedSide = battle.viewerVote ? (battle.viewerVote.songId === battle.songA.id ? 'A' : 'B') : null;
+  const showPostTip =
+    isFinished &&
+    revealed &&
+    !!user &&
+    !isAdmin &&
+    !battle.viewerIsArtist &&
+    !!battle.viewerVote &&
+    !!winner &&
+    !battle.isDraw &&
+    !tipPromptClosed;
+
+  const sendPostTip = async () => {
+    if (!battle || !winner) return;
+    setPostTipBusy(true);
+    setPostTipError('');
+    setPostTipNotice('');
+    try {
+      const res = await api<{ message: string; checkoutUrl?: string }>(`/api/battles/${battle.id}/tips`, {
+        body: { songId: winner.id, amountCents: postTipCents, ...(localTest ? { cardNumber: tipCard } : {}) },
+      });
+      if (goToCheckout(res)) return;
+      setPostTipNotice(res.message);
+    } catch (err) {
+      setPostTipError(errorMessage(err));
+    } finally {
+      setPostTipBusy(false);
+    }
+  };
 
 
   return (
@@ -1514,8 +1626,37 @@ export default function BattleRoom() {
                   </div>
                 )}
 
+                {battle.viewerCall && isFinished && (
+                  <div className={`call-result ${battle.viewerCall.called ? 'right' : 'wrong'}`}>
+                    <Target size={15} />
+                    <span>
+                      Called it: <strong>{battle.viewerCall.correct}/{battle.viewerCall.total}</strong> correct ({battle.viewerCall.accuracy}%) · Current streak:{' '}
+                      <strong>{battle.viewerCall.streak}</strong> correct call{battle.viewerCall.streak === 1 ? '' : 's'} in a row.
+                    </span>
+                  </div>
+                )}
+
                 {total === 0 && isFinished && (
                   <p className="call-result">No valid votes were cast, so this battle has no winner.</p>
+                )}
+
+                {isFinished && revealed && user && !isAdmin && (
+                  <div className="rematch-actions" style={{ marginTop: 12 }}>
+                    {battle.viewerIsArtist ? (
+                      <button type="button" className="btn btn-gold" onClick={() => openResultCard('creator')} disabled={resultCardBusy}>
+                        <Share2 size={15} /> {resultCardBusy ? 'Making card…' : 'Creator result card'}
+                      </button>
+                    ) : battle.viewerVote ? (
+                      <button type="button" className="btn btn-gold" onClick={() => openResultCard('fan')} disabled={resultCardBusy}>
+                        <Share2 size={15} /> {resultCardBusy ? 'Making card…' : battle.viewerCall?.called ? 'Share I called it' : 'Share I voted'}
+                      </button>
+                    ) : null}
+                  </div>
+                )}
+                {resultCardError && (
+                  <div className="form-error" role="alert">
+                    {resultCardError}
+                  </div>
                 )}
 
                 {isFinished && (
@@ -1591,6 +1732,72 @@ export default function BattleRoom() {
                   </div>
                 )}
               </section>
+            )}
+
+            {showPostTip && winner && (
+              <div className="card m3-tip-card is-open" aria-label="Tip the winner">
+                <div className="m3-tip-head">
+                  <span className="section-kicker">
+                    <HandCoins size={14} /> Optional tip
+                  </span>
+                  <button type="button" className="icon-btn" onClick={dismissTipPrompt} aria-label="Close tip prompt">
+                    <X size={18} />
+                  </button>
+                </div>
+                <p className="m3-tip-lede">
+                  <strong>Enjoyed it? Tip the winner.</strong> This tip goes to {winner.creator?.name || 'the winning artist'}. A tip is not a vote and never changes the result.
+                </p>
+                {postTipNotice ? (
+                  <div className="notice notice-good" role="status">
+                    <Check size={16} /> {postTipNotice} <Link to="/wallet" className="text-link">Open wallet</Link>
+                  </div>
+                ) : (
+                  <>
+                    <div className="m3-tip-amounts" role="group" aria-label="Tip amount">
+                      {TIP_PRESETS.map((cents) => (
+                        <button
+                          key={cents}
+                          type="button"
+                          className={`m3-amount-btn ${postTipCents === cents ? 'active' : ''}`}
+                          onClick={() => setPostTipCents(cents)}
+                        >
+                          {formatCents(cents)}
+                        </button>
+                      ))}
+                    </div>
+                    {localTest && (
+                      <label className="field m3-card-field">
+                        <span>
+                          <CreditCard size={14} /> Test card number (no real charge)
+                        </span>
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          value={tipCard}
+                          onChange={(e) => setTipCard(e.target.value)}
+                          autoComplete="off"
+                          aria-label="Tip test card number"
+                        />
+                      </label>
+                    )}
+                    <div className="m3-pay-row">
+                      <button type="button" className="btn btn-gold" onClick={sendPostTip} disabled={postTipBusy}>
+                        <HandCoins size={16} /> {postTipBusy ? 'Sending tip…' : `Tip ${formatCents(postTipCents)} to the winner${localTest ? ' (test mode)' : ''}`}
+                      </button>
+                      <button type="button" className="btn btn-ghost" onClick={dismissTipPrompt}>
+                        No thanks
+                      </button>
+                    </div>
+                    <PayLegalLinks />
+                    <p className="field-hint">{TIP_FEE_RULE} Tips never buy votes or wins.</p>
+                  </>
+                )}
+                {postTipError && (
+                  <div className="form-error" role="alert">
+                    {postTipError}
+                  </div>
+                )}
+              </div>
             )}
           </div>
         </div>
@@ -1853,7 +2060,11 @@ export default function BattleRoom() {
         </div>
       )}
 
-      {cardData && <ResultCard data={cardData} onClose={() => setCardKind(null)} />}
+      {extraCard ? (
+        <ResultCard data={extraCard} onClose={() => setExtraCard(null)} />
+      ) : (
+        cardData && <ResultCard data={cardData} onClose={() => setCardKind(null)} />
+      )}
 
       {voteFeedback && (
         <div

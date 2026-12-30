@@ -498,7 +498,8 @@ export function sendTip(userId: number, battleId: number, input: any): any {
   finalizeExpiredBattles();
   const battle = db.prepare('SELECT * FROM battles WHERE id = ?').get(battleId) as any;
   if (!battle) throw new HttpError(404, 'Battle not found.');
-  if (battle.status !== 'live') throw new HttpError(409, 'Tips are open only while the battle is live.');
+  const afterBattle = battle.status === 'finished';
+  if (battle.status !== 'live' && !afterBattle) throw new HttpError(409, 'Tips are closed for this battle.');
   const songId = Number(input?.songId);
   let side: 'A' | 'B';
   let song: any;
@@ -512,6 +513,10 @@ export function sendTip(userId: number, battleId: number, input: any): any {
     throw new HttpError(400, 'Pick Artist A or Artist B to tip.');
   }
   if (!song) throw new HttpError(404, 'Song not found.');
+  if (afterBattle) {
+    if (!battle.winner_song_id) throw new HttpError(409, 'Tips after the battle are open only when there is a winner.');
+    if (battle.winner_song_id !== songId) throw new HttpError(409, 'After the battle ends, you can tip only the winner.');
+  }
   if (song.creator_id === userId) throw new HttpError(403, 'You cannot tip your own song.');
   const amountCents = Math.round(Number(input?.amountCents));
   if (!Number.isFinite(amountCents) || amountCents < PRICING.minTipCents || amountCents > PRICING.maxTipCents) {
@@ -550,7 +555,8 @@ export function sendTip(userId: number, battleId: number, input: any): any {
     processorFeeCents,
     platformFeeCents,
     netCents,
-    message: `Tip sent to the artist behind Song ${side}. The artist gets ${formatMoney(netCents)} after the card fee (${formatMoney(processorFeeCents)}) and the platform cut. A tip is not a vote. Receipt ${payment.receipt_code}.`,
+    message: `Tip sent to ${afterBattle ? 'the winner' : `the artist behind Song ${side}`}. The artist gets ${formatMoney(netCents)} after the card fee (${formatMoney(processorFeeCents)}) and the platform cut. A tip is not a vote. Receipt ${payment.receipt_code}.`,
+    afterBattle,
   };
 }
 
