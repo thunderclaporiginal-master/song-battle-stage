@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, BellRing, Crown, Flame, Globe2, Headphones, Megaphone, Radio, Smartphone, Sparkles, Ticket, Trophy, Upload, Vote } from 'lucide-react';
+import { ArrowRight, BellRing, Crown, Flame, Globe2, Headphones, Megaphone, Radio, Smartphone, Sparkles, Ticket, Trophy, Upload, Vote } from '../components/icons';
 import { api, countdown, errorMessage } from '../api';
 import { useAuth } from '../auth';
 import { socket } from '../socket';
@@ -436,7 +436,7 @@ export default function Home() {
           <div className="how-grid">
             <div className="how-card">
               <span className="how-num">01</span>
-              <div className="how-icon">
+              <div className="how-icon how-icon-headphones">
                 <Headphones size={24} />
               </div>
               <h3>Hear both songs, then vote.</h3>

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, Crown, Mic2, Music2, Radio, Sparkles } from 'lucide-react';
+import { ArrowRight, Crown, Mic2, Music2, Radio, Sparkles } from '../components/icons';
 import { api, errorMessage } from '../api';
 import PageArt from '../components/PageArt';
 import VoteRuleBox from '../components/VoteRuleBox';

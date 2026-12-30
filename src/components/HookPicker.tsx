@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Pause, Play, Scissors } from 'lucide-react';
+import { Pause, Play, Scissors } from './icons';
 import { formatDuration } from '../api';
 
 export const HOOK_PREVIEW_SECONDS = 6;

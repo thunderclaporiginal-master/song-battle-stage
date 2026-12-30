@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { AlertTriangle, Check, Flag, Globe2, MessageSquare, RefreshCw, Trash2, UserX, X } from 'lucide-react';
+import { AlertTriangle, Check, Flag, Globe2, MessageSquare, RefreshCw, Trash2, UserX, X } from './icons';
 import { api, errorMessage, timeAgo } from '../api';
 import { useAuth } from '../auth';
 import { CATEGORY_META, GENRES } from '../types';

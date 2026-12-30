@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowRight } from 'lucide-react';
+import { ArrowRight } from './icons';
 import { api } from '../api';
 
 export interface ActiveSponsor {

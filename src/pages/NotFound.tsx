@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { Mic2 } from 'lucide-react';
+import { Mic2 } from '../components/icons';
 
 export default function NotFound() {
   return (

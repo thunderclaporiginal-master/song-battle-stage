@@ -27,7 +27,7 @@ import {
   Unlock,
   Vote,
   X,
-} from 'lucide-react';
+} from '../components/icons';
 import { ApiError, api, cleanErrorMessage, clockTime, countdown, errorMessage, formatCents } from '../api';
 import { useAuth } from '../auth';
 import { goToCheckout, isLocalTestMode, PayLegalLinks, usePaymentMode } from '../payments';

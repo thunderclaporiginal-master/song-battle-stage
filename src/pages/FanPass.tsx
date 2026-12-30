@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, BadgeCheck, Check, CreditCard, Sparkles, Target, Trophy } from 'lucide-react';
+import { ArrowRight, BadgeCheck, Check, CreditCard, Sparkles, Target, Trophy } from '../components/icons';
 import { api, errorMessage, formatCents } from '../api';
 import { useAuth } from '../auth';
 import { goToCheckout, isLocalTestMode, ManageSubscriptionButton, PayLegalLinks, usePaymentMode } from '../payments';

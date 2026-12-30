@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { X } from 'lucide-react';
+import { X } from './icons';
 import bundledPoster from '../assets/intro-poster.webp';
 import { useAuth } from '../auth';
 

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, BarChart3, Check, CreditCard, Image as ImageIcon, Radio, ShieldCheck, Sparkles } from 'lucide-react';
+import { ArrowRight, BarChart3, Check, CreditCard, Image as ImageIcon, Radio, ShieldCheck, Sparkles } from '../components/icons';
 import { api, errorMessage, formatCents } from '../api';
 import PageArt from '../components/PageArt';
 import { HOST_PRICE_RULE, ROOM_ENTRY_DETAILS } from '../ruleCopy';

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, FileText } from 'lucide-react';
+import { ArrowRight, FileText } from '../components/icons';
 import { api } from '../api';
 import PageArt from '../components/PageArt';
 import {

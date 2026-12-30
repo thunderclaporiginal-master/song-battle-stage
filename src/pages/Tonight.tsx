@@ -15,7 +15,7 @@ import {
   Sparkles,
   Trophy,
   Volume2,
-} from 'lucide-react';
+} from '../components/icons';
 import { api, countdown, errorMessage } from '../api';
 import SiteShareButton from '../components/SiteShareButton';
 import PageArt from '../components/PageArt';

@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { Award, Crown, Headphones, Sparkles, Trophy, Vote } from 'lucide-react';
+import { Award, Crown, Headphones, Sparkles, Trophy, Vote } from '../components/icons';
 import { api, errorMessage, timeAgo } from '../api';
 import PageArt from '../components/PageArt';
 import type { LeaderboardData, LeaderRow } from '../types';

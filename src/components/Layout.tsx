@@ -24,7 +24,7 @@ import {
   User as UserIcon,
   Wallet,
   X,
-} from 'lucide-react';
+} from './icons';
 import { api, timeAgo } from '../api';
 import { useAuth } from '../auth';
 import { socket } from '../socket';

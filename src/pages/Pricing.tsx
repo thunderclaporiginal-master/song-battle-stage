@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { ArrowRight, Receipt } from 'lucide-react';
+import { ArrowRight, Receipt } from '../components/icons';
 import { HOST_PRICE_RULE, TIP_FEE_RULE } from '../ruleCopy';
 
 interface PriceItem {

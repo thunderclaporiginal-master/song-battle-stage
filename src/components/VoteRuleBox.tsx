@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { Sparkles } from 'lucide-react';
+import { Sparkles } from './icons';
 
 // Short shared vote rule box. The full rule stays on How it works and the legal pages.
 export default function VoteRuleBox() {

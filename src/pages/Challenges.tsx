@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ArrowRight, Check, Clock, Globe2, Lock, RefreshCw, ShieldAlert, Swords, Trophy, X } from 'lucide-react';
+import { ArrowRight, Check, Clock, Globe2, Lock, RefreshCw, ShieldAlert, Swords, Trophy, X } from '../components/icons';
 import { api, errorMessage, formatCents, timeAgo } from '../api';
 import { useAuth } from '../auth';
 import { goToCheckout, isLocalTestMode, PayLegalLinks, usePaymentMode } from '../payments';

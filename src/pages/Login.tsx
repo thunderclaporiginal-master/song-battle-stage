@@ -1,6 +1,6 @@
 import { useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { ArrowRight, Eye, EyeOff, Lock, Mic2, ShieldCheck, Sparkles, Ticket, User as UserIcon } from 'lucide-react';
+import { ArrowRight, Eye, EyeOff, Lock, Mic2, ShieldCheck, Sparkles, Ticket, User as UserIcon } from '../components/icons';
 import { useAuth } from '../auth';
 import { ApiError, errorMessage } from '../api';
 

@@ -15,7 +15,7 @@ import {
   Ticket,
   UploadCloud,
   Wallet as WalletIcon,
-} from 'lucide-react';
+} from '../components/icons';
 import { api, cleanErrorMessage, errorMessage, formatCents } from '../api';
 import PageArt from '../components/PageArt';
 import { PLACEMENT_RULE, PRO_DISCLOSURE } from '../ruleCopy';

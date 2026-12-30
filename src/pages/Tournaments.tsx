@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, CalendarClock, Crown, RefreshCw, Ticket, Trophy, Users } from 'lucide-react';
+import { ArrowRight, CalendarClock, Crown, RefreshCw, Ticket, Trophy, Users } from '../components/icons';
 import { api, errorMessage, formatCents } from '../api';
 import PageArt from '../components/PageArt';
 import { usePaymentMode } from '../payments';

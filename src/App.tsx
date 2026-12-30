@@ -2,6 +2,7 @@ import { Suspense, lazy } from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import Layout from './components/Layout';
 import RouteMeta from './components/RouteMeta';
+import { IconGradientDefs } from './components/icons';
 
 // Pages load on demand, so the first visit downloads only the screen it opens.
 const Home = lazy(() => import('./pages/Home'));
@@ -48,6 +49,7 @@ function PageLoading() {
 export default function App() {
   return (
     <>
+      <IconGradientDefs />
       <RouteMeta />
       <Suspense fallback={<PageLoading />}>
         <Routes>

@@ -17,6 +17,7 @@ import './styles/stage3.css';
 import './styles/stage4.css';
 import './styles/stage.css';
 import './styles/stage5.css';
+import './styles/icons.css';
 import App from './App';
 import ErrorBoundary from './components/ErrorBoundary';
 import { AuthProvider } from './auth';

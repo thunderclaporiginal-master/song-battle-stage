@@ -1539,7 +1539,7 @@
   margin-top: 8px;
 }
 
-.reset-done:has(svg.lucide-lock) {
+.reset-done:has(svg[data-icon="Lock"]) {
   border-color: rgba(239, 62, 74, 0.35);
   background: rgba(239, 62, 74, 0.08);
 }

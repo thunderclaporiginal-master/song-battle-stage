@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { Flag, Lock, MessageCircle, Send } from 'lucide-react';
+import { Flag, Lock, MessageCircle, Send } from './icons';
 import { api, cleanErrorMessage, clockTime, errorMessage } from '../api';
 import { useAuth } from '../auth';
 import { socket } from '../socket';

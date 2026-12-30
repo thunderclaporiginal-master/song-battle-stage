@@ -22,7 +22,7 @@ import {
   Trash2,
   Trophy,
   UploadCloud,
-} from 'lucide-react';
+} from '../components/icons';
 import { api, errorMessage } from '../api';
 import { useAuth } from '../auth';
 import { formatCents } from '../api';

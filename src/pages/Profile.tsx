@@ -29,7 +29,7 @@ import {
   UserPlus,
   Users,
   X,
-} from 'lucide-react';
+} from '../components/icons';
 import { api, errorMessage, formatCents } from '../api';
 import { useAuth } from '../auth';
 import { goToCheckout, isLocalTestMode, ManageSubscriptionButton, PayLegalLinks, usePaymentMode } from '../payments';

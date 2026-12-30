@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { Image as ImageIcon, Lock } from 'lucide-react';
+import { Image as ImageIcon, Lock } from '../components/icons';
 import { useAuth } from '../auth';
 import IntroPosterCard from '../components/IntroPosterCard';
 

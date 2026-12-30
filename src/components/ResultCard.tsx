@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Check, Copy, Download, Share2, Video, X } from 'lucide-react';
+import { Check, Copy, Download, Share2, Video, X } from './icons';
 import { errorMessage } from '../api';
 import { captionWithLink, copyText, createTrackedShareUrl, shareOrDownloadClip } from '../shareClip';
 

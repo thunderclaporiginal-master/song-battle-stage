@@ -16,7 +16,7 @@ import {
   UploadCloud,
   UserPlus,
   X,
-} from 'lucide-react';
+} from '../components/icons';
 import { api, errorMessage } from '../api';
 import PageArt from '../components/PageArt';
 import HookPicker from '../components/HookPicker';

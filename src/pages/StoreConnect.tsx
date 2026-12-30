@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, Check, Lock, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, Check, Lock, ShieldCheck } from '../components/icons';
 import { api, errorMessage } from '../api';
 import { useAuth } from '../auth';
 

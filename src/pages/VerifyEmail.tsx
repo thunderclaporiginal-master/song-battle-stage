@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { ArrowRight, CheckCircle2, Mail, RefreshCw } from 'lucide-react';
+import { ArrowRight, CheckCircle2, Mail, RefreshCw } from '../components/icons';
 import { api, errorMessage } from '../api';
 import { useAuth } from '../auth';
 

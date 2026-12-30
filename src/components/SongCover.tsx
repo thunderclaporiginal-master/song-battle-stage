@@ -1,4 +1,4 @@
-import { Music2 } from 'lucide-react';
+import { Music2 } from './icons';
 
 const GENRE_GRADIENTS: Record<string, [string, string]> = {
   Pop: ['#ff3d81', '#ff9a3d'],

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft, ArrowRight, Clock, Crown, Mic2, Music2, Play, Radio, Sparkles, Trophy } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Clock, Crown, Mic2, Music2, Play, Radio, Sparkles, Trophy } from '../components/icons';
 import { ApiError, api, countdown, errorMessage, timeAgo } from '../api';
 import { useAuth } from '../auth';
 import SongCover from '../components/SongCover';

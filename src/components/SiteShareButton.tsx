@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Check, Copy, Share2 } from 'lucide-react';
+import { Check, Copy, Share2 } from './icons';
 
 // Plain "share the site" button for pages with no battle, song, or room yet
 // (Home, Tonight). On a phone it opens the share sheet. On a computer it copies

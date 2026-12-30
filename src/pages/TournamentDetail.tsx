@@ -12,7 +12,7 @@ import {
   Ticket,
   Trophy,
   Users,
-} from 'lucide-react';
+} from '../components/icons';
 import { api, cleanErrorMessage, errorMessage, formatCents } from '../api';
 import { useAuth } from '../auth';
 import { goToCheckout, isLocalTestMode, PayLegalLinks, usePaymentMode } from '../payments';

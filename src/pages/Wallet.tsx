@@ -13,7 +13,7 @@ import {
   ShieldAlert,
   Trophy,
   Wallet as WalletIcon,
-} from 'lucide-react';
+} from '../components/icons';
 import { api, cleanErrorMessage, errorMessage, formatCents, timeAgo } from '../api';
 import PageArt from '../components/PageArt';
 import { useAuth } from '../auth';

@@ -1,5 +1,5 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
-import { ShieldAlert } from 'lucide-react';
+import { ShieldAlert } from './icons';
 
 interface Props {
   children: ReactNode;
