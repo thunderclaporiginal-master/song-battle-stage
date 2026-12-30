@@ -74,6 +74,10 @@ interface Doc {
 
 const UPDATED = 'December 29, 2026 (America/Chicago)';
 
+// Shown on Copyright while no DMCA agent is configured. Matches the public notice below.
+const COPYRIGHT_NO_AGENT_SUMMARY =
+  'Think a song here uses your work without permission? Email support@songfaceoff.com with the song title or link and a short description.';
+
 interface CopyrightAgentInfo {
   name: string;
   address: string;
@@ -658,6 +662,9 @@ export default function Legal({ doc }: { doc: LegalDoc }) {
     };
   }, [doc]);
 
+  // Copyright keeps the short summary until a DMCA agent is configured.
+  const summaryLines = doc === 'copyright' && !agent?.configured ? [COPYRIGHT_NO_AGENT_SUMMARY] : d.summary;
+
   // While the DMCA agent details are empty, visitors see only this short public notice.
   // Setup steps stay out of the public page; they live in the admin form.
   if (doc === 'copyright' && (agentLoading || !agent?.configured)) {
@@ -673,11 +680,11 @@ export default function Legal({ doc }: { doc: LegalDoc }) {
           {d.updated && <p className="section-sub">Last updated: {d.updated}</p>}
         </div>
         <div className="card legal-card">
-          {d.summary && (
+          {summaryLines && (
             <div className="legal-summary" aria-label="Summary">
               <strong>In short</strong>
               <ul>
-                {d.summary.map((line) => (
+                {summaryLines.map((line) => (
                   <li key={line}>{line}</li>
                 ))}
               </ul>
@@ -707,11 +714,11 @@ export default function Legal({ doc }: { doc: LegalDoc }) {
       </div>
 
       <div className="card legal-card">
-        {d.summary && (
+        {summaryLines && (
           <div className="legal-summary" aria-label="Summary">
             <strong>In short</strong>
             <ul>
-              {d.summary.map((line) => (
+              {summaryLines.map((line) => (
                 <li key={line}>{line}</li>
               ))}
             </ul>
