@@ -16,8 +16,16 @@ function fmtMoney(cents: number): string {
   return `$${(Math.max(0, cents) / 100).toFixed(2)}`;
 }
 
+// Handles are matched without @, without any spaces or zero-width characters, and without case.
+function normalizeHandle(raw: unknown): string {
+  return String(raw ?? '')
+    .replace(/[\s\u00a0\u200b-\u200d\ufeff]+/g, '')
+    .replace(/^@+/, '')
+    .toLowerCase();
+}
+
 export function lookupAccountForDelete(rawHandle: unknown): any {
-  const handle = String(rawHandle ?? '').trim().replace(/^@/, '').toLowerCase();
+  const handle = normalizeHandle(rawHandle);
   if (!handle) throw new HttpError(400, 'Enter the account handle.');
   const user = db.prepare('SELECT * FROM users WHERE lower(handle) = ?').get(handle) as any;
   if (!user) throw new HttpError(404, `No account has the handle @${handle}.`);
@@ -46,7 +54,7 @@ export function deleteAccountByAdmin(adminId: number, targetId: number, confirmH
   const target = db.prepare('SELECT * FROM users WHERE id = ?').get(targetId) as any;
   if (!target) throw new HttpError(404, 'Account not found.');
 
-  const typed = String(confirmHandle ?? '').trim().replace(/^@/, '').toLowerCase();
+  const typed = normalizeHandle(confirmHandle);
   if (!typed) throw new HttpError(400, `Type @${target.handle} to confirm this deletion.`);
   if (typed !== String(target.handle).toLowerCase()) {
     throw new HttpError(400, `The handle does not match. Type @${target.handle} exactly to confirm.`);

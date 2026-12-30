@@ -1697,3 +1697,28 @@
 .form-error .btn {
   flex-shrink: 0;
 }
+
+/* Admin Delete account handle form: keep the input styled and visible on phones. */
+.delete-account-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+  margin: 12px 0;
+}
+.delete-account-form .field {
+  flex: 1 1 190px;
+  min-width: 0;
+  margin: 0;
+}
+.delete-account-form .field input {
+  width: 100%;
+  min-height: 46px;
+  background: rgba(8, 5, 12, 0.65);
+  color: var(--text);
+  -webkit-text-fill-color: var(--text);
+  caret-color: var(--gold);
+}
+.delete-account-form .btn {
+  min-height: 46px;
+}

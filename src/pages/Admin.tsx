@@ -1278,7 +1278,7 @@ function DeleteAccountCard() {
     }
   };
 
-  const typed = confirm.trim().replace(/^@/, '').toLowerCase();
+  const typed = confirm.trim().replace(/\s+/g, '').replace(/^@+/, '').toLowerCase();
   const matches = !!lookup && typed.length > 0 && typed === lookup.account.handle.toLowerCase();
 
   return (
@@ -1292,15 +1292,21 @@ function DeleteAccountCard() {
         balance, pending payout, active subscription, or open battle, tournament or room entry. Refunds and payouts are not touched. The action is
         logged.
       </p>
-      <form onSubmit={find} className="form-row" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', margin: '12px 0' }}>
-        <input
-          type="text"
-          value={handle}
-          onChange={(e) => setHandle(e.target.value)}
-          placeholder="Account handle (with or without @)"
-          aria-label="Account handle to look up"
-          autoComplete="off"
-        />
+      <form onSubmit={find} className="delete-account-form">
+        <label className="field">
+          <span className="sr-only">Account handle</span>
+          <input
+            type="text"
+            value={handle}
+            onChange={(e) => setHandle(e.target.value)}
+            placeholder="Account handle (with or without @)"
+            aria-label="Account handle to look up"
+            autoComplete="off"
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
+          />
+        </label>
         <button type="submit" className="btn btn-outline" disabled={!handle.trim() || busy === 'lookup'}>
           {busy === 'lookup' ? 'Looking up…' : 'Look up account'}
         </button>
