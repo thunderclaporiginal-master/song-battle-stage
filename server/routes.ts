@@ -91,6 +91,7 @@ import {
   startStorePayoutSetup,
   subscribeArtistStore,
   subscribeCreatorPro,
+  updateTournamentByAdmin,
 } from './money.ts';
 import { createShareLink } from './share.ts';
 import { CLIP_HOOK_SECONDS } from './sharecards.ts';
@@ -1495,6 +1496,14 @@ api.post(
   requireRole('admin'),
   ah((req, res) => {
     res.status(201).json(createTournamentByAdmin(req.user.id, req.body));
+  }),
+);
+
+api.patch(
+  '/admin/tournaments/:id',
+  requireRole('admin'),
+  ah((req, res) => {
+    res.json(updateTournamentByAdmin(req.user.id, Number(req.params.id), req.body));
   }),
 );
 

@@ -663,7 +663,7 @@ export default function Home() {
           <Link to="/tournaments" className="card card-hover m3-home-card">
             <Trophy size={22} />
             <strong>Weekend tournament</strong>
-            <small>8 songs. One bracket. Fans vote the winner.</small>
+            <small>8 songs. One bracket. Free entry. Fans vote the winner.</small>
             <span className="card-go">See tournaments <ArrowRight size={15} /></span>
           </Link>
           <Link to="/pro" className="card card-hover m3-home-card">

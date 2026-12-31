@@ -1451,13 +1451,13 @@ export default function BattleRoom() {
 
             {isCancelled && (
               <div className="notice notice-info" role="status">
-                {battle.cancelReason || 'This tournament matchup was cancelled. Every paid entry for this matchup is refunded in full. It reruns only when both creators enter again.'}
+                {battle.cancelReason || 'This tournament matchup was cancelled. Both entries are removed. It reruns only when both creators enter again with the same song.'}
               </div>
             )}
 
             {battle.isReplay && (
               <div className="notice notice-info" role="status">
-                Tournament replay. A paid replay needs 10 valid votes and can extend once. If it is tied or still short of 10, more total votes across both rounds advances, as long as the total reaches 10. In the final, if it is still undecided, the champion and runner-up prizes split equally.
+                Tournament replay. A tournament replay needs 10 valid votes and can extend once. If it is tied or still short of 10, more total votes across both rounds advances, as long as the total reaches 10. In the final, if it is still undecided, the prize splits equally.
               </div>
             )}
 

@@ -40,7 +40,6 @@ export const STRIPE_WEBHOOK_SECRET = process.env.STRIPE_WEBHOOK_SECRET || '';
 export const STRIPE_ENABLED = /^(sk|rk)_(test|live)_/.test(STRIPE_SECRET_KEY);
 
 export const TIP_PLATFORM_FEE_PCT = Number(process.env.TIP_PLATFORM_FEE_PCT || 10);
-export const TOURNAMENT_PLATFORM_FEE_PCT = Number(process.env.TOURNAMENT_PLATFORM_FEE_PCT || 15);
 
 export const CATEGORIES = ['AI', 'Hybrid', 'AI-Assisted', 'Organic'] as const;
 export type Category = (typeof CATEGORIES)[number];
@@ -118,13 +117,15 @@ export const PRICING = {
   whiteLabel: { days: 30, cents: Number(process.env.SBS_ROOM_FEE_CENTS || 999), label: 'White-label battle room · 30 days' },
 } as const;
 
-// Weekend tournament: 8 songs, automatic bracket, 70% of the net pool to the champion.
+// Weekend tournament: 8 songs, automatic bracket. Entry is free. Prizes are set by the admin
+// and funded by a named sponsor or Song Face-Off. Entry fees never fund prizes.
 export const WEEKEND = {
   maxEntries: 8,
   battleMinutes: Number(process.env.SBS_TOURNAMENT_BATTLE_MINUTES || 20),
-  firstPlacePct: 70,
-  defaultEntryFeeCents: 500,
-  maxEntryFeeCents: 10000,
+  defaultFirstPct: 70,
+  defaultSecondPct: 30,
+  maxPrizeCents: 10000000,
+  defaultFunder: 'Song Face-Off',
 };
 // Payout methods for test modes only. Live mode uses LIVE_PAYOUT_METHODS.
 export const PAYOUT_METHODS = ['bank_test', 'paypal', 'cashapp'] as const;

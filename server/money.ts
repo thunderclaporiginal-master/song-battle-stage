@@ -4,7 +4,6 @@ import {
   GENRES,
   PRICING,
   TIP_PLATFORM_FEE_PCT,
-  TOURNAMENT_PLATFORM_FEE_PCT,
   WEEKEND,
   PAYOUT_METHODS,
   LIVE_PAYOUT_METHODS,
@@ -29,6 +28,7 @@ import {
 import { activeDisputeHoldCents, listStripeDisputes } from './disputes.ts';
 import { broadcast, userRoom } from './bus.ts';
 import { createBattle, finalizeExpiredBattles, getUserById, isDeletedUser, isFanPass, isPro, isStoreActive, notify, serializeSong } from './engine.ts';
+import { grantBadge } from './rewards.ts';
 import { setBattleFinalizedHook, setStripeRefundHook } from './hooks.ts';
 
 // ---------------------------------------------------------------------------
@@ -836,7 +836,16 @@ export function refundTournamentEntries(tournamentId: number, reason: string): n
       const meta = parseJson<Record<string, any>>(payment.meta, {});
       if (Number(meta.tournamentId) !== Number(tournamentId)) continue;
       const refundCents = payment.amount_cents || 0;
-      if (refundCents <= 0) continue;
+      if (refundCents <= 0) {
+        notify(
+          payment.user_id,
+          'tournament_result',
+          'Tournament cancelled',
+          'The tournament was cancelled before the first battle. Your free entry was removed.',
+          `/tournaments/${tournamentId}`,
+        );
+        continue;
+      }
       const now = nowIso();
       const info = db
         .prepare("INSERT INTO refunds (payment_id, user_id, amount_cents, reason, status, admin_note, created_at, resolved_at, resolved_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL)")
@@ -1590,44 +1599,39 @@ function firstEnteredSong(tournamentId: number, match: any): number | null {
   return match.song_a_id || match.song_b_id || null;
 }
 
-// One tournament entry after the card fee. The card fee leaves the prize pool.
-function entryNetCents(e: any): number {
-  const paid = e.paid_cents || 0;
-  if (e.payment_id) {
-    const p = getPaymentRow(e.payment_id);
-    if (p && p.processor_fee_cents) return Math.max(0, paid - p.processor_fee_cents);
+// Tournament prizes come from the admin-set prize, funded by a named sponsor or Song Face-Off.
+// Entry is free, so entry fees never fund prizes.
+function prizeConfig(t: any): { prizeCents: number; funder: string; firstPct: number; secondPct: number } {
+  const prizeCents = Math.max(0, Math.round(Number(t.prize_cents) || 0));
+  const firstPct = Math.min(100, Math.max(0, Math.round(Number(t.prize_first_pct ?? WEEKEND.defaultFirstPct))));
+  const secondPct = Math.min(100, Math.max(0, Math.round(Number(t.prize_second_pct ?? WEEKEND.defaultSecondPct))));
+  const funder = String(t.prize_funder || WEEKEND.defaultFunder).trim() || WEEKEND.defaultFunder;
+  return { prizeCents, funder, firstPct, secondPct };
+}
+
+function prizeShares(t: any): { prizeCents: number; funder: string; firstPct: number; secondPct: number; firstCents: number; secondCents: number } {
+  const cfg = prizeConfig(t);
+  if (cfg.prizeCents <= 0) return { ...cfg, firstCents: 0, secondCents: 0 };
+  if (t.split_final) {
+    const firstCents = Math.floor(cfg.prizeCents / 2);
+    return { ...cfg, firstCents, secondCents: cfg.prizeCents - firstCents };
   }
-  return Math.max(0, paid - processorFeeFor(paid));
-}
-
-function tournamentPoolCents(tournamentId: number): number {
-  return tournamentEntries(tournamentId).reduce((sum, e) => sum + entryNetCents(e), 0);
-}
-
-function prizeProjection(t: any): { poolCents: number; feeCents: number; netCents: number; firstCents: number; secondCents: number } {
-  const poolCents = tournamentPoolCents(t.id);
-  const feeCents = Math.round((poolCents * TOURNAMENT_PLATFORM_FEE_PCT) / 100);
-  const netCents = poolCents - feeCents;
-  const firstCents = Math.round((netCents * WEEKEND.firstPlacePct) / 100);
-  return { poolCents, feeCents, netCents, firstCents, secondCents: netCents - firstCents };
+  if (t.status === 'finished' && !t.runner_up_song_id) {
+    return { ...cfg, firstCents: cfg.prizeCents, secondCents: 0 };
+  }
+  const firstCents = Math.round((cfg.prizeCents * cfg.firstPct) / 100);
+  return { ...cfg, firstCents, secondCents: cfg.prizeCents - firstCents };
 }
 
 export function serializeTournament(t: any, viewerId: number | null): any {
   const entries = tournamentEntries(t.id).map(serializeEntry).filter(Boolean);
   const now = nowIso();
-  const earlyAccessActive = !!t.early_access_until && t.early_access_until > now;
   const viewer = viewerId ? getUserById(viewerId) : null;
-  const viewerIsPro = isPro(viewer);
   const myEntry = viewer ? entries.find((e) => e.userId === viewer.id) || null : null;
   const matches = (db.prepare('SELECT * FROM tournament_matches WHERE tournament_id = ? ORDER BY round ASC, position ASC').all(t.id) as any[]).map(
     serializeMatch,
   );
-  const proj = prizeProjection(t);
-  const poolCents = t.status === 'finished' ? t.prize_pool_cents : proj.poolCents;
-  const feeCents = t.status === 'finished' ? t.platform_fee_cents : proj.feeCents;
-  const netCents = poolCents - feeCents;
-  const firstCents = t.split_final ? Math.floor(netCents / 2) : Math.round((netCents * WEEKEND.firstPlacePct) / 100);
-  const secondCents = netCents - firstCents;
+  const shares = prizeShares(t);
 
   // A cancelled matchup can rerun only when both creators enter again with the same song.
   const cancelledMatchSongs = matches
@@ -1651,8 +1655,6 @@ export function serializeTournament(t: any, viewerId: number | null): any {
       reentrySongIds.length > 0
         ? null
         : 'This tournament has started. Only creators from a cancelled matchup can enter again, and only with the same song.';
-  } else if (earlyAccessActive && !viewerIsPro) {
-    blockReason = 'Early access is open for Creator Pro members. Free creators can enter when early access ends.';
   }
   const canEnter = !blockReason;
 
@@ -1690,18 +1692,17 @@ export function serializeTournament(t: any, viewerId: number | null): any {
     genreRule: t.genre
       ? `Same genre only: every song in this tournament is ${t.genre}. Same genre is the default.`
       : 'Open Genre tournament, chosen by the organizer. Same genre stays the default for regular battles.',
-    entryFeeCents: t.entry_fee_cents,
-    prizePoolCents: poolCents,
-    platformFeeCents: feeCents,
-    platformFeePct: TOURNAMENT_PLATFORM_FEE_PCT,
-    prizeFirstCents: firstCents,
-    prizeSecondCents: secondCents,
+    entryFeeCents: 0,
+    prizeCents: shares.prizeCents,
+    prizeFunder: shares.funder,
+    prizeFirstPct: shares.firstPct,
+    prizeSecondPct: shares.secondPct,
+    prizeFirstCents: shares.firstCents,
+    prizeSecondCents: shares.secondCents,
+    hasCashPrize: shares.prizeCents > 0,
     maxEntries: t.max_entries,
     entriesCount: entries.length,
     startsAt: t.starts_at,
-    earlyAccessUntil: t.early_access_until || null,
-    earlyAccessActive,
-    viewerIsPro,
     canEnter,
     blockReason,
     reentrySongIds,
@@ -1749,10 +1750,12 @@ export function createTournamentByAdmin(adminId: number, input: any): any {
     if (!(GENRES as readonly string[]).includes(picked)) throw new HttpError(400, 'Choose one of the locked genres, or choose Open Genre on purpose.');
     genre = picked;
   }
-  const fee = input?.entryFeeCents === undefined ? WEEKEND.defaultEntryFeeCents : Math.round(Number(input.entryFeeCents));
-  if (!Number.isFinite(fee) || fee < 0 || fee > WEEKEND.maxEntryFeeCents) {
-    throw new HttpError(400, `Entry fee must be between $0.00 and ${formatMoney(WEEKEND.maxEntryFeeCents)}.`);
-  }
+  const prize = parsePrizeInput(input, {
+    prizeCents: 0,
+    funder: WEEKEND.defaultFunder,
+    firstPct: WEEKEND.defaultFirstPct,
+    secondPct: WEEKEND.defaultSecondPct,
+  });
   const now = new Date();
   let startsAt = addDaysIso(2, now);
   if (input?.startsAt !== undefined && input?.startsAt !== null && input?.startsAt !== '') {
@@ -1760,17 +1763,88 @@ export function createTournamentByAdmin(adminId: number, input: any): any {
     if (Number.isNaN(parsed.getTime())) throw new HttpError(400, 'Start time is not a valid date.');
     startsAt = parsed.toISOString();
   }
-  const earlyHours = input?.earlyAccessHours === undefined ? 0 : Number(input.earlyAccessHours);
-  if (!Number.isFinite(earlyHours) || earlyHours < 0 || earlyHours > 168) throw new HttpError(400, 'Early access must be between 0 and 168 hours.');
-  const earlyUntil = earlyHours > 0 ? addHoursIso(earlyHours, now) : nowIso();
+  // Entry is always free. Early access is removed: Creator Pro gives no tournament advantage.
   const info = db
     .prepare(
-      `INSERT INTO tournaments (name, mode, description, status, entry_fee_cents, prize_pool_cents, platform_fee_cents, max_entries, starts_at, early_access_until, genre, created_by, created_at)
-       VALUES (?, 'weekend', ?, 'upcoming', ?, 0, 0, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO tournaments (name, mode, description, status, entry_fee_cents, prize_pool_cents, platform_fee_cents, prize_cents, prize_funder, prize_first_pct, prize_second_pct, max_entries, starts_at, early_access_until, genre, created_by, created_at)
+       VALUES (?, 'weekend', ?, 'upcoming', 0, 0, 0, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?)`,
     )
-    .run(name, description, fee, WEEKEND.maxEntries, startsAt, earlyUntil, genre, adminId, nowIso());
+    .run(
+      name,
+      description,
+      prize.prizeCents,
+      prize.funder,
+      prize.firstPct,
+      prize.secondPct,
+      WEEKEND.maxEntries,
+      startsAt,
+      genre,
+      adminId,
+      nowIso(),
+    );
   const t = getTournamentRow(Number(info.lastInsertRowid));
-  return { tournament: serializeTournament(t, adminId), message: 'Tournament created.' };
+  return { tournament: serializeTournament(t, adminId), message: 'Tournament created. Entry is free.' };
+}
+
+function hasInputValue(input: any, key: string): boolean {
+  return !!input && Object.prototype.hasOwnProperty.call(input, key) && input[key] !== undefined && input[key] !== null && input[key] !== '';
+}
+
+function parsePrizeInput(
+  input: any,
+  current: { prizeCents: number; funder: string; firstPct: number; secondPct: number },
+): { prizeCents: number; funder: string; firstPct: number; secondPct: number } {
+  let prizeCents = current.prizeCents;
+  if (hasInputValue(input, 'prizeCents')) {
+    const next = Math.round(Number(input.prizeCents));
+    if (!Number.isFinite(next) || next < 0 || next > WEEKEND.maxPrizeCents) {
+      throw new HttpError(400, `Prize must be between $0.00 and ${formatMoney(WEEKEND.maxPrizeCents)}.`);
+    }
+    prizeCents = next;
+  }
+  let funder = current.funder;
+  if (hasInputValue(input, 'prizeFunder')) {
+    funder = String(input.prizeFunder).trim().slice(0, 80);
+    if (funder.length < 2) throw new HttpError(400, 'Add who funds the prize: a sponsor name or Song Face-Off.');
+  }
+  if (!funder) funder = WEEKEND.defaultFunder;
+  if (prizeCents > 0 && funder.length < 2) throw new HttpError(400, 'Add who funds the prize: a sponsor name or Song Face-Off.');
+  let firstPct = current.firstPct;
+  let secondPct = current.secondPct;
+  const hasFirst = hasInputValue(input, 'prizeFirstPct');
+  const hasSecond = hasInputValue(input, 'prizeSecondPct');
+  if (hasFirst || hasSecond) {
+    if (hasFirst) {
+      firstPct = Math.round(Number(input.prizeFirstPct));
+      if (!Number.isFinite(firstPct) || firstPct < 0 || firstPct > 100) throw new HttpError(400, 'Champion split must be between 0% and 100%.');
+    }
+    if (hasSecond) {
+      secondPct = Math.round(Number(input.prizeSecondPct));
+      if (!Number.isFinite(secondPct) || secondPct < 0 || secondPct > 100) throw new HttpError(400, 'Runner-up split must be between 0% and 100%.');
+    }
+    if (hasFirst && !hasSecond) secondPct = 100 - firstPct;
+    else if (hasSecond && !hasFirst) firstPct = 100 - secondPct;
+    if (firstPct + secondPct !== 100) throw new HttpError(400, 'The champion and runner-up split must add up to 100%.');
+  }
+  return { prizeCents, funder, firstPct, secondPct };
+}
+
+export function updateTournamentByAdmin(adminId: number, id: number, input: any): any {
+  const t = getTournamentRow(id);
+  if (!t) throw new HttpError(404, 'Tournament not found.');
+  if (t.status === 'finished' || t.status === 'cancelled') {
+    throw new HttpError(409, 'The prize cannot be changed after the tournament ends.');
+  }
+  const current = prizeConfig(t);
+  const next = parsePrizeInput(input, current);
+  db.prepare('UPDATE tournaments SET prize_cents = ?, prize_funder = ?, prize_first_pct = ?, prize_second_pct = ? WHERE id = ?').run(
+    next.prizeCents,
+    next.funder,
+    next.firstPct,
+    next.secondPct,
+    id,
+  );
+  return { tournament: serializeTournament(getTournamentRow(id), adminId), message: 'Tournament prize updated.' };
 }
 
 function validateEntryInput(t: any, userId: number, input: any, opts: { forRetry?: boolean } = {}): any {
@@ -1782,9 +1856,6 @@ function validateEntryInput(t: any, userId: number, input: any, opts: { forRetry
   const entries = tournamentEntries(t.id);
   if (entries.some((e) => e.user_id === userId)) throw new HttpError(409, 'You are already in this tournament. One entry per creator.');
   if (entries.length >= t.max_entries) throw new HttpError(409, 'This tournament is full.');
-  if (t.status === 'upcoming' && t.early_access_until && t.early_access_until > nowIso() && !isPro(user) && user.role !== 'admin') {
-    throw new HttpError(403, 'Early access is open for Creator Pro members. Free creators can enter when early access ends.');
-  }
   const songId = Number(input?.songId);
   const song = db.prepare('SELECT * FROM songs WHERE id = ?').get(songId) as any;
   if (!song || song.status !== 'active') throw new HttpError(404, 'Song not found.');
@@ -1820,13 +1891,13 @@ export function enterTournament(userId: number, tournamentId: number, input: any
   const t = getTournamentRow(tournamentId);
   if (!t) throw new HttpError(404, 'Tournament not found.');
   const { song, openGenreChoice } = validateEntryInput(t, userId, input);
-  const fee = t.entry_fee_cents;
-  const summary = fee > 0 ? `${t.name} · entry fee` : `${t.name} · free entry`;
+  // Every tournament entry is free. No card, no checkout, and no purchase can help anyone enter or win.
+  const summary = `${t.name} · free entry`;
   const attempt = payAndFulfill(
     {
       userId,
       purpose: 'tournament_entry',
-      amountCents: fee,
+      amountCents: 0,
       platformFeeCents: 0,
       meta: {
         tournamentId: t.id,
@@ -1834,7 +1905,6 @@ export function enterTournament(userId: number, tournamentId: number, input: any
         openGenreChoice,
         summary,
       },
-      cardNumber: input?.cardNumber,
     },
     (payment) => {
       // Re-use the same validation inside the transaction, then apply the entry.
@@ -1845,20 +1915,16 @@ export function enterTournament(userId: number, tournamentId: number, input: any
       }
       const count = tournamentEntries(t.id).length;
       const entryInfo = db
-        .prepare('INSERT INTO tournament_entries (tournament_id, user_id, song_id, seed, paid_cents, created_at) VALUES (?, ?, ?, ?, ?, ?)')
-        .run(t.id, userId, check.song.id, count + 1, fee, nowIso());
+        .prepare('INSERT INTO tournament_entries (tournament_id, user_id, song_id, seed, paid_cents, created_at) VALUES (?, ?, ?, ?, 0, ?)')
+        .run(t.id, userId, check.song.id, count + 1, nowIso());
       const entryId = Number(entryInfo.lastInsertRowid);
       const meta: Record<string, any> = { ...parseJson<Record<string, any>>(payment.meta, {}), entryId };
       db.prepare('UPDATE payments SET meta = ? WHERE id = ?').run(JSON.stringify(meta), payment.id);
-      db.prepare('UPDATE tournaments SET prize_pool_cents = ? WHERE id = ?').run(tournamentPoolCents(t.id), t.id);
-      if (fee > 0) {
-        addLedger(userId, 'entry_fee', -fee, meta.summary || `${t.name} · entry fee`, 'payment', payment.id);
-      }
       notify(
         userId,
         'tournament_entered',
         'You are in the tournament!',
-        `"${check.song.title}" is entered in ${t.name}. Entry ${count + 1} of ${t.max_entries}.${fee > 0 ? ` Receipt ${payment.receipt_code}.` : ''}`,
+        `"${check.song.title}" is entered in ${t.name}. Entry ${count + 1} of ${t.max_entries}. Entry is free. Receipt ${payment.receipt_code}.`,
         `/tournaments/${t.id}`,
       );
       broadcast('tournament:update', { tournamentId: t.id, entries: count + 1 });
@@ -2011,15 +2077,25 @@ function advanceTournamentInternal(tournamentId: number): void {
   if (final && isResolved(final.status)) finishTournament(t, final);
 }
 
+// A tournament champion always gets the Champion title, a badge, and a Hall of Fame spot.
+// This happens with or without a cash prize.
+function recordTournamentChampion(t: any, song: any, final: any, now: string): void {
+  if (!song) return;
+  const battleId = Number(final?.battle_id) || 0;
+  db.prepare(
+    "INSERT INTO champions (user_id, song_id, battle_id, category, genre, belt_until, created_at, source) VALUES (?, ?, ?, ?, ?, NULL, ?, 'tournament')",
+  ).run(song.creator_id, song.id, battleId, song.category || 'Open', t.genre || song.genre || null, now);
+  grantBadge(song.creator_id, 'tournament_champion');
+}
+
 function finishTournament(t: any, final: any): void {
   if (t.status === 'finished') return;
-  const poolCents = tournamentPoolCents(t.id);
-  const feeCents = Math.round((poolCents * TOURNAMENT_PLATFORM_FEE_PCT) / 100);
-  const netCents = poolCents - feeCents;
+  const prize = prizeShares(t);
+  const totalPrize = prize.prizeCents;
   const winnerSongId: number | null = final.winner_song_id || null;
   const finalHasTwoSongs = !!(final.song_a_id && final.song_b_id && final.song_a_id !== final.song_b_id);
-  // A paid final replay can end still undecided. Then there is no single champion:
-  // both finalists share the combined champion and runner-up prizes.
+  // A final replay can end still undecided. Then there is no single champion:
+  // both finalists share the combined prize equally.
   const splitFinal = !winnerSongId && final.status === 'done' && finalHasTwoSongs;
   const runnerSongId: number | null = splitFinal
     ? null
@@ -2030,38 +2106,40 @@ function finishTournament(t: any, final: any): void {
       : null;
   const now = nowIso();
   db.prepare(
-    "UPDATE tournaments SET status = 'finished', finished_at = ?, winner_song_id = ?, runner_up_song_id = ?, prize_pool_cents = ?, platform_fee_cents = ?, split_final = ? WHERE id = ?",
-  ).run(now, winnerSongId, runnerSongId, poolCents, feeCents, splitFinal ? 1 : 0, t.id);
+    "UPDATE tournaments SET status = 'finished', finished_at = ?, winner_song_id = ?, runner_up_song_id = ?, prize_pool_cents = 0, platform_fee_cents = 0, split_final = ? WHERE id = ?",
+  ).run(now, winnerSongId, runnerSongId, splitFinal ? 1 : 0, t.id);
 
-  if (feeCents > 0) {
-    addLedger(platformLedgerUserId(), 'platform_fee', feeCents, `Platform cut (${TOURNAMENT_PLATFORM_FEE_PCT}%) · ${t.name} prize pool`, 'tournament', t.id);
-  }
   if (splitFinal) {
     const finalSongs = [final.song_a_id, final.song_b_id].map(
       (songId) => db.prepare('SELECT * FROM songs WHERE id = ?').get(songId) as any,
     );
-    const firstShare = Math.floor(netCents / 2);
-    const shares = [firstShare, netCents - firstShare];
+    const firstShare = Math.floor(totalPrize / 2);
+    const splitShares = [firstShare, totalPrize - firstShare];
     finalSongs.forEach((song, index) => {
       if (!song) return;
-      const share = shares[index];
+      const share = splitShares[index];
       const other = finalSongs[1 - index];
       db.prepare(
-        'INSERT INTO prize_awards (tournament_id, user_id, song_id, place, label, amount_cents, platform_fee_cents, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-      ).run(t.id, song.creator_id, song.id, index + 1, 'Final prize split', share, index === 0 ? feeCents : 0, now);
+        'INSERT INTO prize_awards (tournament_id, user_id, song_id, place, label, amount_cents, platform_fee_cents, created_at) VALUES (?, ?, ?, ?, ?, ?, 0, ?)',
+      ).run(t.id, song.creator_id, song.id, index + 1, 'Final prize split', share, now);
       if (share > 0) {
         db.prepare('UPDATE users SET wallet_cents = wallet_cents + ?, total_earnings_cents = total_earnings_cents + ? WHERE id = ?').run(
           share,
           share,
           song.creator_id,
         );
-        addLedger(song.creator_id, 'prize', share, `${t.name} · Final prize split`, 'tournament', t.id);
+        addLedger(song.creator_id, 'prize', share, `${t.name} · Final prize split funded by ${prize.funder}`, 'tournament', t.id);
       }
+      recordTournamentChampion(t, song, final, now);
       notify(
         song.creator_id,
         'tournament_result',
         'Weekend tournament final prize split',
-        `"${song.title}" and "${other?.title || 'the other finalist'}" stayed undecided after the final replay. The combined champion and runner-up prizes were split: ${formatMoney(share)}.`,
+        `"${song.title}" and "${other?.title || 'the other finalist'}" stayed undecided after the final replay. ${
+          share > 0
+            ? `The ${formatMoney(totalPrize)} prize funded by ${prize.funder} was split: ${formatMoney(share)} each.`
+            : 'Both finalists share the top place, the Tournament Champion badge, and a Hall of Fame spot.'
+        }`,
         `/tournaments/${t.id}`,
       );
       broadcast('money:update', { event: 'prize', userId: song.creator_id }, userRoom(song.creator_id));
@@ -2071,53 +2149,56 @@ function finishTournament(t: any, final: any): void {
   }
   if (winnerSongId) {
     const winnerSong = db.prepare('SELECT * FROM songs WHERE id = ?').get(winnerSongId) as any;
-    const winner = getUserById(winnerSong.creator_id);
-    const firstCents = runnerSongId ? Math.round((netCents * WEEKEND.firstPlacePct) / 100) : netCents;
-    db.prepare('INSERT INTO prize_awards (tournament_id, user_id, song_id, place, label, amount_cents, platform_fee_cents, created_at) VALUES (?, ?, ?, 1, ?, ?, ?, ?)').run(
+    const firstCents = runnerSongId ? Math.round((totalPrize * prize.firstPct) / 100) : totalPrize;
+    db.prepare('INSERT INTO prize_awards (tournament_id, user_id, song_id, place, label, amount_cents, platform_fee_cents, created_at) VALUES (?, ?, ?, 1, ?, ?, 0, ?)').run(
       t.id,
       winnerSong.creator_id,
       winnerSong.id,
       'Champion',
       firstCents,
-      feeCents,
       now,
     );
     if (firstCents > 0) {
       db.prepare('UPDATE users SET wallet_cents = wallet_cents + ?, total_earnings_cents = total_earnings_cents + ? WHERE id = ?').run(firstCents, firstCents, winnerSong.creator_id);
-      addLedger(winnerSong.creator_id, 'prize', firstCents, `${t.name} · Champion prize`, 'tournament', t.id);
+      addLedger(winnerSong.creator_id, 'prize', firstCents, `${t.name} · Champion prize funded by ${prize.funder}`, 'tournament', t.id);
     }
+    recordTournamentChampion(t, winnerSong, final, now);
     notify(
       winnerSong.creator_id,
       'tournament_result',
       'Weekend tournament champion!',
-      `"${winnerSong.title}" won ${t.name}. Prize payout: ${formatMoney(firstCents)}.`,
+      `"${winnerSong.title}" won ${t.name}. ${
+        firstCents > 0
+          ? `Prize payout: ${formatMoney(firstCents)} funded by ${prize.funder}.`
+          : 'No cash prize. You earned the Champion title, the Tournament Champion badge, and a Hall of Fame spot.'
+      }`,
       `/tournaments/${t.id}`,
     );
     broadcast('money:update', { event: 'prize', userId: winnerSong.creator_id }, userRoom(winnerSong.creator_id));
-    void winner;
   }
   if (runnerSongId) {
     const runnerSong = db.prepare('SELECT * FROM songs WHERE id = ?').get(runnerSongId) as any;
-    const firstCents = Math.round((netCents * WEEKEND.firstPlacePct) / 100);
-    const secondCents = netCents - firstCents;
-    db.prepare('INSERT INTO prize_awards (tournament_id, user_id, song_id, place, label, amount_cents, platform_fee_cents, created_at) VALUES (?, ?, ?, 2, ?, ?, ?, ?)').run(
+    const firstCents = Math.round((totalPrize * prize.firstPct) / 100);
+    const secondCents = Math.max(0, totalPrize - firstCents);
+    db.prepare('INSERT INTO prize_awards (tournament_id, user_id, song_id, place, label, amount_cents, platform_fee_cents, created_at) VALUES (?, ?, ?, 2, ?, ?, 0, ?)').run(
       t.id,
       runnerSong.creator_id,
       runnerSong.id,
       'Runner-up',
       secondCents,
-      0,
       now,
     );
     if (secondCents > 0) {
       db.prepare('UPDATE users SET wallet_cents = wallet_cents + ?, total_earnings_cents = total_earnings_cents + ? WHERE id = ?').run(secondCents, secondCents, runnerSong.creator_id);
-      addLedger(runnerSong.creator_id, 'prize', secondCents, `${t.name} · Runner-up prize`, 'tournament', t.id);
+      addLedger(runnerSong.creator_id, 'prize', secondCents, `${t.name} · Runner-up prize funded by ${prize.funder}`, 'tournament', t.id);
     }
     notify(
       runnerSong.creator_id,
       'tournament_result',
       'Weekend tournament runner-up',
-      `"${runnerSong.title}" took second place in ${t.name}. Prize payout: ${formatMoney(secondCents)}.`,
+      `"${runnerSong.title}" took second place in ${t.name}. ${
+        secondCents > 0 ? `Prize payout: ${formatMoney(secondCents)} funded by ${prize.funder}.` : 'Runner-up finish recorded.'
+      }`,
       `/tournaments/${t.id}`,
     );
     broadcast('money:update', { event: 'prize', userId: runnerSong.creator_id }, userRoom(runnerSong.creator_id));
@@ -2125,8 +2206,9 @@ function finishTournament(t: any, final: any): void {
   broadcast('tournament:update', { tournamentId: t.id, status: 'finished' });
 }
 
-// Refunds every paid entry for one cancelled tournament matchup in full, then removes the
-// two entries so both creators can enter again with the same song to rerun the matchup.
+// Removes both entries for one cancelled tournament matchup so both creators can enter again
+// with the same song to rerun the matchup. Entry is free, so normally there is no money to refund.
+// Legacy paid entries are still refunded in full.
 function refundTournamentMatchup(t: any, match: any, cancelReason: string): void {
   const songIds = [match.song_a_id, match.song_b_id].filter((id: any) => !!id) as number[];
   const now = nowIso();
@@ -2164,11 +2246,10 @@ function refundTournamentMatchup(t: any, match: any, cancelReason: string): void
       entry.user_id,
       'tournament_result',
       'Tournament matchup cancelled',
-      `${cancelReason}${refundedCents > 0 ? ` Your ${formatMoney(refundedCents)} entry fee is refunded in full.` : ''} Enter again with the same song to rerun the matchup once both creators are back.`,
+      `${cancelReason}${refundedCents > 0 ? ` Your ${formatMoney(refundedCents)} entry fee is refunded in full.` : ' Your entry was removed.'} Enter again with the same song to rerun the matchup once both creators are back.`,
       `/tournaments/${t.id}`,
     );
   }
-  db.prepare('UPDATE tournaments SET prize_pool_cents = ? WHERE id = ?').run(tournamentPoolCents(t.id), t.id);
 }
 
 // Called by the engine after any battle finishes or is cancelled. Bracket battles advance the tournament.
@@ -2183,14 +2264,12 @@ export function handleBattleFinalized(battleId: number): void {
     const t = getTournamentRow(b.tournament_id);
     if (!t) return;
     if (b.replay_of) {
-      // Paid replay: combined votes may set a winner in the engine. A paid final that is still
-      // undecided after the replay has no single winner; both finalists split the combined
-      // champion and runner-up prizes. Non-final paid replays that are still undecided keep the
-      // first-entered fallback until the separate refund question is decided.
-      const paidTournament = (Number(t.entry_fee_cents) || 0) > 0;
+      // Tournament replay: combined votes may set a winner in the engine. A final that is still
+      // undecided after the replay has no single winner; both finalists split the prize equally.
+      const tournamentBattle = !!t;
       const isFinal = match.round === 3 && match.position === 0;
       let winnerSongId = b.winner_song_id || null;
-      if (!winnerSongId && paidTournament && isFinal) {
+      if (!winnerSongId && tournamentBattle && isFinal) {
         db.prepare("UPDATE tournament_matches SET winner_song_id = NULL, status = 'done' WHERE id = ?").run(match.id);
         broadcast('tournament:update', { tournamentId: t.id, status: 'live', matchId: match.id, event: 'split' });
         advanceTournamentInternal(b.tournament_id);
@@ -2541,7 +2620,6 @@ function reversePurposeForRefund(payment: any, refund: any): void {
     const entry = db.prepare('SELECT * FROM tournament_entries WHERE tournament_id = ? AND user_id = ?').get(t.id, payment.user_id) as any;
     if (entry) {
       db.prepare('DELETE FROM tournament_entries WHERE id = ?').run(entry.id);
-      db.prepare('UPDATE tournaments SET prize_pool_cents = ? WHERE id = ?').run(tournamentPoolCents(t.id), t.id);
     }
     addLedger(payment.user_id, 'refund', amount, `Refund · ${meta.summary || `${t.name} entry`}`, 'refund', refund.id);
   } else if (payment.purpose === 'creator_pro') {
@@ -2859,13 +2937,11 @@ export function resolveFailedPayment(adminId: number, paymentId: number, input: 
       if (check.openGenreChoice && !check.song.open_genre) db.prepare('UPDATE songs SET open_genre = 1 WHERE id = ?').run(check.song.id);
       const count = tournamentEntries(t.id).length;
       const entryInfo = db
-        .prepare('INSERT INTO tournament_entries (tournament_id, user_id, song_id, seed, paid_cents, created_at) VALUES (?, ?, ?, ?, ?, ?)')
-        .run(t.id, fresh.user_id, check.song.id, count + 1, fresh.amount_cents, nowIso());
+        .prepare('INSERT INTO tournament_entries (tournament_id, user_id, song_id, seed, paid_cents, created_at) VALUES (?, ?, ?, ?, 0, ?)')
+        .run(t.id, fresh.user_id, check.song.id, count + 1, nowIso());
       const meta2 = { ...meta, entryId: Number(entryInfo.lastInsertRowid) };
       db.prepare('UPDATE payments SET meta = ? WHERE id = ?').run(JSON.stringify(meta2), fresh.id);
-      db.prepare('UPDATE tournaments SET prize_pool_cents = ? WHERE id = ?').run((count + 1) * t.entry_fee_cents, t.id);
-      if (fresh.amount_cents > 0) addLedger(fresh.user_id, 'entry_fee', -fresh.amount_cents, meta.summary || `${t.name} · entry fee`, 'payment', fresh.id);
-      notify(fresh.user_id, 'tournament_entered', 'You are in the tournament!', `"${check.song.title}" is entered in ${t.name}. Receipt ${code}.`, `/tournaments/${t.id}`);
+      notify(fresh.user_id, 'tournament_entered', 'You are in the tournament!', `"${check.song.title}" is entered in ${t.name}. Entry is free. Receipt ${code}.`, `/tournaments/${t.id}`);
       broadcast('tournament:update', { tournamentId: t.id, entries: count + 1 });
       maybeStartTournament(t.id);
     } else {
@@ -2909,7 +2985,7 @@ export function getAdminMoneyQueue(): any {
     history: { payouts: historyPayouts, refunds: historyRefunds },
     platform: {
       feePctTips: TIP_PLATFORM_FEE_PCT,
-      feePctTournament: TOURNAMENT_PLATFORM_FEE_PCT,
+      feePctTournament: 0,
       mode: paymentsMode(),
       live: isLiveMoney(),
       payoutMethods: payoutMethodOptions(),
@@ -3104,4 +3180,67 @@ for (const purpose of ['creator_pro', 'artist_store', 'fan_pass']) {
     (userId, amountCents, ref) => renewSubscriptionAccess(purpose, userId, amountCents, ref),
     (userId) => cancelSubscriptionAccess(purpose, userId),
   );
+}
+
+// Free tournament entry: refund every paid tournament entry payment once. The entry stays in
+// the bracket as a free entry. This runs on startup and is safe to run again.
+export function refundPaidTournamentEntriesNow(): number {
+  const rows = db
+    .prepare("SELECT * FROM payments WHERE purpose = 'tournament_entry' AND status = 'paid' AND amount_cents > 0 ORDER BY id ASC")
+    .all() as any[];
+  let refunded = 0;
+  for (const row of rows) {
+    try {
+      const done = db.transaction(() => {
+        const payment = getPaymentRow(row.id);
+        if (!payment || payment.status !== 'paid' || payment.purpose !== 'tournament_entry') return false;
+        const refundCents = payment.amount_cents || 0;
+        if (refundCents <= 0) return false;
+        const existing = db
+          .prepare("SELECT id FROM refunds WHERE payment_id = ? AND status IN ('approved', 'processing') LIMIT 1")
+          .get(payment.id) as any;
+        if (existing) return false;
+        const meta = parseJson<Record<string, any>>(payment.meta, {});
+        const now = nowIso();
+        const reason = 'Tournament entry is now free.';
+        const info = db
+          .prepare(
+            "INSERT INTO refunds (payment_id, user_id, amount_cents, reason, status, admin_note, created_at, resolved_at, resolved_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL)",
+          )
+          .run(payment.id, payment.user_id, refundCents, reason, autoRefundInitialStatus(payment), 'Automatic refund: tournament entry is now free.', now, now);
+        const refundId = Number(info.lastInsertRowid);
+        db.prepare("UPDATE payments SET status = 'refunded' WHERE id = ?").run(payment.id);
+        addLedger(payment.user_id, 'refund', refundCents, `Refund · ${meta.summary || 'Tournament entry'} (tournament entry is now free)`, 'refund', refundId);
+        const procFee = payment.processor_fee_cents || 0;
+        if (procFee > 0) {
+          addLedger(platformLedgerUserId(), 'processor_fee', -procFee, `Card fee absorbed on refund · payment #${payment.id}`, 'refund', refundId);
+        }
+        if (meta.tournamentId) {
+          db.prepare('UPDATE tournament_entries SET paid_cents = 0 WHERE tournament_id = ? AND user_id = ?').run(
+            Number(meta.tournamentId),
+            payment.user_id,
+          );
+        }
+        notify(
+          payment.user_id,
+          'refund_update',
+          'Tournament entry refunded',
+          `Tournament entry is now free, so your ${formatMoney(refundCents)} entry fee is refunded in full. Your entry stays in the bracket. Receipt ${payment.receipt_code || payment.id}.`,
+          meta.tournamentId ? `/tournaments/${meta.tournamentId}` : '/wallet',
+        );
+        if (payment.provider === 'stripe') startStripeAutoRefund(payment, refundCents, refundId);
+        return true;
+      })();
+      if (done) refunded += 1;
+    } catch (err) {
+      console.error(`Tournament entry refund failed for payment #${row.id}:`, (err as Error)?.message || err);
+    }
+  }
+  return refunded;
+}
+
+try {
+  refundPaidTournamentEntriesNow();
+} catch (err) {
+  console.error('Tournament entry refund startup check failed:', (err as Error)?.message || err);
 }

@@ -17,8 +17,8 @@ import {
   PLACEMENT_DETAILS,
   PLACEMENT_RULE,
   PREDICTION_POINTS_RULE,
-  PRIZE_EXAMPLE,
   PRIZE_FORMULA,
+  TOURNAMENT_FREE_RULE,
   PRO_CREDITS_RULE,
   QUORUM_RULE,
   ROOM_DETAILS,
@@ -72,7 +72,7 @@ interface Doc {
   sections: Section[];
 }
 
-const UPDATED = 'December 29, 2026 (America/Chicago)';
+const UPDATED = 'December 31, 2026 (America/Chicago)';
 
 // Shown on Copyright while no DMCA agent is configured. Matches the public notice below.
 const COPYRIGHT_NO_AGENT_SUMMARY =
@@ -136,9 +136,28 @@ const DOCS: Record<LegalDoc, Doc> = {
               CATEGORY_GUIDE,
               'Battles use the same genre by default. Open Genre is a choice both songs make.',
               'You can battle in quick matches, challenges, rematches, tournaments, and weekly genre brackets.',
-              'Creator Pro adds more uploads, analytics, a custom profile, a verified badge, early tournament access, and 4 battles monthly. Artist Store is a separate add-on. You set your own prices and keep your song sales. The platform takes no cut on song sales.',
+              'Weekend tournaments are free to enter. Cash prizes, when offered, are funded by the named sponsor or Song Face-Off. Entry fees never fund prizes.',
+              'Creator Pro adds more uploads, analytics, a custom profile, a verified badge, and 4 battles monthly. It gives no tournament advantage. Artist Store is a separate add-on. You set your own prices and keep your song sales. The platform takes no cut on song sales.',
               'Genres include Country, Hip-Hop / Rap, Trap, Rock, Metal, Pop, R&B / Soul, Gospel / Christian, Valentine\'s Day, Comedy, Electronic, Folk / Americana, and What-cha-Wanna-call-it.',
             ],
+          },
+        ],
+      },
+      {
+        title: 'Weekend tournaments',
+        bullets: [
+          TOURNAMENT_FREE_RULE,
+          'The cash prize, who funds it (a named sponsor or Song Face-Off), and the champion and runner-up split show on the tournament page before anyone enters.',
+          'Tournament prizes go to your wallet and use the same payout system as other earnings. They wait the 7-day hold before a payout request.',
+        ],
+        details: [
+          {
+            title: 'Bracket and vote rules',
+            bullets: [BRACKET_RULE, TOURNAMENT_VOTE_RULE, BATTLE_WINDOW_RULE, TIE_RULE],
+          },
+          {
+            title: 'Payout process',
+            paragraphs: [PAYOUT_PROCESS_RULE],
           },
         ],
       },
@@ -164,6 +183,7 @@ const DOCS: Record<LegalDoc, Doc> = {
             bullets: [
               'One account, one vote per battle. Fake accounts and vote rings can be removed.',
               'Money buys stage, status, and access. It never buys votes or wins.',
+              'Creator Pro, Fan Pass, and paid spotlights give no tournament advantage. No purchase can help anyone enter or win a tournament.',
               PLACEMENT_RULE,
               SPONSOR_RULE,
               'The full rule list is on the Community Rules page.',
@@ -231,9 +251,9 @@ const DOCS: Record<LegalDoc, Doc> = {
       {
         title: '4. Payments, prices, and billing',
         bullets: [
-          'Prices show on the site before you pay. Current prices are: battle entry $5.00 per battle (first regular battle free), tournament entry $5.00 per tournament, Creator Pro $9.99 per month (includes 4 battles monthly), Artist Store $4.99 per month (separate add-on, not included in Creator Pro), Fan Pass $4.99 per month, battle room $9.99 per 30 days with host-set room entry from $0.00 to $100.00 per song, Featured spotlight $4.99 for 24 hours or $9.99 for 72 hours, Prime Time spotlight $14.99 for 72 hours, tips $1.00 to $500.00, homepage sponsor slot $29.99 for 7 days, genre night sponsor slot $19.99 for 7 days, and battle sponsor slot $9.99 for 3 days.',
+          'Prices show on the site before you pay. Current prices are: battle entry $5.00 per battle (first regular battle free), tournament entry is free for everyone, Creator Pro $9.99 per month (includes 4 battles monthly), Artist Store $4.99 per month (separate add-on, not included in Creator Pro), Fan Pass $4.99 per month, battle room $9.99 per 30 days with host-set room entry from $0.00 to $100.00 per song, Featured spotlight $4.99 for 24 hours or $9.99 for 72 hours, Prime Time spotlight $14.99 for 72 hours, tips $1.00 to $500.00, homepage sponsor slot $29.99 for 7 days, genre night sponsor slot $19.99 for 7 days, and battle sponsor slot $9.99 for 3 days.',
           HOST_PRICE_RULE,
-          PRIZE_FORMULA + ' ' + PRIZE_EXAMPLE,
+          TOURNAMENT_FREE_RULE,
           BRACKET_RULE,
           FEE_RULE,
           TIP_FEE_RULE,
@@ -249,7 +269,7 @@ const DOCS: Record<LegalDoc, Doc> = {
       {
         title: '5. Creator earnings and payouts',
         bullets: [
-          'Tips, prizes, room entry fees, and song sales can add to your wallet as shown on the site.',
+          'Tips, prizes, room entry fees, and song sales can add to your wallet as shown on the site. Tournament prizes use the same payout system as other earnings and wait the 7-day hold.',
           'Artist Store sales are paid to the creator. The platform takes no cut on song sales.',
           PAYOUT_PROCESS_RULE,
           'We may ask for identity checks before a payout. We may hold or deny a payout if we find fraud, fake votes, or a legal problem.',
@@ -258,7 +278,7 @@ const DOCS: Record<LegalDoc, Doc> = {
       },
       {
         title: '6. Contest and prize rules',
-        paragraphs: ['Paid tournaments and prizes follow the Contest and Prize Rules page, which is part of these Terms.'],
+        paragraphs: ['Free tournaments and prizes follow the Contest and Prize Rules page, which is part of these Terms.'],
       },
       {
         title: '7. Copyright complaints',
@@ -509,7 +529,7 @@ const DOCS: Record<LegalDoc, Doc> = {
       {
         title: '1. Prices',
         bullets: [
-          'Battle entry: $5.00 per regular battle. First regular battle free. Tournament entry: $5.00 per tournament. Fans join free to chat and vote.',
+          'Battle entry: $5.00 per regular battle. First regular battle free. Tournament entry is free for everyone. Fans join free to chat and vote.',
           'Creator Pro: $9.99 per month. Includes up to 50 active songs and 4 battles monthly. Renews monthly until you cancel.',
           STORE_DETAILS,
           'Fan Pass: $4.99 per month. Adds status, access, and predictions only. Finals Night voting is free for every verified account. Fan Pass adds no vote gate and no extra vote weight.',
@@ -536,7 +556,8 @@ const DOCS: Record<LegalDoc, Doc> = {
           'Approved refunds return to your card in 5 to 10 business days after approval. Your bank may add a short extra time.',
           'If you leave a battle queue before a match, your battle entry is refunded automatically. A free first battle comes back instead.',
           'If a paid regular battle ends with zero valid votes, no winner is declared and each paying creator gets their full $5.00 battle entry refunded automatically to their card. If a creator used a free first battle or a Creator Pro battle credit, that credit is returned instead.',
-          'If a paid tournament matchup is cancelled because it misses the 10 valid vote minimum after the one extension, every paid entry for that matchup is refunded in full. The matchup reruns only when both creators enter again.',
+          'Tournament entry is free, so there is no entry charge to refund. If a paid entry was charged before this change, it is refunded automatically to the card.',
+          'If a tournament matchup is cancelled because it misses the 10 valid vote minimum after the one extension, both entries are removed. The creators can enter again with the same song.',
           'Our team reviews each refund request. You get a message with the decision.',
           'We may deny a refund in a case of clear abuse or fraud.',
         ],
@@ -561,23 +582,25 @@ const DOCS: Record<LegalDoc, Doc> = {
     title: 'CONTEST AND PRIZE RULES',
     updated: UPDATED,
     summary: [
-      'These are skill contests. Winners are chosen by fan votes, not by chance.',
+      'Tournament entry is free for everyone. No purchase is necessary to enter or win.',
       'You must be 18 or older to enter.',
-      'Tournament entry is $5.00. The entry fee, start time and prize show before you enter.',
-      'Paid tournament battles need at least 10 valid votes. Ties use one free replay.',
-      'The prize pool and split show on the tournament page before you enter.',
+      'Cash prizes are funded by the sponsor named on the tournament page or by Song Face-Off. Entry fees never fund prizes.',
+      'Winners are picked by fan votes in blind battles. A tournament battle needs at least 10 valid votes. Ties use one free replay.',
+      'With no cash prize, the winner gets the Champion title, a badge, and a Hall of Fame spot.',
+      'Winners may need to give tax information for larger prizes.',
     ],
     intro:
-      'These rules cover paid tournaments, prizes, and featured contests on Song Face-Off. These are skill contests. Winners are chosen by fan votes, not by chance.',
+      'These rules cover free tournaments, prizes, and featured contests on Song Face-Off. These are skill contests. Winners are chosen by fan votes, not by chance.',
     sections: [
       {
         title: '1. Who can enter',
         bullets: [
           'You must be 18 years old or older, or the age of majority where you live.',
           'You need an account in good standing and an original song, or a song you have permission to use.',
-          'The entry fee, start time, and prize are shown on the tournament page before you enter.',
-          'No purchase is needed to join the free side of the site, but paid contests need a paid entry.',
-          'First regular battle free is for regular battles only. Tournament entry is $5.00 per tournament. Creator Pro includes 4 battles monthly (regular battles only).',
+          'Tournament entry is free for everyone. No purchase is necessary to enter or win.',
+          'The start time, cash prize, who funds the prize, and the champion and runner-up split show on the tournament page before you enter.',
+          'Creator Pro, Fan Pass, and paid spotlights give no tournament advantage.',
+          'First regular battle free is for regular battles only. Creator Pro includes 4 battles monthly (regular battles only).',
           BRACKET_RULE,
         ],
       },
@@ -589,8 +612,8 @@ const DOCS: Record<LegalDoc, Doc> = {
         title: '3. How winners are chosen',
         bullets: [
           'Fans listen and vote in blind battles. The song with the most valid votes wins that battle.',
-          'In an 8-song bracket, winners move forward until one champion is left. The champion gets the top prize and the runner-up gets the second prize. If a paid final replay stays undecided after the combined vote check, both finalists split the combined champion and runner-up prizes equally.',
-          'No random draw or lottery picks a winner. Winners are chosen by fan votes, not by chance. Paid tournament battles need at least 10 valid votes. Left and right song sides are placed at random, and placement never changes the result.',
+          'In an 8-song bracket, winners move forward until one champion is left. Fans pick the winner of every battle by vote. The champion gets the Champion title, a tournament badge, and a Hall of Fame spot. If there is a cash prize, the champion and runner-up split it by the percentages shown on the tournament page.',
+          'No random draw or lottery picks a winner. Winners are chosen by fan votes, not by chance. Tournament battles need at least 10 valid votes. Left and right song sides are placed at random, and placement never changes the result.',
           QUORUM_RULE,
           TIE_RULE,
           BATTLE_WINDOW_RULE,
@@ -604,19 +627,21 @@ const DOCS: Record<LegalDoc, Doc> = {
       {
         title: '4. Prizes and payment',
         bullets: [
-          PRIZE_FORMULA + ' ' + PRIZE_EXAMPLE + ' The prize pool and split are shown on the tournament page before you enter.',
-          'Prizes go to your wallet. New prize, tip, song sale, and room host earnings wait 7 days before a payout request. The minimum payout is $10.00 for tips, song sales, and room host earnings. Any tournament prize can be requested after the 7-day hold, even if it is under $10.00. The stage team sends the payout through PayPal or Cash App after a wallet request, as described in the Terms of Service and on the Refunds page.',
+          TOURNAMENT_FREE_RULE,
+          'Each tournament page shows the cash prize amount, who funds it (a named sponsor or Song Face-Off), and the champion and runner-up split before anyone enters.',
+          'Tournament prizes go to your wallet and use the same payout system as other earnings. They wait the 7-day hold before a payout request. Any tournament prize can be requested after the 7-day hold, even if it is under $10.00. The stage team sends the payout through PayPal or Cash App after a wallet request, as described in the Terms of Service and on the Refunds page.',
           'We may ask for identity checks before we pay a prize.',
           'We may withhold or take back a prize if we find fraud, fake votes, or a rule break.',
-          'If a contest is cancelled before the first battle, entry fees are refunded.',
-          'If a paid tournament matchup is cancelled because it misses the 10 valid vote minimum after the one extension, every paid entry for that matchup is refunded in full. The matchup reruns only when both creators enter again.',
-          'If a paid final replay is still undecided after the combined vote check, the combined champion and runner-up prizes are split equally between both finalists.',
+          'If a tournament is cancelled before the first battle, entry was free, so there is no entry fee to refund.',
+          'If a tournament matchup is cancelled because it misses the 10 valid vote minimum after the one extension, both entries are removed. The matchup reruns only when both creators enter again with the same song.',
+          'If a final replay is still undecided after the combined vote check, the prize is split equally between both finalists.',
         ],
       },
       {
         title: '5. Taxes',
         bullets: [
           'You are responsible for your own taxes on prizes.',
+          'Winners may need to give tax information for larger prizes before the prize is paid.',
           'In the United States, we may ask for a Form W-9 and report prizes to the IRS on Form 1099-MISC when the law requires it (generally $2,000 or more in a year, for 2026).',
           'Winners outside the United States may need to give tax forms from their country.',
         ],
@@ -631,7 +656,7 @@ const DOCS: Record<LegalDoc, Doc> = {
       },
       {
         title: '8. Payments',
-        paragraphs: ['Secure checkout by Stripe. Cards are never stored on Song Face-Off. Paid entries, prizes, and payouts follow these rules and the Terms of Service.'],
+        paragraphs: ['Tournament entry is free and needs no payment. Other paid features use secure checkout by Stripe. Cards are never stored on Song Face-Off. Paid features, prizes, and payouts follow these rules and the Terms of Service.'],
       },
     ],
   },

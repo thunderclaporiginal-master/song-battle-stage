@@ -688,17 +688,17 @@ function seedStage3Demo(users: Map<string, number>, songs: Map<string, number>, 
     );
   }
 
-  // Upcoming weekend tournament: same genre by default (Pop) with early access for Creator Pro members.
-  // Open Genre is not forced. An Open Genre tournament only happens when the organizer chooses it.
+  // Upcoming weekend tournament: free entry, same genre by default (Pop), with a cash prize
+  // funded by Song Face-Off. Open Genre only happens when the organizer chooses it.
   const tInfo = db
     .prepare(
-      `INSERT INTO tournaments (name, mode, description, status, entry_fee_cents, prize_pool_cents, platform_fee_cents, max_entries, starts_at, early_access_until, genre, created_by, created_at)
-       VALUES (?, 'weekend', ?, 'upcoming', 500, 0, 0, 8, ?, ?, ?, ?, ?)`,
+      `INSERT INTO tournaments (name, mode, description, status, entry_fee_cents, prize_pool_cents, platform_fee_cents, prize_cents, prize_funder, prize_first_pct, prize_second_pct, max_entries, starts_at, early_access_until, genre, created_by, created_at)
+       VALUES (?, 'weekend', ?, 'upcoming', 0, 0, 0, 5000, 'Song Face-Off', 70, 30, 8, ?, NULL, ?, ?, ?)`,
     )
     .run(
       'Weekend Knockout · Pop',
-      '8 Pop songs. One bracket. Same genre stays the default. Bracket battles start and advance automatically when the tournament fills or the start time arrives.',
-      addDaysIso(2), addHoursIso(12), 'Pop', adminId, nowIso(),
+      '8 Pop songs. One bracket. Entry is free. Same genre stays the default. Bracket battles start and advance automatically when the tournament fills or the start time arrives.',
+      addDaysIso(2), 'Pop', adminId, nowIso(),
     );
   const upcomingId = Number(tInfo.lastInsertRowid);
 
@@ -711,12 +711,12 @@ function seedStage3Demo(users: Map<string, number>, songs: Map<string, number>, 
   const finishedAt = iso(2 * 24 * 3600_000 + 3600_000);
   const ftInfo = db
     .prepare(
-      `INSERT INTO tournaments (name, mode, description, status, entry_fee_cents, prize_pool_cents, platform_fee_cents, max_entries, starts_at, early_access_until, winner_song_id, runner_up_song_id, genre, created_by, created_at, started_at, finished_at)
-       VALUES (?, 'weekend', ?, 'finished', 500, 4000, 600, 8, ?, NULL, ?, ?, NULL, ?, ?, ?, ?)`,
+      `INSERT INTO tournaments (name, mode, description, status, entry_fee_cents, prize_pool_cents, platform_fee_cents, prize_cents, prize_funder, prize_first_pct, prize_second_pct, max_entries, starts_at, early_access_until, winner_song_id, runner_up_song_id, genre, created_by, created_at, started_at, finished_at)
+       VALUES (?, 'weekend', ?, 'finished', 0, 0, 0, 3400, 'Song Face-Off', 70, 30, 8, ?, NULL, ?, ?, NULL, ?, ?, ?, ?)`,
     )
     .run(
       'Last Weekend · Open Genre Cup',
-      'The first weekend knockout. Full 8-song bracket, automatic advances, prize payout records for the champion and runner-up.',
+      'The first weekend knockout. Full 8-song bracket, free entry, automatic advances, prize payout records for the champion and runner-up.',
       startedAt, songs.get('cosmic-accordion')!, songs.get('gold-on-the-wire')!, adminId, startedAt, startedAt, finishedAt,
     );
   const finishedTournamentId = Number(ftInfo.lastInsertRowid);
@@ -724,18 +724,10 @@ function seedStage3Demo(users: Map<string, number>, songs: Map<string, number>, 
   entryDefs.forEach(([handle, slug], index) => {
     const userId = users.get(handle)!;
     const songId = songs.get(slug)!;
-    const receipt = nextReceipt();
-    const pInfo = db
-      .prepare(
-        `INSERT INTO payments (user_id, purpose, amount_cents, platform_fee_cents, creator_id, status, provider, meta, receipt_code, created_at, paid_at)
-         VALUES (?, 'tournament_entry', 500, 0, NULL, 'paid', 'test', ?, ?, ?, ?)`,
-      )
-      .run(userId, JSON.stringify({ tournamentId: finishedTournamentId, songId, summary: 'Last Weekend · Open Genre Cup · entry fee' }), receipt, startedAt, startedAt);
     const eInfo = db
-      .prepare('INSERT INTO tournament_entries (tournament_id, user_id, song_id, seed, paid_cents, created_at) VALUES (?, ?, ?, ?, 500, ?)')
+      .prepare('INSERT INTO tournament_entries (tournament_id, user_id, song_id, seed, paid_cents, created_at) VALUES (?, ?, ?, ?, 0, ?)')
       .run(finishedTournamentId, userId, songId, index + 1, startedAt);
     entryIds.set(handle, Number(eInfo.lastInsertRowid));
-    addLedgerRow(userId, 'entry_fee', -500, 'Last Weekend · Open Genre Cup · entry fee', 'payment', Number(pInfo.lastInsertRowid), startedAt);
   });
   const match = (round: number, position: number, aHandle: string, bHandle: string, winnerHandle: string) => {
     db.prepare(
@@ -754,7 +746,7 @@ function seedStage3Demo(users: Map<string, number>, songs: Map<string, number>, 
   match(2, 1, 'kairojune', 'lunahart', 'kairojune');
   match(3, 0, 'echobloom', 'kairojune', 'echobloom');
 
-  // Prize payout records: pool $40.00, platform cut $6.00, net $34.00 → champion $23.80, runner-up $10.20.
+  // Prize payout records: $34.00 cash prize funded by Song Face-Off, split 70/30 → champion $23.80, runner-up $10.20.
   const awards: Array<{ handle: string; slug: string; place: number; label: string; cents: number }> = [
     { handle: 'echobloom', slug: 'cosmic-accordion', place: 1, label: 'Champion', cents: 2380 },
     { handle: 'kairojune', slug: 'gold-on-the-wire', place: 2, label: 'Runner-up', cents: 1020 },
@@ -767,7 +759,6 @@ function seedStage3Demo(users: Map<string, number>, songs: Map<string, number>, 
     );
     addLedgerRow(userId, 'prize', a.cents, `Last Weekend · Open Genre Cup · ${a.label} prize`, 'tournament', finishedTournamentId, finishedAt);
   }
-  addLedgerRow(adminId, 'platform_fee', 600, 'Platform cut (15%) · Last Weekend · Open Genre Cup prize pool', 'tournament', finishedTournamentId, finishedAt);
 
   // Admin money queue demo: one payout request, one payout dispute, one refund request, one failed payment.
   // 1) Echo requests a $10.00 test payout from prize money.

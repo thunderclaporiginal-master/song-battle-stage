@@ -69,7 +69,8 @@ interface Upcoming {
   status: string;
   genre: string | null;
   entryFeeCents: number;
-  prizePoolCents: number;
+  prizeCents: number;
+  prizeFunder: string;
   entriesCount: number;
   maxEntries: number;
   href: string;

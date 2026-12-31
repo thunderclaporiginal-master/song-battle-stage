@@ -86,20 +86,9 @@ function ensureDisputeHold(dispute: any, payment: any): void {
   ).run(tied.cents, held, shortfall, alreadyPaidOut, tied.userId, dispute.id);
 }
 
-// Tournament entries are benefit, not wallet earnings. If the tournament has not started, remove
-// the disputed entry and reduce the prize pool. If it already started, flag it for manual review.
-function processorFeeForCents(amountCents: number): number {
-  return Math.round((amountCents * 2.9) / 100) + 30;
-}
-
-function recalcTournamentPool(tournamentId: number): void {
-  const entries = db.prepare('SELECT * FROM tournament_entries WHERE tournament_id = ?').all(tournamentId) as any[];
-  const pool = entries.reduce((sum, e) => {
-    const paid = e.paid_cents || 0;
-    return sum + Math.max(0, paid - processorFeeForCents(paid));
-  }, 0);
-  db.prepare('UPDATE tournaments SET prize_pool_cents = ? WHERE id = ?').run(pool, tournamentId);
-}
+// Tournament entries are benefit, not wallet earnings. Entry is free, so entry fees never fund
+// prizes. If the tournament has not started, remove the disputed entry. If it already started,
+// flag it for manual review.
 
 function findTournamentEntryForPayment(payment: any, meta: Record<string, any>): any {
   if (!payment) return null;
@@ -135,15 +124,10 @@ function removeTournamentEntryForOpenDispute(dispute: any, payment: any): string
   }
   db.prepare('UPDATE stripe_disputes SET entry_snapshot = ? WHERE id = ?').run(JSON.stringify(entry), dispute.id);
   db.prepare('DELETE FROM tournament_entries WHERE id = ?').run(entry.id);
-  recalcTournamentPool(t.id);
-  const note = `Tournament entry removed while the dispute is open. Prize pool reduced to ${money(recalcPoolForNote(t.id))}.`;
+  const note = 'Tournament entry removed while the dispute is open.';
   db.prepare('UPDATE stripe_disputes SET handling_note = ? WHERE id = ?').run(note, dispute.id);
   notify(entry.user_id, 'tournament_result', 'Tournament entry on hold', `Your entry in ${t.name} is on hold while your card dispute is reviewed.`, `/tournaments/${t.id}`);
   return note;
-}
-
-function recalcPoolForNote(tournamentId: number): number {
-  return Number((db.prepare('SELECT prize_pool_cents FROM tournaments WHERE id = ?').get(tournamentId) as any)?.prize_pool_cents || 0);
 }
 
 function restoreTournamentEntryIfWon(dispute: any, payment: any): string | null {
@@ -181,8 +165,8 @@ function restoreTournamentEntryIfWon(dispute: any, payment: any): string | null 
     return note;
   }
   const info = db
-    .prepare('INSERT INTO tournament_entries (tournament_id, user_id, song_id, seed, paid_cents, created_at) VALUES (?, ?, ?, ?, ?, ?)')
-    .run(t.id, snapshot.user_id, snapshot.song_id, snapshot.seed || count + 1, snapshot.paid_cents || 0, snapshot.created_at || nowIso());
+    .prepare('INSERT INTO tournament_entries (tournament_id, user_id, song_id, seed, paid_cents, created_at) VALUES (?, ?, ?, ?, 0, ?)')
+    .run(t.id, snapshot.user_id, snapshot.song_id, snapshot.seed || count + 1, snapshot.created_at || nowIso());
   const newEntryId = Number(info.lastInsertRowid);
   if (payment) {
     const meta = parseJson<Record<string, any>>(payment.meta, {});
@@ -191,8 +175,7 @@ function restoreTournamentEntryIfWon(dispute: any, payment: any): string | null 
       db.prepare('UPDATE payments SET meta = ? WHERE id = ?').run(JSON.stringify(meta), payment.id);
     }
   }
-  recalcTournamentPool(t.id);
-  const note = 'Dispute won. The tournament entry was restored and the prize pool was recalculated.';
+  const note = 'Dispute won. The tournament entry was restored.';
   db.prepare('UPDATE stripe_disputes SET handling_note = ?, entry_snapshot = NULL WHERE id = ?').run(note, dispute.id);
   notify(snapshot.user_id, 'tournament_result', 'Tournament entry restored', `Your entry in ${t.name} is back after the card dispute was won.`, `/tournaments/${t.id}`);
   return note;
@@ -201,9 +184,7 @@ function restoreTournamentEntryIfWon(dispute: any, payment: any): string | null 
 function finalizeTournamentEntryLost(dispute: any, payment: any): string | null {
   if (!payment || payment.purpose !== 'tournament_entry') return null;
   if (dispute.entry_snapshot) {
-    const snapshot = parseJson<Record<string, any>>(dispute.entry_snapshot, null as any);
-    if (snapshot?.tournament_id) recalcTournamentPool(snapshot.tournament_id);
-    const note = 'Tournament entry stays removed and the prize pool stays reduced after the lost chargeback.';
+    const note = 'Tournament entry stays removed after the lost chargeback.';
     db.prepare('UPDATE stripe_disputes SET handling_note = ? WHERE id = ?').run(note, dispute.id);
     return note;
   }

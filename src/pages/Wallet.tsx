@@ -106,7 +106,7 @@ function ReceiptCard({ p, onRefund, busy }: { p: WalletPayment; onRefund: (p: Wa
       {p.purpose === 'battle_entry' && p.status === 'paid' && (
         <p className="muted small m3-receipt-note">
           {p.amountCents === 0
-            ? 'Free first regular battle. No card was charged. Leaving the queue before a match gives the free battle back. Tournament entry is $5.00 per tournament. Creator Pro includes 4 battles monthly.'
+            ? 'Free first regular battle. No card was charged. Leaving the queue before a match gives the free battle back. Tournament entry is free for everyone. Creator Pro includes 4 battles monthly.'
             : 'Creator battle entry paid. Leaving the queue before a match refunds this entry.'}
         </p>
       )}

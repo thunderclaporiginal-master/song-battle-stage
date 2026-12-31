@@ -1093,7 +1093,7 @@ export default function ProfilePage() {
                 <Trophy size={14} /> Hall of Fame
               </span>
               <h3>{p.stats.championTitles} title{p.stats.championTitles === 1 ? '' : 's'}</h3>
-              <p>Daily Champions are crowned when the Daily Champion battle ends. Winners take the belt and a place in the Hall of Fame.</p>
+              <p>Daily Champions and tournament champions take a place in the Hall of Fame. Daily winners take the belt. Tournament winners earn the Champion title and the Tournament Champion badge.</p>
               {p.beltUntil ? (
                 <div className="notice notice-gold">
                   <Crown size={15} /> Current champion belt holder

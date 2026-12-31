@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Link, Navigate } from 'react-router-dom';
-import { AlertTriangle, Check, Database, FileText, Flag, Globe2, HandCoins, Lock, Megaphone, MessageSquare, Radio, RefreshCw, ShieldAlert, Trash2, Undo2, UserX, Wallet, X } from '../components/icons';
+import { AlertTriangle, Check, Database, FileText, Flag, Globe2, HandCoins, Lock, Megaphone, MessageSquare, Radio, RefreshCw, ShieldAlert, Trash2, Trophy, Undo2, UserX, Wallet, X } from '../components/icons';
 import { api, errorMessage, formatCents, timeAgo } from '../api';
 import { useAuth } from '../auth';
 import IntroPosterCard from '../components/IntroPosterCard';
 import HumanReviewQueue from '../components/HumanReviewQueue';
-import { CATEGORY_META, GENRES, type WalletPayment, type WalletPayout } from '../types';
+import { CATEGORY_META, GENRES, type Tournament, type WalletPayment, type WalletPayout } from '../types';
 
 const CATEGORIES = Object.keys(CATEGORY_META);
 
@@ -1462,9 +1462,278 @@ function ThemeSettingsCard() {
   );
 }
 
+// Admin tournament prizes: entry is free for everyone. The admin sets the cash prize,
+// who funds it (a sponsor name or Song Face-Off), and the champion/runner-up split.
+function TournamentSettingsCard() {
+  const [items, setItems] = useState<Tournament[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [busy, setBusy] = useState('');
+  const [drafts, setDrafts] = useState<Record<number, { prize: string; funder: string; first: string; second: string }>>({});
+  const [name, setName] = useState('');
+  const [description, setDescription] = useState('');
+  const [genre, setGenre] = useState('Pop');
+  const [startsAt, setStartsAt] = useState('');
+  const [newPrize, setNewPrize] = useState('0');
+  const [newFunder, setNewFunder] = useState('Song Face-Off');
+  const [newFirst, setNewFirst] = useState('70');
+  const [newSecond, setNewSecond] = useState('30');
+
+  const load = useCallback(async () => {
+    try {
+      const res = await api<{ tournaments: Tournament[] }>('/api/tournaments');
+      const list = res.tournaments || [];
+      setItems(list);
+      setDrafts((prev) => {
+        const next = { ...prev };
+        for (const t of list) {
+          if (!next[t.id]) {
+            next[t.id] = {
+              prize: ((t.prizeCents || 0) / 100).toFixed(2),
+              funder: t.prizeFunder || 'Song Face-Off',
+              first: String(t.prizeFirstPct ?? 70),
+              second: String(t.prizeSecondPct ?? 30),
+            };
+          }
+        }
+        return next;
+      });
+      setError('');
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const create = async (e: FormEvent) => {
+    e.preventDefault();
+    setBusy('create');
+    setError('');
+    setNotice('');
+    try {
+      const res = await api<{ message: string }>('/api/admin/tournaments', {
+        body: {
+          name,
+          description,
+          ...(genre === '__open__' ? { openGenre: true } : { genre }),
+          ...(startsAt ? { startsAt: new Date(startsAt).toISOString() } : {}),
+          prizeCents: Math.round(Number(newPrize || 0) * 100),
+          prizeFunder: newFunder,
+          prizeFirstPct: Number(newFirst),
+          prizeSecondPct: Number(newSecond),
+        },
+      });
+      setNotice(res.message);
+      setName('');
+      setDescription('');
+      setStartsAt('');
+      setNewPrize('0');
+      setNewFunder('Song Face-Off');
+      setNewFirst('70');
+      setNewSecond('30');
+      await load();
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setBusy('');
+    }
+  };
+
+  const savePrize = async (t: Tournament) => {
+    const d = drafts[t.id];
+    if (!d) return;
+    setBusy(`t${t.id}`);
+    setError('');
+    setNotice('');
+    try {
+      const res = await api<{ message: string }>(`/api/admin/tournaments/${t.id}`, {
+        method: 'PATCH',
+        body: {
+          prizeCents: Math.round(Number(d.prize || 0) * 100),
+          prizeFunder: d.funder,
+          prizeFirstPct: Number(d.first),
+          prizeSecondPct: Number(d.second),
+        },
+      });
+      setNotice(`${t.name}: ${res.message}`);
+      await load();
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setBusy('');
+    }
+  };
+
+  const setDraft = (id: number, patch: Partial<{ prize: string; funder: string; first: string; second: string }>) => {
+    setDrafts((prev) => ({
+      ...prev,
+      [id]: { prize: prev[id]?.prize ?? '0', funder: prev[id]?.funder ?? 'Song Face-Off', first: prev[id]?.first ?? '70', second: prev[id]?.second ?? '30', ...patch },
+    }));
+  };
+
+  return (
+    <div className="admin-report-list">
+      <div className="notice notice-info">
+        <Trophy size={15} />
+        <span>
+          <strong>Free tournament entry.</strong> Every tournament is free to enter. Entry fees never fund prizes. Set the cash prize, who funds it (a sponsor
+          name or Song Face-Off), and the champion and runner-up split. Set the prize to $0.00 for a title-only tournament: the winner gets the Champion
+          title, a tournament badge, and a Hall of Fame spot.
+        </span>
+      </div>
+      {error && (
+        <div className="form-error" role="alert">
+          {error}
+        </div>
+      )}
+      {notice && (
+        <div className="notice notice-good" role="status">
+          <Check size={15} /> {notice}
+        </div>
+      )}
+      <form className="card" style={{ padding: 18, display: 'grid', gap: 10 }} onSubmit={create} noValidate>
+        <span className="section-kicker">
+          <Trophy size={14} /> New tournament
+        </span>
+        <h3 className="display">OPEN A FREE TOURNAMENT</h3>
+        <label className="field">
+          <span>Name</span>
+          <input type="text" value={name} onChange={(e) => setName(e.target.value)} maxLength={80} placeholder="Weekend Knockout · Pop" />
+        </label>
+        <label className="field">
+          <span>Description</span>
+          <input type="text" value={description} onChange={(e) => setDescription(e.target.value)} maxLength={400} placeholder="8 songs. One bracket. Entry is free." />
+        </label>
+        <div style={{ display: 'grid', gap: 10, gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))' }}>
+          <label className="field">
+            <span>Genre</span>
+            <select value={genre} onChange={(e) => setGenre(e.target.value)}>
+              <option value="__open__">Open Genre</option>
+              {GENRES.map((g) => (
+                <option key={g} value={g}>
+                  {g}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="field">
+            <span>Start time (optional)</span>
+            <input type="datetime-local" value={startsAt} onChange={(e) => setStartsAt(e.target.value)} />
+          </label>
+        </div>
+        <div style={{ display: 'grid', gap: 10, gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))' }}>
+          <label className="field">
+            <span>Cash prize (USD)</span>
+            <input type="text" inputMode="decimal" value={newPrize} onChange={(e) => setNewPrize(e.target.value)} placeholder="0.00" />
+          </label>
+          <label className="field">
+            <span>Prize funded by</span>
+            <input type="text" value={newFunder} onChange={(e) => setNewFunder(e.target.value)} maxLength={80} placeholder="Sponsor name or Song Face-Off" />
+          </label>
+          <label className="field">
+            <span>Champion %</span>
+            <input type="number" min={0} max={100} value={newFirst} onChange={(e) => setNewFirst(e.target.value)} />
+          </label>
+          <label className="field">
+            <span>Runner-up %</span>
+            <input type="number" min={0} max={100} value={newSecond} onChange={(e) => setNewSecond(e.target.value)} />
+          </label>
+        </div>
+        <div>
+          <button type="submit" className="btn btn-gold" disabled={busy === 'create' || name.trim().length < 3}>
+            {busy === 'create' ? 'Creating…' : 'Create free tournament'}
+          </button>
+        </div>
+      </form>
+
+      <div className="section-head compact">
+        <div>
+          <span className="section-kicker">
+            <Trophy size={14} /> Tournament prizes
+          </span>
+          <h3 className="display section-title">SET EACH PRIZE AND FUNDER</h3>
+        </div>
+        <button type="button" className="btn btn-ghost btn-sm" onClick={() => load()}>
+          <RefreshCw size={14} /> Refresh
+        </button>
+      </div>
+      {loading ? (
+        <div className="card skeleton-card">
+          <div className="skeleton skeleton-line wide" />
+          <div className="skeleton skeleton-line" />
+        </div>
+      ) : items.length === 0 ? (
+        <div className="empty-state card">
+          <Trophy size={26} />
+          <h3>No tournaments yet</h3>
+          <p>Open a free tournament above.</p>
+        </div>
+      ) : (
+        items.map((t) => {
+          const d = drafts[t.id] || { prize: '0', funder: 'Song Face-Off', first: '70', second: '30' };
+          const locked = t.status === 'finished' || t.status === 'cancelled';
+          return (
+            <div key={t.id} className="card" style={{ padding: 18 }}>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'baseline', justifyContent: 'space-between' }}>
+                <strong>{t.name}</strong>
+                <span className="meta-chip">
+                  {t.status} · Entry free · {t.entriesCount}/{t.maxEntries} songs
+                </span>
+              </div>
+              <p className="muted small" style={{ margin: '6px 0 10px' }}>
+                {t.genre ? `${t.genre} only` : 'Open Genre'} · Starts {new Date(t.startsAt).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}
+              </p>
+              {locked ? (
+                <p className="muted small">
+                  {t.hasCashPrize ? `${formatCents(t.prizeCents)} prize funded by ${t.prizeFunder}, split ${t.prizeFirstPct}% / ${t.prizeSecondPct}%.` : 'No cash prize. Champion gets the title, badge, and Hall of Fame spot.'} The prize is locked after the tournament ends.
+                </p>
+              ) : (
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    savePrize(t);
+                  }}
+                  noValidate
+                  style={{ display: 'grid', gap: 10, gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', alignItems: 'end' }}
+                >
+                  <label className="field">
+                    <span>Cash prize (USD)</span>
+                    <input type="text" inputMode="decimal" value={d.prize} onChange={(e) => setDraft(t.id, { prize: e.target.value })} />
+                  </label>
+                  <label className="field">
+                    <span>Prize funded by</span>
+                    <input type="text" value={d.funder} maxLength={80} onChange={(e) => setDraft(t.id, { funder: e.target.value })} placeholder="Sponsor name or Song Face-Off" />
+                  </label>
+                  <label className="field">
+                    <span>Champion %</span>
+                    <input type="number" min={0} max={100} value={d.first} onChange={(e) => setDraft(t.id, { first: e.target.value })} />
+                  </label>
+                  <label className="field">
+                    <span>Runner-up %</span>
+                    <input type="number" min={0} max={100} value={d.second} onChange={(e) => setDraft(t.id, { second: e.target.value })} />
+                  </label>
+                  <button type="submit" className="btn btn-gold btn-sm" disabled={busy === `t${t.id}`}>
+                    {busy === `t${t.id}` ? 'Saving…' : 'Save prize'}
+                  </button>
+                </form>
+              )}
+            </div>
+          );
+        })
+      )}
+    </div>
+  );
+}
+
 export default function Admin({ embedded = false }: { embedded?: boolean } = {}) {
   const { user, loading: authLoading } = useAuth();
-  const [view, setView] = useState<'review' | 'money' | 'stage4' | 'email' | 'copyright' | 'poster' | 'backup' | 'themes' | 'accounts'>('review');
+  const [view, setView] = useState<'review' | 'money' | 'stage4' | 'tournaments' | 'email' | 'copyright' | 'poster' | 'backup' | 'themes' | 'accounts'>('review');
 
   if (authLoading) {
     return (
@@ -1523,6 +1792,9 @@ export default function Admin({ embedded = false }: { embedded?: boolean } = {})
         <button type="button" className={`filter-chip ${view === 'stage4' ? 'active' : ''}`} onClick={() => setView('stage4')}>
           Stage 4 queue
         </button>
+        <button type="button" className={`filter-chip ${view === 'tournaments' ? 'active' : ''}`} onClick={() => setView('tournaments')}>
+          Tournaments
+        </button>
         <button type="button" className={`filter-chip ${view === 'email' ? 'active' : ''}`} onClick={() => setView('email')}>
           E-mail outbox
         </button>
@@ -1543,7 +1815,9 @@ export default function Admin({ embedded = false }: { embedded?: boolean } = {})
         </button>
       </div>
 
-      {view === 'themes' ? (
+      {view === 'tournaments' ? (
+        <TournamentSettingsCard />
+      ) : view === 'themes' ? (
         <ThemeSettingsCard />
       ) : view === 'accounts' ? (
         <DeleteAccountCard />

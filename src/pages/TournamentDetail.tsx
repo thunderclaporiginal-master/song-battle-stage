@@ -3,10 +3,8 @@ import { Link, useParams } from 'react-router-dom';
 import {
   ArrowLeft,
   ArrowRight,
-  CalendarClock,
   Check,
   Crown,
-  CreditCard,
   Lock,
   RefreshCw,
   Ticket,
@@ -15,12 +13,9 @@ import {
 } from '../components/icons';
 import { api, cleanErrorMessage, errorMessage, formatCents } from '../api';
 import { useAuth } from '../auth';
-import { goToCheckout, isLocalTestMode, PayLegalLinks, usePaymentMode } from '../payments';
 import SongCover from '../components/SongCover';
-import { BATTLE_WINDOW_RULE, BRACKET_RULE, PRIZE_EXAMPLE, PRIZE_FORMULA, TIE_RULE, TOURNAMENT_VOTE_RULE } from '../ruleCopy';
+import { BATTLE_WINDOW_RULE, BRACKET_RULE, PRIZE_FORMULA, TIE_RULE, TOURNAMENT_VOTE_RULE } from '../ruleCopy';
 import type { Song, Tournament, TournamentMatch, TournamentSong } from '../types';
-
-const TEST_CARD = '4242 4242 4242 4242';
 
 function BracketSong({ song, winnerId, decided }: { song: TournamentSong | null; winnerId: number | null; decided: boolean }) {
   if (!song) {
@@ -84,7 +79,7 @@ function MatchCard({ match, roundLabel }: { match: TournamentMatch; roundLabel: 
       <BracketSong song={match.songB} winnerId={match.winnerSongId} decided={decided} />
       {cancelled && (
         <p className="muted small">
-          Matchup cancelled. Every paid entry for this matchup is refunded in full. It reruns only when both creators enter again with the same song.
+          Matchup cancelled. Both entries are removed. It reruns only when both creators enter again with the same song.
           {match.battleCancelReason ? ` ${match.battleCancelReason}` : ''}
         </p>
       )}
@@ -96,8 +91,6 @@ export default function TournamentDetail() {
   const { id } = useParams();
   const { user, refresh } = useAuth();
   const isAdmin = user?.role === 'admin';
-  const paymentMode = usePaymentMode();
-  const localTest = isLocalTestMode(paymentMode);
   const [tournament, setTournament] = useState<Tournament | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -106,7 +99,6 @@ export default function TournamentDetail() {
   const [mySongs, setMySongs] = useState<Song[]>([]);
   const [songId, setSongId] = useState('');
   const [openGenreChoice, setOpenGenreChoice] = useState(false);
-  const [cardNumber, setCardNumber] = useState(TEST_CARD);
   const [busy, setBusy] = useState(false);
   const [entryError, setEntryError] = useState('');
   const [entryNotice, setEntryNotice] = useState('');
@@ -171,10 +163,9 @@ export default function TournamentDetail() {
     }
     setBusy(true);
     try {
-      const res = await api<{ message: string; receiptCode?: string; tournament?: Tournament; checkoutUrl?: string }>(`/api/tournaments/${id}/enter`, {
-        body: { songId: Number(pickedSongId), openGenre: isOpenGenreWeekend ? openGenreChoice : false, ...(isLocalTestMode(paymentMode) ? { cardNumber } : {}) },
+      const res = await api<{ message: string; receiptCode?: string; tournament?: Tournament }>(`/api/tournaments/${id}/enter`, {
+        body: { songId: Number(pickedSongId), openGenre: isOpenGenreWeekend ? openGenreChoice : false },
       });
-      if (goToCheckout(res)) return;
       setEntryNotice(res.message);
       setReceiptCode(res.receiptCode || '');
       const fresh = await api<{ tournament: Tournament }>(`/api/tournaments/${id}`);
@@ -235,11 +226,6 @@ export default function TournamentDetail() {
           <span className={`status-pill ${t.status === 'live' ? 'open' : t.status === 'upcoming' ? 'pending' : t.status === 'finished' ? 'resolved' : 'dismissed'}`}>
             {t.status === 'live' ? 'BRACKET LIVE' : t.status.toUpperCase()}
           </span>
-          {t.status === 'upcoming' && t.earlyAccessActive && (
-            <span className="meta-chip gold-chip">
-              <Crown size={13} /> Creator Pro early access
-            </span>
-          )}
           <span className="meta-chip">
             <Users size={13} /> {t.entriesCount}/{t.maxEntries} song{t.maxEntries === 1 ? '' : 's'}
           </span>
@@ -249,25 +235,31 @@ export default function TournamentDetail() {
         <p className="m3-rule-line">{t.genreRule}</p>
         <div className="m3-hero-stats">
           <div>
-            <small>Entry fee</small>
-            <strong>{t.entryFeeCents > 0 ? formatCents(t.entryFeeCents) : 'Free'}</strong>
+            <small>Entry</small>
+            <strong>Free</strong>
           </div>
           <div>
-            <small>Prize pool (after card fees)</small>
-            <strong>{formatCents(t.prizePoolCents)}</strong>
+            <small>Cash prize</small>
+            <strong>{t.hasCashPrize ? formatCents(t.prizeCents) : 'No cash prize'}</strong>
           </div>
-          <div>
-            <small>Platform cut ({t.platformFeePct}%)</small>
-            <strong>{formatCents(t.platformFeeCents)}</strong>
-          </div>
-          <div>
-            <small>{t.splitFinal ? 'Final split prize (first finalist)' : 'Champion prize (70% of what is left)'}</small>
-            <strong>{formatCents(t.prizeFirstCents)}</strong>
-          </div>
-          <div>
-            <small>{t.splitFinal ? 'Final split prize (second finalist)' : 'Runner-up prize (30% of what is left)'}</small>
-            <strong>{formatCents(t.prizeSecondCents)}</strong>
-          </div>
+          {t.hasCashPrize && (
+            <div>
+              <small>Prize funded by</small>
+              <strong>{t.prizeFunder}</strong>
+            </div>
+          )}
+          {t.hasCashPrize && (
+            <div>
+              <small>Champion split ({t.prizeFirstPct}%)</small>
+              <strong>{formatCents(t.prizeFirstCents)}</strong>
+            </div>
+          )}
+          {t.hasCashPrize && (
+            <div>
+              <small>Runner-up split ({t.prizeSecondPct}%)</small>
+              <strong>{formatCents(t.prizeSecondCents)}</strong>
+            </div>
+          )}
           <div>
             <small>{t.status === 'finished' ? 'Finished' : 'Starts'}</small>
             <strong>
@@ -281,8 +273,17 @@ export default function TournamentDetail() {
             </strong>
           </div>
         </div>
+        <div className="notice notice-gold">
+          <Trophy size={15} />
+          <span>
+            <strong>{t.hasCashPrize ? `${formatCents(t.prizeCents)} cash prize, funded by ${t.prizeFunder}.` : 'No cash prize.'}</strong>{' '}
+            {t.hasCashPrize
+              ? `Champion gets ${t.prizeFirstCents > 0 ? formatCents(t.prizeFirstCents) : 'the Champion title'} (${t.prizeFirstPct}%). Runner-up gets ${t.prizeSecondCents > 0 ? formatCents(t.prizeSecondCents) : 'second place'} (${t.prizeSecondPct}%).`
+              : 'The champion gets the Champion title, a tournament badge, and a Hall of Fame spot.'}{' '}
+            Entry is free. No purchase is needed to enter or win. Creator Pro, Fan Pass, and paid spotlights give no tournament advantage.
+          </span>
+        </div>
         <p className="muted small">{PRIZE_FORMULA}</p>
-        <p className="muted small">{PRIZE_EXAMPLE}</p>
         <p className="muted small">{BRACKET_RULE}</p>
         <p className="muted small">{BATTLE_WINDOW_RULE}</p>
         <p className="muted small">{TIE_RULE}</p>
@@ -292,15 +293,6 @@ export default function TournamentDetail() {
             See all pricing
           </Link>
         </p>
-        {t.status === 'upcoming' && t.earlyAccessActive && t.earlyAccessUntil && (
-          <div className="notice notice-gold">
-            <CalendarClock size={15} />
-            <span>
-              Early access is open for Creator Pro members. Free creators can enter after{' '}
-              {new Date(t.earlyAccessUntil).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })}.
-            </span>
-          </div>
-        )}
         {t.status === 'upcoming' && (
           <p className="muted small">
             The bracket is made when {t.maxEntries} songs enter or when the start time arrives. Each match ends and the winner advances by itself.
@@ -308,7 +300,7 @@ export default function TournamentDetail() {
         )}
         {t.status === 'cancelled' && (
           <p className="notice notice-info">
-            This tournament was cancelled at start time with 2 or fewer songs. Every entry fee is refunded in full.
+            This tournament was cancelled at start time with 2 or fewer songs. Entry was free.
           </p>
         )}
       </div>
@@ -319,10 +311,14 @@ export default function TournamentDetail() {
             <Crown size={24} />
             <div>
               <span className="section-kicker">{t.splitFinal ? 'Final split' : 'Champion'}</span>
-              <h2 className="display m3-champion-title">{t.splitFinal ? 'PRIZES SPLIT EQUALLY' : t.winner?.title}</h2>
+              <h2 className="display m3-champion-title">
+                {t.splitFinal ? (t.hasCashPrize ? 'PRIZES SPLIT EQUALLY' : 'CO-CHAMPIONS') : t.winner?.title}
+              </h2>
               <p className="muted small">
                 {t.splitFinal
-                  ? 'The final stayed undecided after the replay. Both finalists share the combined champion and runner-up prizes.'
+                  ? t.hasCashPrize
+                    ? 'The final stayed undecided after the replay. Both finalists share the prize equally.'
+                    : 'The final stayed undecided after the replay. Both finalists share the top place, the Tournament Champion badge, and a Hall of Fame spot.'
                   : `by ${t.winner?.creator?.name || 'Creator'} · ${t.winner?.genre || ''}${t.runnerUp ? ` · Runner-up: ${t.runnerUp.title} by ${t.runnerUp.creator?.name || 'Creator'}` : ''}`}
               </p>
             </div>
@@ -345,8 +341,12 @@ export default function TournamentDetail() {
               ))}
               <p className="muted small">
                 {t.splitFinal
-                  ? `The combined champion and runner-up prizes were split equally after the ${t.platformFeePct}% platform cut of ${formatCents(t.platformFeeCents)}. Paid into creator wallets.`
-                  : `Prize pool ${formatCents(t.prizePoolCents)} after card fees, minus the ${t.platformFeePct}% platform cut of ${formatCents(t.platformFeeCents)}. The champion got 70% of what was left, and the runner-up got 30%. Paid into creator wallets. Votes decided every battle.`}
+                  ? t.hasCashPrize
+                    ? `The final stayed undecided after the replay. The ${formatCents(t.prizeCents)} prize funded by ${t.prizeFunder} was split equally. Paid into creator wallets.`
+                    : 'The final stayed undecided after the replay. Both finalists share the top place, the Tournament Champion badge, and a Hall of Fame spot.'
+                  : t.hasCashPrize
+                    ? `${formatCents(t.prizeCents)} prize funded by ${t.prizeFunder}, split ${t.prizeFirstPct}% champion and ${t.prizeSecondPct}% runner-up. Paid into creator wallets. Votes decided every battle.`
+                    : 'No cash prize. The champion earned the Champion title, the Tournament Champion badge, and a Hall of Fame spot. Votes decided every battle.'}
               </p>
             </div>
           )}
@@ -367,8 +367,8 @@ export default function TournamentDetail() {
           <h3 className="display m3-entry-title">{t.status === 'live' ? 'ENTER AGAIN TO RERUN THE MATCHUP' : 'PUT ONE SONG IN THE BRACKET'}</h3>
           {t.status === 'live' && (
             <p className="muted small">
-              Your matchup was cancelled and your entry was refunded in full. Enter again with the same song to rerun the matchup. The matchup
-              reruns only when both creators enter again.
+              Your matchup was cancelled and your entry was removed. Enter again with the same song to rerun the matchup. The matchup reruns
+              only when both creators enter again.
             </p>
           )}
 
@@ -409,40 +409,12 @@ export default function TournamentDetail() {
                   {t.genre} only. Pick a {t.genre} song. Same genre is the default, and Open Genre only happens when a tournament is created as an Open Genre tournament on purpose.
                 </p>
               )}
-              {localTest ? (
-                <label className="field">
-                  <span>
-                    <CreditCard size={14} /> Test card number
-                  </span>
-                  <input
-                    type="text"
-                    inputMode="numeric"
-                    value={cardNumber}
-                    onChange={(e) => setCardNumber(e.target.value)}
-                    placeholder={TEST_CARD}
-                    autoComplete="off"
-                    aria-label="Test card number"
-                  />
-                  <small className="field-hint">
-                    Test mode only. 4242 4242 4242 4242 pays. 4000 0000 0000 0002 tests a failed payment. No real money moves.
-                  </small>
-                </label>
-              ) : (
-                t.entryFeeCents > 0 && <p className="field-hint">Secure checkout by Stripe. Cards are never stored on Song Face-Off.</p>
-              )}
+              <p className="field-hint">Entry is free. No card needed. No purchase can help you enter or win.</p>
               <div className="m3-entry-actions">
                 <button type="submit" className="btn btn-gold btn-lg" disabled={busy || !entrySongValue}>
-                  <Ticket size={18} />{' '}
-                  {busy
-                    ? localTest
-                      ? 'Sending test payment…'
-                      : 'Opening secure checkout…'
-                    : t.entryFeeCents > 0
-                      ? `Enter for ${formatCents(t.entryFeeCents)}${localTest ? ' (test mode)' : ''}`
-                      : 'Enter free'}
+                  <Ticket size={18} /> {busy ? 'Entering…' : 'Enter free'}
                 </button>
               </div>
-              {t.entryFeeCents > 0 && <PayLegalLinks />}
               {entryError && (
                 <div className="form-error" role="alert">
                   {entryError}
@@ -460,14 +432,6 @@ export default function TournamentDetail() {
           ) : (
             <div className="notice notice-info">
               <Lock size={15} /> {t.blockReason || 'You cannot enter this tournament right now.'}
-              {t.earlyAccessActive && !t.viewerIsPro && (
-                <>
-                  {' '}
-                  <Link to="/pro" className="text-link">
-                    See Creator Pro
-                  </Link>
-                </>
-              )}
             </div>
           )}
         </div>
@@ -541,7 +505,7 @@ export default function TournamentDetail() {
       <div className="notice notice-info">
         <Crown size={15} />
         <span>
-          <strong>The stage rule:</strong> money buys stage, status, and access. It never buys votes or wins. Every bracket battle is a blind vote.
+          <strong>The stage rule:</strong> money buys stage, status, and access. It never buys votes, wins, or a tournament advantage. Every bracket battle is a blind vote.
         </span>
       </div>
     </div>

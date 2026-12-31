@@ -89,7 +89,7 @@ function serializeChampion(row: any): any {
 
 function latestChampionRow(genre: string): any {
   return db
-    .prepare('SELECT * FROM champions WHERE genre = ? ORDER BY created_at DESC, id DESC LIMIT 1')
+    .prepare("SELECT * FROM champions WHERE genre = ? AND source = 'daily' ORDER BY created_at DESC, id DESC LIMIT 1")
     .get(genre);
 }
 
@@ -680,7 +680,7 @@ export function getGenrePage(rawSlug: string): any {
   const championRow = latestChampionRow(genre);
   const champion = serializeChampion(championRow);
   const championRows = db
-    .prepare('SELECT * FROM champions WHERE genre = ? ORDER BY created_at DESC, id DESC LIMIT 10')
+    .prepare("SELECT * FROM champions WHERE genre = ? AND source = 'daily' ORDER BY created_at DESC, id DESC LIMIT 10")
     .all(genre) as any[];
   const board = getLeaderboards({ genre, limit: 8 });
   const songsCount = (db.prepare("SELECT COUNT(*) AS c FROM songs WHERE status = 'active' AND genre = ?").get(genre) as any).c;

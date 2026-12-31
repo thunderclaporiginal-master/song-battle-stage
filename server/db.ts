@@ -209,6 +209,10 @@ CREATE TABLE IF NOT EXISTS tournaments (
   winner_song_id INTEGER,
   runner_up_song_id INTEGER,
   sponsor_name TEXT,
+  prize_cents INTEGER NOT NULL DEFAULT 0,
+  prize_funder TEXT NOT NULL DEFAULT 'Song Face-Off',
+  prize_first_pct INTEGER NOT NULL DEFAULT 70,
+  prize_second_pct INTEGER NOT NULL DEFAULT 30,
   genre TEXT,
   created_by INTEGER,
   created_at TEXT NOT NULL,
@@ -466,6 +470,19 @@ ensureColumn('battles', 'open_genre_used', 'INTEGER NOT NULL DEFAULT 0');
 ensureColumn('battles', 'tie_break', 'TEXT');
 ensureColumn('tournaments', 'split_final', 'INTEGER NOT NULL DEFAULT 0');
 ensureColumn('champions', 'genre', 'TEXT');
+// Free tournament entry with admin-set, sponsor-funded cash prizes.
+ensureColumn('tournaments', 'prize_cents', 'INTEGER NOT NULL DEFAULT 0');
+ensureColumn('tournaments', 'prize_funder', "TEXT NOT NULL DEFAULT 'Song Face-Off'");
+ensureColumn('tournaments', 'prize_first_pct', 'INTEGER NOT NULL DEFAULT 70');
+ensureColumn('tournaments', 'prize_second_pct', 'INTEGER NOT NULL DEFAULT 30');
+ensureColumn('champions', 'source', "TEXT NOT NULL DEFAULT 'daily'");
+// Free tournaments: remove every entry fee and every Creator Pro early-access window.
+db.prepare('UPDATE tournaments SET entry_fee_cents = 0 WHERE entry_fee_cents != 0').run();
+db.prepare('UPDATE tournaments SET early_access_until = NULL WHERE early_access_until IS NOT NULL').run();
+// Keep past cash prizes from old prize-pool tournaments visible after the rule change.
+db.prepare(
+  "UPDATE tournaments SET prize_cents = MAX(prize_pool_cents - platform_fee_cents, 0), prize_funder = COALESCE(NULLIF(sponsor_name, ''), 'Song Face-Off'), prize_first_pct = 70, prize_second_pct = 30 WHERE prize_cents = 0 AND status = 'finished' AND prize_pool_cents > platform_fee_cents",
+).run();
 ensureColumn('queue', 'battle_id', 'INTEGER');
 // Stage 3 money columns for databases created by earlier stages.
 ensureColumn('users', 'tagline', "TEXT NOT NULL DEFAULT ''");

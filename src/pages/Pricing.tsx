@@ -20,15 +20,15 @@ const ITEMS: PriceItem[] = [
   },
   {
     name: 'Tournament entry',
-    price: '$5.00 per entry',
-    note: 'Paid tournament battles need at least 10 valid votes. Ties use one free replay.',
+    price: 'Free for everyone',
+    note: 'No purchase is needed to enter or win. Cash prizes, when offered, are funded by the named sponsor or Song Face-Off. Creator Pro, Fan Pass and paid spotlights give no tournament advantage. Tournament battles need at least 10 valid votes. Ties use one free replay.',
     to: '/tournaments',
     linkLabel: 'See tournaments',
   },
   {
     name: 'Creator Pro',
     price: '$9.99 per month',
-    note: 'Includes up to 50 active songs and 4 regular battle credits each calendar month. Renews monthly until you cancel. Artist Store is not included.',
+    note: 'Includes up to 50 active songs and 4 regular battle credits each calendar month. Renews monthly until you cancel. Artist Store is not included. Gives no tournament advantage.',
     to: '/pro',
     linkLabel: 'See Creator Pro',
   },
@@ -56,7 +56,7 @@ const ITEMS: PriceItem[] = [
   {
     name: 'Fan Pass',
     price: '$4.99 per month',
-    note: 'Renews monthly until you cancel. Voting is always free.',
+    note: 'Renews monthly until you cancel. Voting is always free. Gives no tournament advantage.',
     to: '/fan-pass',
     linkLabel: 'See Fan Pass',
   },

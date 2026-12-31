@@ -292,7 +292,7 @@ export default function Sponsors() {
         <div className="notice notice-info">
           <Megaphone size={15} />
           <span>
-            <strong>Sponsors and prizes:</strong> Sponsor top up is 0%. Sponsors never add to the prize pool.
+            <strong>Sponsors and prizes:</strong> A tournament prize sponsor is named on the tournament page and funds the prize only. Sponsors never pick or endorse winners, never add votes, and give no tournament advantage.
           </span>
         </div>
 

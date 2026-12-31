@@ -3,9 +3,8 @@ import { Link } from 'react-router-dom';
 import { ArrowRight, CalendarClock, Crown, RefreshCw, Ticket, Trophy, Users } from '../components/icons';
 import { api, errorMessage, formatCents } from '../api';
 import PageArt from '../components/PageArt';
-import { usePaymentMode } from '../payments';
 import { useAuth } from '../auth';
-import { BATTLE_WINDOW_RULE, BRACKET_RULE, PAYOUT_PROCESS_RULE, PRIZE_EXAMPLE, PRIZE_FORMULA, QUORUM_RULE, TIE_RULE, TOURNAMENT_VOTE_RULE } from '../ruleCopy';
+import { BATTLE_WINDOW_RULE, BRACKET_RULE, PAYOUT_PROCESS_RULE, PRIZE_FORMULA, QUORUM_RULE, TIE_RULE, TOURNAMENT_VOTE_RULE } from '../ruleCopy';
 import type { Tournament } from '../types';
 
 function startLabel(t: Tournament): string {
@@ -25,26 +24,21 @@ function TournamentCard({ t }: { t: Tournament }) {
         <span className="meta-chip">
           <Users size={13} /> {t.entriesCount}/{t.maxEntries} song{t.maxEntries === 1 ? '' : 's'}
         </span>
-        {t.status === 'upcoming' && t.earlyAccessActive && (
-          <span className="meta-chip gold-chip">
-            <Crown size={13} /> Pro early access
-          </span>
-        )}
       </div>
       <h3 className="display m3-card-title">{t.name}</h3>
       <p className="muted small m3-card-desc">{t.description || t.genreRule}</p>
       {t.status === 'finished' && t.winner && (
         <p className="m3-card-winner">
           <Trophy size={14} /> Champion: <strong>{t.winner.title}</strong> by {t.winner.creator?.name || 'Creator'}
-          {t.prizeFirstCents > 0 ? ` · ${formatCents(t.prizeFirstCents)} prize` : ''}
+          {t.hasCashPrize ? ` · ${formatCents(t.prizeCents)} prize funded by ${t.prizeFunder}` : ''}
         </p>
       )}
       <div className="m3-card-meta">
         <span>
-          <Ticket size={14} /> Entry {t.entryFeeCents > 0 ? formatCents(t.entryFeeCents) : 'Free'}
+          <Ticket size={14} /> Entry Free
         </span>
         <span>
-          <Crown size={14} /> Prize pool {formatCents(t.prizePoolCents)}
+          <Crown size={14} /> {t.hasCashPrize ? `${formatCents(t.prizeCents)} prize · funded by ${t.prizeFunder}` : 'No cash prize · Champion title, badge, and Hall of Fame spot'}
         </span>
         <span>
           <CalendarClock size={14} /> {startLabel(t)}
@@ -63,8 +57,6 @@ function TournamentCard({ t }: { t: Tournament }) {
 export default function Tournaments() {
   const { user } = useAuth();
   const isAdmin = user?.role === 'admin';
-  const paymentMode = usePaymentMode();
-  const testPayments = paymentMode === 'test' || paymentMode === 'stripe-test';
   const [tournaments, setTournaments] = useState<Tournament[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -99,21 +91,14 @@ export default function Tournaments() {
           </span>
           <h2 className="display section-title">8 SONGS. ONE BRACKET.</h2>
         </div>
-        <p className="section-sub">8 songs. One bracket. Fans vote every round. Entry is $5.00.</p>
+        <p className="section-sub">8 songs. One bracket. Fans vote every round. Entry is free.</p>
         <PageArt name="tournaments" />
       </div>
 
       <div className="notice notice-info">
         <Ticket size={15} />
         <span>
-          {testPayments ? (
-            <>
-              <strong>Test mode.</strong> Use test card 4242 4242 4242 4242. No real money moves. Cards are never stored on Song Face-Off.
-            </>
-          ) : (
-            'Secure checkout by Stripe. Cards are never stored on Song Face-Off.'
-          )}{' '}
-          Join free to chat and vote.{' '}
+          Entry is free for everyone. No purchase is needed to enter or win. Creator Pro, Fan Pass, and paid spotlights give no tournament advantage. Join free to chat and vote.{' '}
           <Link to="/pricing" className="text-link">
             See all pricing
           </Link>
@@ -123,8 +108,8 @@ export default function Tournaments() {
       <div className="notice notice-gold">
         <Trophy size={15} />
         <span>
-          Champion takes 70% and runner-up 30% of the prize pool after fees. Any tournament prize can be requested after the 7-day
-          hold, even if it is under $10.00.{' '}
+          Entry is free. Each tournament shows its cash prize, who funds it, and the champion/runner-up split before you enter. With no cash
+          prize, the winner gets the Champion title, a badge, and a Hall of Fame spot. Prizes use the wallet payout system after the 7-day hold.{' '}
           <Link to="/contest-rules" className="text-link">
             Full rules
           </Link>
@@ -137,7 +122,7 @@ export default function Tournaments() {
           The bracket starts when 8 songs enter or the start time arrives. Battles end and winners advance automatically.
         </p>
         <p>
-          {PRIZE_FORMULA} {PRIZE_EXAMPLE} {BRACKET_RULE} {QUORUM_RULE} {BATTLE_WINDOW_RULE} {TOURNAMENT_VOTE_RULE} {TIE_RULE}
+          {PRIZE_FORMULA} {BRACKET_RULE} {QUORUM_RULE} {BATTLE_WINDOW_RULE} {TOURNAMENT_VOTE_RULE} {TIE_RULE}
         </p>
         <p>{PAYOUT_PROCESS_RULE}</p>
       </details>

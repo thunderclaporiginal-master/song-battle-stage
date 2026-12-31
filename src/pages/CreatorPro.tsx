@@ -51,11 +51,10 @@ interface Analytics {
 
 const BENEFITS = [
   { icon: <UploadCloud size={18} />, title: 'Up to 50 active songs', body: 'Free plan holds 5 active songs. Creator Pro holds 50.' },
-  { icon: <Ticket size={18} />, title: '4 battle entries each month', body: 'Creator Pro includes 4 regular battle entries every month. Tournament entry is separate.' },
+  { icon: <Ticket size={18} />, title: '4 battle entries each month', body: 'Creator Pro includes 4 regular battle entries every month. Tournament entry is always free and does not use battle credits.' },
   { icon: <BarChart3 size={18} />, title: 'Creator analytics', body: 'See plays, votes, wins and more for every song.' },
   { icon: <Palette size={18} />, title: 'Custom profile', body: 'Pick your profile color and add a tagline on your creator page.' },
   { icon: <BadgeCheck size={18} />, title: 'Verified badge', body: 'A verified badge shows next to your name on profiles, songs, and battle rooms.' },
-  { icon: <Crown size={18} />, title: 'Early tournament access', body: 'Enter the weekend tournament before free creators while early access is open.' },
 ];
 
 export default function CreatorPro() {
@@ -156,7 +155,7 @@ export default function CreatorPro() {
                 ? `Active${user?.planRenewsAt ? ` until ${new Date(user.planRenewsAt).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' })}` : ''}.`
                 : !user
                   ? 'Log in to see your plan.'
-                  : 'Free creators hold 5 active songs and enter tournaments after early access. Creator Pro adds more stage, status, and access.'}
+                  : 'Free creators hold 5 active songs. Creator Pro adds more uploads, analytics, a verified badge, a custom profile, and 4 battle credits each month. It gives no tournament advantage.'}
             </p>
           </div>
           <div className="chip-row">
@@ -239,7 +238,7 @@ export default function CreatorPro() {
               Customize profile <ArrowRight size={15} />
             </Link>
             <Link to="/tournaments" className="btn btn-gold">
-              Early tournament access <ArrowRight size={15} />
+              Tournaments are free to enter <ArrowRight size={15} />
             </Link>
             <Link to="/wallet" className="btn btn-ghost">
               <WalletIcon size={15} /> Wallet

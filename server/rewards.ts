@@ -23,6 +23,7 @@ export const BADGES: BadgeDef[] = [
   { key: 'golden_ear', name: 'Golden Ear', blurb: 'Get 10 AI-vs-human calls right.', icon: '👂' },
   { key: 'first_win', name: 'First Win', blurb: 'Win your first battle as a creator.', icon: '🏆' },
   { key: 'win_streak_5', name: 'Five in a Row', blurb: 'Win 5 battles in a row as a creator.', icon: '💎' },
+  { key: 'tournament_champion', name: 'Tournament Champion', blurb: 'Win a weekend tournament. Entry is free and fans pick the winner.', icon: '👑' },
   { key: 'best_ear_week', name: 'Best Ear of the Week', blurb: 'Finish #1 on the weekly Best Ear board.', icon: '👂' },
 ];
 

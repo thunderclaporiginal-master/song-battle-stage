@@ -686,8 +686,8 @@ export default function Upload() {
             <p>
               You are using {user.songsCount} of {songLimit} slots.{' '}
               {user.isPro
-                ? 'Creator Pro gives you 50 active songs, analytics, a custom profile, a verified badge, and early tournament access.'
-                : 'Creator Pro adds 50 active songs, analytics, a custom profile, a verified badge, and early tournament access.'}
+                ? 'Creator Pro gives you 50 active songs, analytics, a custom profile, a verified badge, and 4 regular battle credits each month. It gives no tournament advantage.'
+                : 'Creator Pro adds 50 active songs, analytics, a custom profile, a verified badge, and 4 regular battle credits each month. It gives no tournament advantage.'}
             </p>
             <Link to={user.isPro ? '/pro' : '/pro'} className="text-link">
               {user.isPro ? 'Open Creator Pro and analytics' : 'See Creator Pro'} <ArrowRight size={14} />

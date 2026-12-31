@@ -7,13 +7,13 @@ import { runNoticeDeliverHook } from './noticebus.ts';
 import { awardBadges, canSaveStreak, effectiveVoteStreak, getRewards, grantThemeBadge, savableStreak, touchVoteStreak, updateCallStreak, votedToday } from './rewards.ts';
 import { publicLyrics } from '../shared/lyrics.ts';
 
-// Paid tournament fairness rules. Keep these in sync with src/ruleCopy.ts.
+// Tournament fairness rules. Keep these in sync with src/ruleCopy.ts.
 export const PAID_TOURNAMENT_MIN_VOTES = 10;
 export const PAID_TOURNAMENT_CANCEL_LOW_VOTES =
-  'Paid tournament battle needs at least 10 valid votes. Voting extended one time and still had fewer than 10 valid votes. This matchup is cancelled. Every paid entry for this matchup is refunded in full. Both creators must enter again to rerun the matchup.';
-// Paid tournament ties play one free replay. Keep this in sync with src/ruleCopy.ts.
+  'Tournament battle needs at least 10 valid votes. Voting extended one time and still had fewer than 10 valid votes. This matchup is cancelled and both entries are removed. Both creators must enter again with the same song to rerun the matchup.';
+// Tournament ties play one free replay. Keep this in sync with src/ruleCopy.ts.
 export const TOURNAMENT_REPLAY_NOTE =
-  'This tournament battle ended in a draw. The same two songs play one free replay with fresh votes. A paid replay needs at least 10 valid votes. If the replay ends with fewer than 10 valid votes, voting extends one time for the same length as the original voting window. If the replay is tied or still has fewer than 10 valid votes after that extension, the song with more total valid votes across both rounds advances, as long as the total reaches 10. In the final, if the replay is still undecided, the combined champion and runner-up prizes are split equally.';
+  'This tournament battle ended in a draw. The same two songs play one free replay with fresh votes. A tournament replay needs at least 10 valid votes. If the replay ends with fewer than 10 valid votes, voting extends one time for the same length as the original voting window. If the replay is tied or still has fewer than 10 valid votes after that extension, the song with more total valid votes across both rounds advances, as long as the total reaches 10. In the final, if the replay is still undecided, the combined champion and runner-up prizes are split equally.';
 
 export const MODE_LABELS: Record<string, string> = {
   quick: 'Same Genre Battle',
@@ -627,15 +627,16 @@ export function finalizeBattle(battleId: number): any | null {
     const bVotes = (db.prepare('SELECT COUNT(*) AS c FROM votes WHERE battle_id = ? AND song_id = ?').get(b.id, b.song_b_id) as any).c;
     const totalVotes = aVotes + bVotes;
     const tournament = b.tournament_id
-      ? (db.prepare('SELECT id, name, entry_fee_cents FROM tournaments WHERE id = ?').get(b.tournament_id) as any)
+      ? (db.prepare('SELECT id, name FROM tournaments WHERE id = ?').get(b.tournament_id) as any)
       : null;
-    const paidTournament = !!tournament && (Number(tournament.entry_fee_cents) || 0) > 0;
+    // Entry is free for every tournament, so every tournament battle uses the same 10-vote rule.
+    const paidTournament = !!tournament;
 
     const isReplay = !!b.replay_of;
     const isTournament = !!b.tournament_id;
-    // Paid tournament low-vote rule: one extension for the original window.
+    // Tournament low-vote rule: one extension for the original window.
     // An original battle still below 10 after extension is cancelled and refunded.
-    // A paid replay still below 10 after extension uses the combined two-round vote rule below.
+    // A tournament replay still below 10 after extension uses the combined two-round vote rule below.
     if (paidTournament && totalVotes < PAID_TOURNAMENT_MIN_VOTES) {
       if (!b.extension_used) {
         // Extend voting one time for the same length as the original voting window.
@@ -661,7 +662,7 @@ export function finalizeBattle(battleId: number): any | null {
       }
     }
 
-    // Paid replay tie or below 10 after extension: more total votes across both rounds wins,
+    // Tournament replay tie or below 10 after extension: more total votes across both rounds wins,
     // as long as the combined total reaches 10. If not, the replay stays undecided.
     let combinedWinner: 'a' | 'b' | null = null;
     let stillUndecided = false;
@@ -861,7 +862,7 @@ export function finalizeBattle(battleId: number): any | null {
   if (!result) return null;
 
   if (result.extended) {
-    // Paid tournament battle: voting stays open for the one extension.
+    // Tournament battle: voting stays open for the one extension.
     broadcast('battle:update', { battleId, status: 'live', extended: true, endsAt: result.endsAt }, battleRoom(battleId));
     broadcast('lobby:update', { battleId, event: 'extended', endsAt: result.endsAt });
     return getBattleDetail(battleId, null, { skipFinalize: true });
